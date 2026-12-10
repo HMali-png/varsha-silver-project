@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -11,7 +11,7 @@ const origin = 'http://localhost:3417';
 
 test('owner uploads and publishes a ring, shoppers manage a bag, and checkout preserves stock and order history', { timeout: 120000 }, async () => {
   const folder = mkdtempSync(join(tmpdir(), 'varsha-shop-'));
-  const env = { ...process.env, SHOP_DB: join(folder,'shop.sqlite'), SHOP_ORIGIN: origin, SHOP_CHECKOUT_MODE:'demo', OWNER_PASSWORD: randomBytes(20).toString('hex') };
+  const env = { ...process.env, SHOP_DB: join(folder,'business.sqlite'), SHOP_DEMO_DB: join(folder,'shop.sqlite'), SHOP_ORIGIN: origin, SHOP_CHECKOUT_MODE:'demo', OWNER_PASSWORD: randomBytes(20).toString('hex') };
   const cli=(...args)=>execFileSync(process.execPath,['scripts/shop.mjs',...args],{env});
   cli('seed');
   cli('owner','owner@example.invalid');
@@ -75,7 +75,9 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(location(await send(owner,'/api/admin/login',credentials)),'/admin');
     const editor=await body(owner,'/admin/products/new');
     assert.match(editor,/enctype="multipart\/form-data"/i);
-    assert.match(editor,/name="image"/);
+    assert.match(editor,/capture="environment"/);
+    assert.match(editor,/type="file"[^>]+multiple/i);
+    assert.match(editor,/Save &amp; add next product/);
     assert.match(editor,/name="imageAlt"/);
     const product={name:'Acceptance Moon Ring',category:'rings',description:'A fixture for preview and checkout.',price:'1500',status:'draft',variants:'12 | 2\n14 | 2',back:'/admin/products/new'};
     const ignored=await send(owner,'/api/admin/product',upload({...product,name:'Failed image fixture'},'invalid bytes','bad.png','image/png'));
@@ -83,6 +85,13 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(new URL(ignored.headers.get('location'),origin).searchParams.get('error'),/image could not be read/);
     assert.doesNotMatch(await body(owner,'/admin/products'),/Failed image fixture/);
 
+    const batch=upload({...product,name:'Batch photo fixture',next:'1'},readFileSync('public/catalogue/8.jpg'),'front.jpg','image/jpeg');
+    batch.append('image',new Blob([readFileSync('public/catalogue/9.jpg')],{type:'image/jpeg'}),'side.jpg');
+    assert.equal((await send(owner,'/api/admin/product',batch)).headers.get('location'),origin+'/admin/products/new?saved=1');
+    const batchProducts=await body(owner,'/admin/products');
+    const batchId=batchProducts.match(/href="\/admin\/products\/(\d+)">Batch photo fixture/)[1];
+    const batchPreview=await body(owner,'/admin/preview/'+batchId);
+    assert.equal([...batchPreview.matchAll(/src="\/api\/photo\/\d+"/g)].length,2);
     const coverAlt='Acceptance ring on velvet';
     const edit=location(await send(owner,'/api/admin/product',upload({...product,imageAlt:coverAlt},readFileSync('public/catalogue/8.jpg'),'ring.jpg','image/jpeg')));
     const id=edit.split('/').at(-1);
@@ -99,6 +108,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal((await send(shopper,photoPath)).status,404);
 
     const secondPhoto=upload({id,back:edit,alt:'Acceptance second angle',position:'1'},readFileSync('public/catalogue/9.jpg'),'side.jpg','image/jpeg');
+    assert.equal(location(await send(owner,'/api/admin/photo',secondPhoto)),edit);
     assert.equal(location(await send(owner,'/api/admin/photo',secondPhoto)),edit);
     const gallery=await body(owner,'/admin/preview/'+id);
     const galleryUrls=[...gallery.matchAll(/<img[^>]+src="(\/api\/photo\/\d+)"/g)].map(match=>match[1]);

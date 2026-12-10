@@ -1,6 +1,6 @@
-﻿# Varsha Silver
+# Varsha Silver
 
-A Next.js storefront and private owner panel for Varsha Silver in Nikol, Ahmedabad. The storefront reads published products, inventory and store settings from SQLite on each request. Development supports demo orders and production can accept cash on delivery when the owner enables it.
+A Next.js storefront and private owner panel for Varsha Silver in Nikol, Ahmedabad. The storefront reads published products, inventory and store settings from SQLite on each request. Checkout defaults to disabled. Demo orders require a separate database, and the owner can enable cash on delivery for production.
 
 ## Run locally
 
@@ -71,8 +71,8 @@ Run `npm run db:backup -- path/to/new-backup.sqlite` to take a consistent snapsh
 
 Set `SHOP_CHECKOUT_MODE` on your server and restart the application after changing it.
 
-- **`disabled`** is the production default. Visitors can browse and contact the showroom. Checkout creates no orders and leaves stock untouched.
-- **`demo`** is the development default. Use sample delivery details and a separate test database. Demo orders reduce the stock in that database and appear separately in admin.
+- **`disabled`** is the default. Visitors can browse and contact the showroom. Checkout creates no orders and leaves stock untouched.
+- **`demo`** requires a separate `SHOP_DEMO_DB` path. Run the seed and owner setup commands with demo mode configured to initialize that database. Demo orders reduce the stock in that database and appear separately in admin.
 - **`cod`** enables real cash-on-delivery orders. Enable it only when the shop can fulfil them. Stock is reserved at checkout and payment starts pending. Add the courier and tracking number in admin so the customer can see them on their private confirmation link. After delivery and confirmation that the cash was received, mark cash collected in admin to record the payment.
 
 Before enabling orders, update the catalogue, shipping fee, serviceable area and policies. Test the full fulfilment flow on your deployed host with the payment mode you selected. See [work.md](work.md) for deployment items still open.
@@ -80,3 +80,5 @@ Before enabling orders, update the catalogue, shipping fee, serviceable area and
 ### Online payment integration
 
 Card and UPI payments still need a provider integration. For Razorpay or a similar provider, create the provider order server-side using the local order total in paise. Keep merchant keys in a server-side secret store. Verify the signed webhook and compare the provider order ID, INR currency and captured amount before updating local payment status. Make processing idempotent and define reservation expiry, refunds and reconciliation. Use separate merchant test and live environments.
+
+See [the master checklist](MASTER_CHECKLIST.md), [mobile admin guide](MOBILE_ADMIN_GUIDE_GU.md) and [photo upload guide](PRODUCT_UPLOAD_GUIDE_GU.md).

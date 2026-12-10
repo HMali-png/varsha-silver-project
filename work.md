@@ -27,3 +27,7 @@
 - Choose the payment method. Keep checkout disabled until the store can fulfil and collect payment for orders. If accepting cash on delivery, confirm how your courier reports collections. If accepting card or UPI, activate a merchant gateway account, integrate its test API and server-side payment verification, and test the payment and refund flows.
 - Set the public HTTPS origin and mount a persistent SQLite volume. Verify a backup and restore, then confirm sign-in, product publishing, checkout and fulfilment on that deployment.
 - Check the customer and owner workflows in desktop and mobile browsers.
+
+## ડિસેમ્બર 2026 પ્રગતિ
+
+મોબાઇલ ફોટો, batch upload, અલગ demo DB અને Admin manifest ઉમેર્યાં. [ચેકલિસ્ટ](MASTER_CHECKLIST.md) અને [ટેસ્ટ](TEST_REPORT.md) જુઓ.

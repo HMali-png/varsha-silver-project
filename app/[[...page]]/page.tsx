@@ -1,4 +1,4 @@
-﻿import { cookies } from 'next/headers';
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { all,get } from '../../lib/db.mjs';
@@ -16,6 +16,14 @@ const published=():Product[]=>all("SELECT * FROM products WHERE status='publishe
 const hidden=(name:string,value:string|number)=><input type="hidden" name={name} value={value}/>;
 const productLink=(p:Product)=>'/products/'+p.slug;
 const categoryLink=(slug:string)=>'/collections/'+slug;
+function productEnquiry(product:Product) {
+  const site=URL.parse(process.env.SHOP_ORIGIN || '');
+  const publicLink=site?.protocol==='https:' && site.hostname.includes('.') &&
+    !/^\d+\.\d+\.\d+\.\d+$/.test(site.hostname) && !site.hostname.endsWith('.local') &&
+    !site.username && !site.password && site.pathname==='/' && !site.search && !site.hash
+    ? new URL(productLink(product),site).href : '';
+  return [`I'd like to ask about ${product.name} (${money(product.price)}).`,publicLink].filter(Boolean).join(' ');
+}
 const showroomMap='https://maps.app.goo.gl/ZM6L9GLeXd7Hrokj6';
 const footer=[['/about','About'],['/contact','Contact'],['/faq','FAQ'],['/policies/shipping','Shipping'],['/policies/returns','Returns'],['/policies/privacy','Privacy']];
 function Photo({product}:{product:Product}) {
@@ -159,7 +167,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           <label>Quantity<input name="quantity" type="number" min="1" max="99" defaultValue="1" required/></label><div className="inline"><button className="with-icon"><Icon name="cart-plus"/>Add to bag</button>{mode!=='disabled'&&<button className="outline" name="buy" value="1">Buy now</button>}</div>
         </form>:<p className="tag">Out of stock</p>}
         <Save product={product} back={back} saved={saved}/><p>{product.description}</p>
-        <details><summary>Jewellery care</summary><p>Store dry and separately. Wipe gently with a soft cloth after wearing.</p></details><p><a href="/contact">Ask the showroom</a>{whatsapp&&<> · <a href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent('I’d like to ask about '+product.name+' '+(process.env.SHOP_ORIGIN||'http://localhost:3000')+back)}>WhatsApp enquiry</a></>}</p></div>
+        <details><summary>Jewellery care</summary><p>Store dry and separately. Wipe gently with a soft cloth after wearing.</p></details><p><a href="/contact">Ask the showroom</a>{whatsapp&&<> · <a href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent(productEnquiry(product))}>WhatsApp enquiry</a></>}</p></div>
       </div><h2>Related jewellery</h2><Grid items={items.filter(p=>p.category===product.category&&p.id!==product.id).slice(0,4)} back={back} saved={saved}/></main>;
   } else if (route==='checkout'&&mode==='disabled') {
     content=<main className="wrap"><h1>Online checkout is unavailable</h1><p>Contact our showroom to ask about ordering.</p><div className="inline"><a className="button" href="/contact">Contact the showroom</a><a href="/cart">Return to bag</a></div></main>;

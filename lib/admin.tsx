@@ -1,14 +1,18 @@
-﻿import { notFound, redirect } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { all,get } from './db.mjs';
 import { categories, localDay, money, owner, photos, photoUrl, settings, stockRevision, variants } from './shop';
 import { Brand } from './brand';
 import { Icon } from './icon';
+import { ProductPhotoPicker } from './product-photo-picker';
 
 type Query = Record<string,string|undefined>;
 const statuses = ['pending','processing','packed','shipped','delivered','cancelled'];
 const paymentMethods: Record<string,string> = {demo:'Demo',cod:'Cash on delivery',online:'Online payment'};
 const hidden = (back:string,id?:number) => <><input type="hidden" name="back" value={back}/>{id && <input type="hidden" name="id" value={id}/>}</>;
 const formatDate = (value:string) => new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
+function AdminAppLinks() {
+  return <><link rel="manifest" href="/varsha-admin.webmanifest"/><link rel="apple-touch-icon" href="/varsha-admin-192.png"/></>;
+}
 function Dashboard() {
   const today=localDay();
   const orders=all('SELECT mode,placed,payment,paid_at,fulfilment,subtotal,shipping FROM orders');
@@ -44,16 +48,14 @@ function ProductEditor({keyValue}:{keyValue:string}) {
       <label className="wide">Description<textarea name="description" rows={4} defaultValue={product?.description}/></label>
       <label className="wide">Variants and stock <small>One per line in the format size | quantity. Use Standard for products without sizes.</small><textarea required name="variants" rows={4} defaultValue={product?variants(product.id).map(row=>row.size+' | '+row.stock).join('\n'):'Standard | 0'}/></label>
       {!product && <>
-        <label>Cover photo <small id="product-photo-help">Optional. JPEG, PNG or WebP up to 6 MB.</small>
-          <input name="image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="product-photo-help"/>
-        </label>
+        <ProductPhotoPicker/>
         <label>Photo alt text <small>Describe the photo. Leave blank to use the product name.</small>
           <input name="imageAlt" maxLength={300}/>
         </label>
       </>}
       <label className="check"><input name="featured" type="checkbox" defaultChecked={!!product?.featured}/>Homepage featured</label>
       <label className="check"><input name="bestseller" type="checkbox" defaultChecked={!!product?.bestseller}/>Bestseller</label>
-      <div><button>{product?'Save product':'Create product'}</button></div>
+      <div className="inline wide"><button>{product?'Save product':'Create product'}</button>{!product&&<button className="outline" name="next" value="1">Save &amp; add next product</button>}</div>
     </form>
     {product && <section><h2>Product photos</h2><p>Lower positions appear first after the cover image.</p>
       <div className="photo-admin">{productPhotos.map(photo=><form className="panel stack" key={photo.id} action="/api/admin/photo" method="post">
@@ -67,8 +69,8 @@ function ProductEditor({keyValue}:{keyValue:string}) {
       </form>)}</div>
       <form className="panel fields" action="/api/admin/photo" method="post" encType="multipart/form-data">
         {hidden(path,product.id)}
-        <label>Upload photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required/></label>
-        <label>Alt text<input name="alt" required/></label>
+        <ProductPhotoPicker/>
+        <label>Alt text<input name="alt" placeholder="Defaults to the product name"/></label>
         <label>Position<input name="position" type="number" min="0" max="10000" defaultValue={productPhotos.length} required/></label>
         <label className="check"><input name="cover" type="checkbox"/>Set as cover</label>
         <div><button>Upload</button></div>
@@ -144,7 +146,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   const signedIn=owner(session);
   if (page==='login') {
     if (signedIn) redirect('/admin');
-    return <main className="login"><Brand/><h1>Owner sign-in</h1>
+    return <main className="login"><AdminAppLinks/><Brand/><h1>Owner sign-in</h1>
       {q.error && <p className="error" role="alert">{q.error}</p>}
       <form className="panel stack" action="/api/admin/login" method="post"><label>Email<input name="email" type="email" required autoComplete="username"/></label>
         <label>Password<input name="password" type="password" required autoComplete="current-password"/></label><button>Sign in</button></form></main>;
@@ -163,7 +165,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     if (!row) notFound();
     content=<><a href={'/admin/products/'+row.id}>← Edit product</a><h1>{row.name}</h1><p>{money(row.price)} · {row.status}</p><p>{row.description}</p><p>{variants(row.id).map(v=>v.size+' ('+v.stock+' available)').join(' · ')}</p><div className="photo-admin">{photos(row.id).map(photo=><img key={photo.id} src={photoUrl(photo)} alt={photo.alt} width="250" height="220"/>)}</div></>;
   } else notFound();
-  return <div className="adminshell"><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['categories','Categories'],['orders','Orders'],['settings','Settings']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
+  return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['categories','Categories'],['orders','Orders'],['settings','Settings']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
     <a href="/">View storefront ↗</a><form action="/api/admin/logout" method="post"><button className="with-icon"><Icon name="box-arrow-right"/>Sign out</button></form></aside>
-    <main className="adminmain">{q.error && <p className="error" role="alert">{q.error}</p>}{content}</main></div>;
+    <main className="adminmain">{q.error && <p className="error" role="alert">{q.error}</p>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
 }

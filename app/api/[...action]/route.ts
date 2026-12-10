@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { all,get,run,slugify,transaction,verify } from '../../../lib/db.mjs';
 import { digest,instagramLink,owner,sessionName,settings,stockRevision,token } from '../../../lib/shop';
@@ -40,9 +40,33 @@ async function image(file:FormDataEntryValue|null) {
   if (!(file instanceof File) || (!file.name && !file.size)) return null;
   if (!file.size) fail('The selected image is empty.');
   if (file.size>6_000_000 || !['image/jpeg','image/png','image/webp'].includes(file.type)) fail('Upload a JPEG, PNG or WebP under 6 MB.');
-  try { return await sharp(Buffer.from(await file.arrayBuffer()),{limitInputPixels:24_000_000}).rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true}).webp({quality:84}).toBuffer(); }
-  catch { return fail('The image could not be read.'); }
+  try {
+    const source = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 50_000_000 });
+    const { format } = await source.metadata();
+    if (!format || !['jpeg','png','webp'].includes(format)) fail('Upload a JPEG, PNG or WebP photo.');
+    return await source.rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true}).webp({quality:84}).toBuffer();
+  } catch (cause) {
+    if (cause instanceof InputError) throw cause;
+    return fail('The image could not be read.');
+  }
 }
+async function productImages(form: FormData) {
+  const files = form.getAll('image').filter((file): file is File => file instanceof File && Boolean(file.name || file.size));
+  if (files.length > 8 || files.reduce((size, file) => size + file.size, 0) > 6_000_000)
+    fail('Choose up to 8 photos with a combined size of 6 MB.');
+  const images: Buffer[] = [];
+  const seen = new Set<string>();
+  for (const file of files) {
+    const binary = await image(file);
+    if (!binary) continue;
+    const key = binary.toString('base64');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    images.push(binary);
+  }
+  return images;
+}
+
 export async function GET(req:NextRequest,{params}:Context) {
   const [group,id] = (await params).action;
   if (group==='admin') return owner(req.cookies.get(sessionName)?.value) ? error('Use the owner dashboard.',405) : error('Sign in required.',401);
@@ -108,7 +132,7 @@ export async function POST(req:NextRequest,{params}:Context) {
             !['draft','published','archived'].includes(status) || rows.length>40 ||
             rows.some(([size,stock,...rest])=>!size || size.length>60 || !/^\d+$/.test(stock||'') || !bounded(Number(stock),1000000) || rest.length) ||
             new Set(rows.map(([size])=>size.toLowerCase())).size!==rows.length) fail('Check the name, category, price, and variant lines.');
-        const coverImage = id ? null : await image(form.get('image'));
+        const images = id ? [] : await productImages(form);
         const coverAlt = clean(form,'imageAlt') || name;
         const product=transaction(() => {
           let productId=id;
@@ -125,11 +149,10 @@ export async function POST(req:NextRequest,{params}:Context) {
               slug,name,category,price,clean(form,'description',6000),status,+form.has('featured'),+form.has('bestseller')).lastInsertRowid);
           }
           for (const [size,stock] of rows) run('INSERT INTO variants(product,size,stock) VALUES (?,?,?) ON CONFLICT(product,size) DO UPDATE SET stock=excluded.stock,active=1',productId,size,Number(stock));
-          if (coverImage)
-            run('INSERT INTO photos(product,alt,position,cover,image) VALUES (?,?,0,1,?)',productId,coverAlt,coverImage);
+          images.forEach((binary, index) => run('INSERT INTO photos(product,alt,position,cover,image) VALUES (?,?,?,?,?)',productId,coverAlt,index,+(index===0),binary));
           return productId;
         });
-        return redirect(origin,'/admin/products/'+product);
+        return redirect(origin,!id && form.get('next')==='1' ? '/admin/products/new?saved=1' : '/admin/products/'+product);
       }
       if (action==='category') {
         const name=clean(form,'name',80);
@@ -141,18 +164,21 @@ export async function POST(req:NextRequest,{params}:Context) {
       } else if (action==='photo') {
         const product=Number(form.get('id'));
         const photo=Number(form.get('photo'));
-        const alt=clean(form,'alt');
+        const row=get('SELECT name FROM products WHERE id=?',product);
+        const alt=clean(form,'alt') || row?.name;
         const position=Number(form.get('position'));
-        if (!alt || !bounded(position,10000) || !get('SELECT 1 FROM products WHERE id=?',product)) fail('Supply alt text and a valid position.');
-        const binary=await image(form.get('image'));
+        if (!row || !bounded(position,10000)) fail('Supply a valid product and position.');
+        const images=photo ? [] : await productImages(form);
         transaction(() => {
           const existing=get('SELECT id FROM photos WHERE id=? AND product=?',photo,product);
           if (photo && !existing) fail('Photo not found.');
-          if (!photo && !binary) fail('Select a photo to upload.');
-          const cover=form.has('cover') || !get('SELECT 1 FROM photos WHERE product=?',product);
+          const fresh=images.filter(binary=>!get('SELECT 1 FROM photos WHERE product=? AND image=?',product,binary));
+          if (!photo && !images.length) fail('Select a photo to upload.');
+          if (!existing && !fresh.length) return;
+          const cover=form.has('cover') || !get('SELECT 1 FROM photos WHERE product=? AND cover=1',product);
           if (cover) run('UPDATE photos SET cover=0 WHERE product=?',product);
           if (existing) run('UPDATE photos SET alt=?,position=?,cover=CASE WHEN ? THEN 1 ELSE cover END WHERE id=?',alt,position,+cover,photo);
-          else run('INSERT INTO photos(product,alt,position,cover,image) VALUES (?,?,?,?,?)',product,alt,position,+cover,binary);
+          else fresh.forEach((binary,index)=>run('INSERT INTO photos(product,alt,position,cover,image) VALUES (?,?,?,?,?)',product,alt,position+index,+(cover&&index===0),binary));
         });
       } else if (action==='remove-photo') {
         const product=Number(form.get('id'));
