@@ -90,3 +90,15 @@ footer .brand .brand-metal, .adminshell .brand .brand-metal { color: #e6bdcd; }
 .adminmain button, .adminmain .button { min-height:44px; }
 .adminmain h1 { overflow-wrap:anywhere; }
 .adminmain .photo-admin img { object-fit:contain; }
+@media print {
+  body:has(.print-order) .announcement,
+  body:has(.print-order) .shophead,
+  body:has(.print-order) footer,
+  body:has(.print-order) .adminshell aside,
+  body:has(.print-order) .adminmain > :not(.print-order),
+  .print-order .print-hide,
+  .print-order .print-hide ~ .print-hide { display:none !important; }
+  body:has(.print-order) .adminshell { display:block; min-height:0; }
+  .print-order { color:#000; background:#fff; padding:0; }
+  .print-order .panel { break-inside:avoid; }
+}

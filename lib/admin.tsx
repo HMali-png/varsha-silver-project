@@ -1,3 +1,5 @@
+import { PrintOrder } from './print-order';
+import { curatedCollections } from './catalogue.mjs';
 import { salesReport } from './reports';
 import { currentSilverRate, ratePreview } from './silver-rate';
 import { scaledDecimal } from './silver-price.mjs';
@@ -51,6 +53,12 @@ function ProductEditor({keyValue}:{keyValue:string}) {
       {product&&<input type="hidden" name="revision" value={stockRevision(product.id)}/>}
       <label>Product name<input name="name" required maxLength={300} defaultValue={product?.name}/></label>
       <label>Category<select name="category" defaultValue={product?.category} required>{categories().map(row=><option key={row.slug} value={row.slug}>{row.name}</option>)}</select></label>
+      <label>Special collection<select name="collection" defaultValue={product?.collection || ''}><option value="">None</option>{Object.entries(curatedCollections).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+      <details className="wide"><summary>Inventory cost and supplier</summary><div className="fields">
+        <label>Purchase cost per unit (INR)<input type="number" name="purchaseCost" min="0" max="1000000" step=".01" defaultValue={product?.purchase_cost==null?undefined:product.purchase_cost/100}/></label>
+        <label>Storage location<input name="storageLocation" maxLength={100} defaultValue={product?.storage_location}/></label>
+        <label>Supplier<select name="supplier" defaultValue={product?.supplier_id??''}><option value="">None</option>{all('SELECT id,name FROM suppliers ORDER BY name').map(row=><option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+      </div></details>
       <label>Pricing method<select name="pricingMode" defaultValue={pricing?'silver':'fixed'}><option value="fixed">Fixed price or override</option><option value="silver">Daily silver rate</option></select></label>
       <label>Fixed price in INR<input type="number" name="price" min=".01" max="1000000" step=".01" defaultValue={product?product.price/100:undefined}/></label>
       <details className="wide"><summary>Weight, purity and silver-rate pricing</summary>
@@ -81,6 +89,24 @@ function ProductEditor({keyValue}:{keyValue:string}) {
       <label className="check"><input name="bestseller" type="checkbox" defaultChecked={!!product?.bestseller}/>Bestseller</label>
       <div className="inline wide"><button>{product?'Save product':'Create product'}</button>{!product&&<button className="outline" name="next" value="1">Save &amp; add next product</button>}</div>
     </form>
+    {product&&<details><summary>Duplicate as draft</summary><form className="panel inline" method="post" action="/api/admin/duplicate-product">
+      {hidden(path,product.id)}<input type="hidden" name="request" value={token()}/>
+      <label className="check"><input type="checkbox" name="confirm" required/>Copy details and photos with zero stock</label>
+      <button>Create draft copy</button>
+    </form></details>}
+    {product&&<section><h2>Quick updates</h2>
+      {variants(product.id).length>0&&<form className="panel fields" action="/api/admin/quick-stock" method="post">{hidden(path,product.id)}
+        <input type="hidden" name="revision" value={stockRevision(product.id)}/>
+        <label>Variant<select name="variant">{variants(product.id).map(row=><option key={row.id} value={row.id}>{row.size} ({row.stock} available)</option>)}</select></label>
+        <label>New stock<input name="stock" type="number" min="0" max="1000000" step="1" required/></label>
+        <label>Reason<input name="reason" maxLength={300} required/></label><div><button>Update stock</button></div>
+      </form>}
+      {!product.pricing&&<form className="panel inline" action="/api/admin/quick-price" method="post">{hidden(path,product.id)}
+        <input type="hidden" name="previous" value={product.price}/>
+        <label>New fixed price (INR)<input name="price" type="number" min=".01" max="1000000" step=".01" defaultValue={product.price/100} required/></label>
+        <button>Update price</button>
+      </form>}
+    </section>}
     {movements.length>0&&<details><summary>Recent stock movements</summary><ul>{movements.map((row,index)=><li key={index}>{formatDate(row.recorded)} · {row.size} · {row.delta>0?'+':''}{row.delta} · {row.quantity} remaining · {row.reason}</li>)}</ul></details>}
     {priceHistory.length>0&&<details><summary>Recent price history</summary><ul>{priceHistory.map((row,index)=><li key={index}>{formatDate(row.updated)} · {money(row.old_price)} → {money(row.new_price)} · {row.reason}</li>)}</ul></details>}
     {product && <section><h2>Product photos</h2><p>Lower positions appear first after the cover image.</p>
@@ -93,6 +119,14 @@ function ProductEditor({keyValue}:{keyValue:string}) {
         <button>Save photo details</button>
         <button className="outline" formAction="/api/admin/remove-photo">Remove photo</button>
       </form>)}</div>
+      <details><summary>Replace an existing photo</summary>
+        <form className="panel fields" action="/api/admin/replace-photo" method="post" encType="multipart/form-data">
+          {hidden(path,product.id)}
+          <label>Photo to replace<select name="photo" required>{productPhotos.map(photo=><option key={photo.id} value={photo.id}>{photo.cover?'Cover · ':''}{photo.alt} ({photo.id})</option>)}</select></label>
+          <ProductPhotoPicker single/>
+          <div><button disabled={!productPhotos.length}>Replace photo</button></div>
+        </form>
+      </details>
       <form className="panel fields" action="/api/admin/photo" method="post" encType="multipart/form-data">
         {hidden(path,product.id)}
         <ProductPhotoPicker/>
@@ -127,6 +161,7 @@ function Reports({q}:{q:Query}) {
       </section>
     </>}
     <section><h2>Stock on hand</h2><div className="metrics"><div><strong>{stock.units}</strong>Units in stock</div>
+      <div><strong>{stock.unknown ? 'Incomplete' : money(stock.valuation)}</strong>Inventory value at recorded purchase cost{stock.unknown>0&&<p>{stock.unknown} in-stock units have no purchase cost.</p>}</div>
       <div><strong>{stock.low}</strong>Low-stock variants</div><div><strong>{stock.empty}</strong>Out-of-stock variants</div>
     </div></section>
   </>;
@@ -166,11 +201,11 @@ function Orders({id,q}:{id?:string,q:Query}) {
     const cod=order.mode==='live' && order.payment_method==='cod';
     const paidCod=cod && order.payment==='paid';
     const paymentStatus=order.payment_method==='demo'?'No payment collected':order.payment;
-    return <><a href="/admin/orders">← Orders</a><h1>{order.number}</h1>
+    return <><div className="print-order"><a className="print-hide" href="/admin/orders">← Orders</a><h1>{order.number}</h1><PrintOrder label="Print order"/>
       <p><span className="tag">{order.mode==='demo'?'Demo order':'Live order'}</span> · {formatDate(order.placed)}</p>
-      <div className="fields"><section className="panel"><h2>Delivery details</h2><p>{customer.name}<br/>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/>{customer.email}<br/>{customer.phone}</p></section>
+      <div className="fields"><section className="panel"><h2>{order.delivery_method==='pickup'?'Showroom pickup':'Delivery details'}</h2><p>{customer.name}<br/>{order.delivery_method!=='pickup'&&<>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/></>}{customer.email}<br/>{customer.phone}</p></section>
       <section className="panel"><h2>Purchased items</h2>{items.map((row,index)=><p key={index}>{row.name} · {row.size} · {row.quantity} × {money(row.price)}</p>)}
-      <p>Subtotal {money(order.subtotal)}<br/>Shipping {money(order.shipping)}<br/><strong>Total {money(order.subtotal+order.shipping)}</strong></p></section></div>
+      <p>Subtotal {money(order.subtotal)}<br/>Shipping {money(order.shipping)}<br/><strong>Total {money(order.subtotal+order.shipping)}</strong></p></section></div></div>
       <section>
         <h2>Payment</h2>
         <p>{paymentMethods[order.payment_method]} · {paymentStatus}</p>
@@ -244,6 +279,8 @@ function Settings() {
     {Object.entries({banner:'Banner heading',bannerBody:'Banner copy',address:'Showroom address',phone:'Showroom phone',whatsapp:'WhatsApp number with country code',hours:'Showroom hours',shippingFee:'Shipping fee (INR)'}).map(([key,label])=><label key={key}>{label}<input name={key} defaultValue={values[key]} type={key==='shippingFee'?'number':'text'} step={key==='shippingFee'?'.01':undefined} min={key==='shippingFee'?'0':undefined}/></label>)}
     <label>Banner photo<input type="file" name="image" accept="image/jpeg,image/png,image/webp"/></label>
     <label>Return window from recorded delivery (days)<input name="returnWindowDays" type="number" min="0" max="365" step="1" defaultValue={values.returnWindowDays}/><small>Use zero until an owner-confirmed policy is ready.</small></label>
+    <label className="check"><input type="checkbox" name="showPriceBreakdown" defaultChecked={values.showPriceBreakdown==='on'}/>Show calculated silver price breakdown</label>
+    <label className="check"><input type="checkbox" name="storePickup" defaultChecked={values.storePickup==='on'}/>Offer showroom pickup at checkout</label>
     <label>Free shipping threshold (INR)<input name="freeShippingThreshold" type="number" min="0" step=".01" defaultValue={values.freeShippingThreshold}/><small>Use zero to disable threshold-based free shipping.</small></label>
     <label>Instagram profile link<input name="instagram" type="url" maxLength={500} placeholder="https://www.instagram.com/yourhandle/" defaultValue={values.instagram}/></label>
     <label className="wide">Cash-on-delivery PIN codes
@@ -268,12 +305,30 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   let content;
   if (!page) content=<Dashboard/>;
   else if (page==='products') content=id?<ProductEditor keyValue={id}/>:<><div className="split"><h1>Products</h1><a className="button" href="/admin/products/new">Add product</a></div>
+    {q.imported==='1'&&<p role="status">CSV products saved as drafts.</p>}
+    <details><summary>Import or export catalogue CSV</summary>
+      <p><a href="/api/admin/catalogue.csv">Download catalogue (CSV)</a></p>
+      <p>Import UTF-8 CSV with one product per row and these headers: <code>name,category,price,size,stock,description</code>. Use the category slug, INR price and whole-unit stock.</p>
+      <p>Category slugs: {categories().map(row=>row.slug).join(', ')}</p>
+      <form className="panel inline" action="/api/admin/import-products" method="post" encType="multipart/form-data">
+        {hidden('/admin/products')}<input type="hidden" name="request" value={token()}/>
+        <label>Catalogue file<input name="catalogue" type="file" accept=".csv,text/csv" required/></label>
+        <label className="check"><input type="checkbox" name="confirm" required/>Create drafts from this file</label>
+        <button>Import CSV</button>
+      </form>
+    </details>
     {q.archived==='1'&&<p role="status">Published sample products archived.</p>}
     <form className="panel inline" action="/admin/products"><label>Find product<input name="q" defaultValue={q.q} maxLength={100}/></label><button>Search</button></form>
     <details><summary>Archive published sample products</summary><form className="panel inline" action="/api/admin/archive-samples" method="post">{hidden('/admin/products')}<label className="check"><input type="checkbox" name="confirm" required/>Archive all published samples</label><button>Confirm archive</button></form></details>
     <div className="list">{all("SELECT id,name,price,status,sku,is_sample FROM products WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0 ORDER BY id DESC",q.q?.slice(0,100)||'',q.q?.slice(0,100)||'').map(row=><article key={row.id}><a href={'/admin/products/'+row.id}>{row.name}</a><span>{row.sku} · {money(row.price)} · {row.status}{row.is_sample?' · Sample':''}</span></article>)}</div></>;
   else if (page==='categories') content=<><h1>Categories</h1><form className="panel inline" method="post" action="/api/admin/category">{hidden('/admin/categories')}<label>New category<input required name="name"/></label><button>Add category</button></form>
     <div className="list">{categories().map(row=><form className="panel inline" method="post" action="/api/admin/category" key={row.slug}>{hidden('/admin/categories')}<input type="hidden" name="slug" value={row.slug}/><label>Category name<input required name="name" defaultValue={row.name}/></label><button>Save</button></form>)}</div></>;
+  else if (page==='suppliers') content=<><h1>Suppliers</h1><form className="panel inline" method="post" action="/api/admin/supplier">
+    {hidden('/admin/suppliers')}<label>Supplier name<input name="name" maxLength={150} required/></label><label>Contact details<input name="contact" maxLength={300}/></label><button>Add supplier</button></form>
+    <div className="list">{all('SELECT * FROM suppliers ORDER BY name').map(row=><form className="panel inline" key={row.id} action="/api/admin/supplier" method="post">
+      {hidden('/admin/suppliers',row.id)}<label>Supplier name<input name="name" maxLength={150} defaultValue={row.name} required/></label>
+      <label>Contact details<input name="contact" maxLength={300} defaultValue={row.contact}/></label><button>Save supplier</button>
+    </form>)}</div></>;
   else if (page==='pricing') content=<SilverRates q={q}/>;
   else if (page==='reports') content=<Reports q={q}/>;
   else if (page==='orders') content=<Orders id={id} q={q}/>;
@@ -284,7 +339,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     if (!row) notFound();
     content=<><a href={'/admin/products/'+row.id}>← Edit product</a><h1>{row.name}</h1><p>{money(row.price)} · {row.status}</p><p>{row.description}</p><p>{variants(row.id).map(v=>v.size+' ('+v.stock+' available)').join(' · ')}</p><div className="photo-admin">{photos(row.id).map(photo=><img key={photo.id} src={photoUrl(photo)} alt={photo.alt} width="250" height="220"/>)}</div></>;
   } else notFound();
-  return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
+  return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['suppliers','Suppliers'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
     <a href="/">View storefront ↗</a><form action="/api/admin/logout" method="post"><button className="with-icon"><Icon name="box-arrow-right"/>Sign out</button></form></aside>
     <main className="adminmain"><AdminConnection/>{q.error && <p className="error" role="alert">{q.error}</p>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
 }

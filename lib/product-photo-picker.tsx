@@ -52,7 +52,8 @@ async function preparePhoto(original: File, turns = 0, square = false): Promise<
   }
 }
 
-export function ProductPhotoPicker() {
+export function ProductPhotoPicker({single=false}:{single?:boolean}) {
+  const limit=single ? 1 : maxFiles;
   const anchor = useRef<HTMLDivElement>(null);
   const selections = useRef<Selection[]>([]);
   const preparing = useRef(false);
@@ -120,8 +121,8 @@ export function ProductPhotoPicker() {
     const next = [...selections.current];
     let failure = '';
     for (const file of files) {
-      if (next.length >= maxFiles) {
-        failure = 'Choose up to eight photos. Add more after saving.';
+      if (next.length >= limit) {
+        failure = single ? 'Remove the selected photo to choose another.' : 'Choose up to eight photos. Add more after saving.';
         break;
       }
       if (next.some(({ original }) => original.name === file.name && original.size === file.size && original.lastModified === file.lastModified)) continue;
@@ -168,10 +169,10 @@ export function ProductPhotoPicker() {
   return <div className="wide stack" ref={anchor}>
     <div className="inline">
       <label className="button outline photo-picker">Take photo<input type="file" accept="image/*" capture="environment" onChange={select} disabled={disabled}/></label>
-      <label className="button outline photo-picker">Choose from gallery<input type="file" accept="image/*,.heic,.heif" multiple onChange={select} disabled={disabled}/></label>
+      <label className="button outline photo-picker">Choose from gallery<input type="file" accept="image/*,.heic,.heif" multiple={!single} onChange={select} disabled={disabled}/></label>
     </div>
-    <noscript><label>Upload photos<input name="image" type="file" accept="image/jpeg,image/png,image/webp" multiple/></label></noscript>
-    <small>Up to eight photos. Your browser compresses them before upload.</small>
+    <noscript><label>Upload photos<input name="image" type="file" accept="image/jpeg,image/png,image/webp" multiple={!single}/></label></noscript>
+    <small>{single?'Choose a replacement photo.':'Up to eight photos. Your browser compresses them before upload.'}</small>
     {busy && <p role="status">Preparing photos…</p>}
     {progress !== null && <label>{progress === 100 ? 'Saving product photos…' : 'Uploading photos'}<progress value={progress} max={100}/></label>}
     {message && <p role="status">{message}</p>}

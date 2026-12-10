@@ -177,6 +177,19 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(new URL((await send('/api/admin/record-refund',{...refund,reference:'IGNORED REPLAY'})).headers.get('location'),origin).search,'');
     assert.equal(db.prepare('SELECT refund_reference FROM order_adjustments WHERE id=?').get(adjustment.id).refund_reference,'TEST ONLY');
     assert.match(await (await send(receiptPath)).text(),/Refund recorded/);
+    const pickupFields={...fields,deliveryMethod:'pickup',request:randomBytes(32).toString('hex'),pin:'',city:'',state:'',address:''};
+    const closedPickup=await send('/api/checkout/place',pickupFields);
+    assert.match(decodeURIComponent(closedPickup.headers.get('location')),/pickup is currently unavailable/);
+    db.prepare("INSERT INTO settings(key,value) VALUES ('storePickup','on') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+    const pickupBag=await send('/api/bag/add',{variant:variant.id,quantity:1,back:'/cart'});
+    cookie+='; '+pickupBag.headers.get('set-cookie').split(';')[0];
+    const pickup=await send('/api/checkout/place',pickupFields);
+    const pickupReceipt=new URL(pickup.headers.get('location'),origin).pathname;
+    assert.match(pickupReceipt,/^\/order-confirmation\//);
+    assert.match(await (await send(pickupReceipt)).text(),/Showroom pickup/);
+    const pickupRow=db.prepare("SELECT shipping,customer FROM orders WHERE delivery_method='pickup'").get();
+    assert.equal(pickupRow.shipping,0);
+    assert.equal(JSON.parse(pickupRow.customer).address,'');
   } finally {
     await stop(app);
     db?.close();

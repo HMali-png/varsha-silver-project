@@ -28,6 +28,8 @@ export function salesReport(from?: string, to?: string) {
     WHERE o.mode='live' AND o.payment='paid' AND o.fulfilment<>'cancelled' AND o.paid_at>=? AND o.paid_at<?
     GROUP BY oi.name ORDER BY units DESC, oi.name LIMIT 20`,startTime,endTime);
   const stock=get(`SELECT coalesce(sum(v.stock),0) AS units,
+    coalesce(sum(v.stock*p.purchase_cost),0) AS valuation,
+    coalesce(sum(v.stock) FILTER (WHERE p.purchase_cost IS NULL),0) AS unknown,
     count(*) FILTER (WHERE v.stock=0) AS empty,
     count(*) FILTER (WHERE v.stock>0 AND v.stock<=p.minimum_stock) AS low
     FROM variants v JOIN products p ON p.id=v.product

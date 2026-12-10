@@ -1,3 +1,5 @@
+import { catalogueColumns, encodeCsv, readCatalogueCsv } from '../../../lib/catalogue-csv';
+import { curatedCollections } from '../../../lib/catalogue.mjs';
 import { decryptSecret, matchedStep, recoveryHash } from '../../../lib/totp.mjs';
 import { scaledDecimal, silverPrice } from '../../../lib/silver-price.mjs';
 import { currentSilverRate, ratePreview } from '../../../lib/silver-rate';
@@ -75,6 +77,16 @@ export async function GET(req:NextRequest,{params}:Context) {
   if (group==='health' && !id) {
     get('SELECT 1');
     return NextResponse.json({status:'ok'},{headers:noStore});
+  }
+  if (group==='admin' && id==='catalogue.csv') {
+    if (!owner(req.cookies.get(sessionName)?.value)) return error('Sign in required.',401);
+    const rows=all(`SELECT p.name,p.category,p.price,v.size,v.stock,p.description,p.sku,p.status
+      FROM products p LEFT JOIN variants v ON v.product=p.id AND v.active=1 ORDER BY p.id,v.id`);
+    const csv=encodeCsv([[...catalogueColumns,'sku','status'],...rows.map(row=>[
+      row.name,row.category,row.price/100,row.size??'',row.stock??'',row.description,row.sku,row.status
+    ])]);
+    return new NextResponse(csv,{headers:{...noStore,'Content-Type':'text/csv; charset=utf-8',
+      'Content-Disposition':'attachment; filename="varsha-catalogue.csv"'}});
   }
   if (group==='admin') return owner(req.cookies.get(sessionName)?.value) ? error('Use the owner dashboard.',405) : error('Sign in required.',401);
   if (group==='banner' && !id) {
@@ -177,6 +189,13 @@ export async function POST(req:NextRequest,{params}:Context) {
         const purity=parseOptional('purity',2,10000);
         if (gross!==null && net!==null && net>gross) fail('Net silver weight cannot exceed gross weight.');
         const hallmark=clean(form,'hallmark');
+        const purchaseCost=parseOptional('purchaseCost',2,100_000_000);
+        const storage=clean(form,'storageLocation',100);
+        const supplierText=clean(form,'supplier');
+        const supplier=supplierText ? Number(supplierText) : null;
+        if (supplier!==null && (!Number.isSafeInteger(supplier) || !get('SELECT 1 FROM suppliers WHERE id=?',supplier))) fail('Choose an existing supplier.');
+        const collection=clean(form,'collection') || null;
+        if (collection && !Object.hasOwn(curatedCollections,collection)) fail('Choose a valid collection.');
         const minimum=Number(form.get('minimumStock') ?? 3);
         if (!bounded(minimum,1_000_000)) fail('Enter a valid minimum stock quantity.');
         const stockReason=clean(form,'stockReason') || (id?'Product stock edited':'Initial stock');
@@ -221,8 +240,8 @@ export async function POST(req:NextRequest,{params}:Context) {
             productId=Number(run('INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,creation_request) VALUES (?,?,?,?,?,?,?,?,?)',
               slug,name,category,price,clean(form,'description',6000),status,+form.has('featured'),+form.has('bestseller'),requestHash).lastInsertRowid);
           }
-          run('UPDATE products SET pricing=?,gross_weight=?,net_weight=?,purity=?,hallmark=?,minimum_stock=? WHERE id=?',
-            pricing ? JSON.stringify(pricing) : null,gross,net,purity,hallmark,minimum,productId);
+          run('UPDATE products SET pricing=?,gross_weight=?,net_weight=?,purity=?,hallmark=?,minimum_stock=?,collection=?,purchase_cost=?,storage_location=?,supplier_id=? WHERE id=?',
+            pricing ? JSON.stringify(pricing) : null,gross,net,purity,hallmark,minimum,collection,purchaseCost,storage,supplier,productId);
           if (previousPrice!==undefined && previousPrice!==price)
             run('INSERT INTO price_history(product,old_price,new_price,reason,updated) VALUES (?,?,?,?,?)',
               productId,previousPrice,price,'Product edit',new Date().toISOString());
@@ -251,6 +270,98 @@ export async function POST(req:NextRequest,{params}:Context) {
           }
         });
         return redirect(origin,'/admin/pricing?saved=1');
+      }
+      if (action==='supplier') {
+        const id=Number(form.get('id'));
+        const name=clean(form,'name',150);
+        if (!name || get('SELECT 1 FROM suppliers WHERE name=? AND id<>?',name,id)) fail('Enter a unique supplier name.');
+        if (id && !get('SELECT 1 FROM suppliers WHERE id=?',id)) fail('Supplier not found.');
+        const contact=clean(form,'contact',300);
+        if (id) run('UPDATE suppliers SET name=?,contact=? WHERE id=?',name,contact,id);
+        else run('INSERT INTO suppliers(name,contact) VALUES (?,?)',name,contact);
+        return redirect(origin,'/admin/suppliers');
+      }
+      if (action==='import-products') {
+        const upload=form.get('catalogue');
+        const request=clean(form,'request');
+        if (!(upload instanceof File) || !upload.size || upload.size>500_000 ||
+          !/^[a-f0-9]{64}$/.test(request) || !form.has('confirm')) fail('Choose and confirm a CSV file under 500 KB.');
+        const input=upload as File;
+        let rows:string[][];
+        try { rows=readCatalogueCsv(await input.text()); } catch (cause) {
+          return fail(cause instanceof Error ? cause.message : 'The CSV file could not be read.');
+        }
+        const headers=rows.shift();
+        if (headers?.map(cell=>cell.trim().toLowerCase()).join(',')!==catalogueColumns.join(',')||
+            !rows.length||rows.length>200) fail('Use the documented CSV columns and include up to 200 products.');
+        const categorySet=new Set(all('SELECT slug FROM categories').map(row=>row.slug));
+        const products=rows.map((row,index)=>{
+          const [name,category,price,size,stock,description]=row.map(cell=>cell.trim());
+          const money=scaledDecimal(price||'',2,100_000_000);
+          if (row.length!==6 || !name || name.length>300 || !categorySet.has(category) || !money ||
+              !size || size.length>60 || !/^\d+$/.test(stock||'') || !bounded(Number(stock),1_000_000) || description.length>6000)
+            fail('Check the columns, category slug, price and stock for CSV record '+String(index+2)+'.');
+          return {name,category,money,size,stock:Number(stock),description};
+        });
+        transaction(() => {
+          for (const [index,product] of products.entries()) {
+            const key=digest(request+':'+index);
+            if (get('SELECT id FROM products WHERE creation_request=?',key)) continue;
+            const slug=(slugify(product.name).slice(0,100)||'jewellery')+'-'+token().slice(0,12);
+            const {lastInsertRowid}=run(`INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,creation_request)
+              VALUES (?,?,?,?,?,'draft',0,0,?)`,slug,product.name,product.category,product.money,product.description,key);
+            const variant=run('INSERT INTO variants(product,size,stock) VALUES (?,?,?)',lastInsertRowid,product.size,product.stock);
+            recordStock(Number(variant.lastInsertRowid),0,product.stock,'Catalogue CSV import');
+          }
+        });
+        return redirect(origin,'/admin/products?imported=1');
+      }
+      if (action==='duplicate-product') {
+        const id=Number(form.get('id'));
+        const request=clean(form,'request');
+        if (!/^[a-f0-9]{64}$/.test(request) || !form.has('confirm')) fail('Confirm that you want to make a new draft.');
+        const copied=transaction(() => {
+          const existing=get('SELECT id FROM products WHERE creation_request=?',digest(request));
+          if (existing) return existing.id;
+          const original=get('SELECT slug FROM products WHERE id=?',id);
+          if (!original) fail('Product not found.');
+          const {lastInsertRowid}=run(`INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,creation_request,is_sample,
+            pricing,hallmark,gross_weight,net_weight,purity,minimum_stock,collection,purchase_cost,storage_location,supplier_id)
+            SELECT ?,substr(name,1,293)||' (copy)',category,price,description,'draft',0,0,?,is_sample,
+              pricing,hallmark,gross_weight,net_weight,purity,minimum_stock,collection,purchase_cost,storage_location,supplier_id FROM products WHERE id=?`,original.slug+'-'+token().slice(0,12),digest(request),id);
+          const copy=Number(lastInsertRowid);
+          run('INSERT INTO variants(product,size,stock) SELECT ?,size,0 FROM variants WHERE product=? AND active=1',copy,id);
+          run('INSERT INTO photos(product,alt,position,cover,image,source) SELECT ?,alt,position,cover,image,source FROM photos WHERE product=? ORDER BY id',copy,id);
+          return copy;
+        });
+        return redirect(origin,'/admin/products/'+copied);
+      }
+      if (action==='quick-stock') {
+        const id=Number(form.get('id'));
+        const variant=Number(form.get('variant'));
+        const reason=clean(form,'reason');
+        const requested=clean(form,'stock');
+        if (!/^\d+$/.test(requested) || !bounded(Number(requested),1_000_000) || !reason) fail('Enter a stock quantity and reason.');
+        transaction(() => {
+          const row=get('SELECT stock FROM variants WHERE id=? AND product=? AND active=1',variant,id);
+          if (!row || clean(form,'revision')!==stockRevision(id)) fail('Stock changed. Review the current quantities and try again.');
+          const stock=Number(requested);
+          run('UPDATE variants SET stock=? WHERE id=?',stock,variant);
+          recordStock(variant,row.stock,stock,reason);
+        });
+        return redirect(origin,'/admin/products/'+id+'?stock=1');
+      }
+      if (action==='quick-price') {
+        const id=Number(form.get('id'));
+        const price=scaledDecimal(clean(form,'price'),2,100_000_000) || fail('Enter a valid fixed price.');
+        transaction(() => {
+          const row=get('SELECT price,pricing FROM products WHERE id=?',id);
+          if (!row || row.pricing || String(row.price)!==clean(form,'previous')) fail('The fixed price changed. Reload before updating it.');
+          if (price===row.price) return;
+          run('UPDATE products SET price=? WHERE id=?',price,id);
+          run('INSERT INTO price_history(product,old_price,new_price,reason,updated) VALUES (?,?,?,?,?)',id,row.price,price,'Quick price edit',new Date().toISOString());
+        });
+        return redirect(origin,'/admin/products/'+id+'?price=1');
       }
       if (action==='archive-samples') {
         if (!form.has('confirm')) fail('Confirm sample catalogue archiving.');
@@ -282,6 +393,18 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (cover) run('UPDATE photos SET cover=0 WHERE product=?',product);
           if (existing) run('UPDATE photos SET alt=?,position=?,cover=CASE WHEN ? THEN 1 ELSE cover END WHERE id=?',alt,position,+cover,photo);
           else fresh.forEach((binary,index)=>run('INSERT INTO photos(product,alt,position,cover,image) VALUES (?,?,?,?,?)',product,alt,position+index,+(cover&&index===0),binary));
+        });
+      } else if (action==='replace-photo') {
+        const product=Number(form.get('id'));
+        const photo=Number(form.get('photo'));
+        const files=form.getAll('image').filter(file=>file instanceof File && Boolean(file.name || file.size));
+        if (files.length!==1) fail('Choose one replacement photo.');
+        const replacement=await image(files[0]) ?? fail('Choose a replacement photo.');
+        transaction(() => {
+          if (!get('SELECT id FROM photos WHERE id=? AND product=?',photo,product)) fail('Photo not found.');
+          if (get('SELECT id FROM photos WHERE product=? AND id<>? AND image=?',product,photo,replacement))
+            fail('This image already exists in the gallery.');
+          run('UPDATE photos SET image=?,source=NULL WHERE id=? AND product=?',replacement,photo,product);
         });
       } else if (action==='remove-photo') {
         const product=Number(form.get('id'));
@@ -438,9 +561,16 @@ export async function POST(req:NextRequest,{params}:Context) {
       if (clean(form,'mode')!==mode) fail('Checkout has changed. Review your bag and try again.');
       const request=clean(form,'request');
       if (!/^[a-f0-9]{64}$/.test(request)) fail('Reload checkout and try again.');
-      const customer=Object.fromEntries(['name','email','phone','address','city','state','pin'].map(key=>[key,clean(form,key)]));
-      if (Object.values(customer).some(value=>!value) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email) ||
-        !/^(?:\+91|0)?[6-9]\d{9}$/.test(customer.phone.replace(/[ -]/g,'')) || !/^[1-9]\d{5}$/.test(customer.pin)) fail('Check the email, Indian mobile number and six-digit PIN code.');
+      const deliveryMethod=clean(form,'deliveryMethod') || 'shipping';
+      if (!['shipping','pickup'].includes(deliveryMethod)) fail('Choose shipping or showroom pickup.');
+      const pickup=deliveryMethod==='pickup';
+      const contact=['name','email','phone'];
+      const address=['address','city','state','pin'];
+      const customer=Object.fromEntries([...contact,...address].map(key=>[key,pickup&&address.includes(key)?'':clean(form,key)]));
+      if (contact.some(key=>!customer[key]) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email) ||
+          !/^(?:\+91|0)?[6-9]\d{9}$/.test(customer.phone.replace(/[ -]/g,''))) fail('Check the email and Indian mobile number.');
+      if (!pickup && (address.some(key=>!customer[key]) || !/^[1-9]\d{5}$/.test(customer.pin)))
+        fail('Enter the delivery address and six-digit PIN code.');
       const receipt=transaction(() => {
         const existing=get('SELECT secret,mode FROM orders WHERE request=?',digest(request));
         if (existing) {
@@ -448,7 +578,8 @@ export async function POST(req:NextRequest,{params}:Context) {
           return existing.secret;
         }
         const shopSettings=settings();
-        if (mode==='cod') {
+        if (pickup && shopSettings.storePickup!=='on') fail('Showroom pickup is currently unavailable.');
+        if (mode==='cod' && !pickup) {
           const prefixes=deliveryPrefixes(shopSettings.shippingPins);
           if (!prefixes || (prefixes.length && !prefixes.some(prefix=>customer.pin.startsWith(prefix))))
             fail('This PIN code is outside our delivery area. Contact the showroom for help.');
@@ -463,9 +594,9 @@ export async function POST(req:NextRequest,{params}:Context) {
           return {...row,id:Number(id),quantity};
         });
         const secret=token();
-        const shipping=deliveryCharge(subtotal,shopSettings);
-        const order=run('INSERT INTO orders(number,secret,request,mode,payment_method,placed,customer,subtotal,shipping) VALUES (?,?,?,?,?,?,?,?,?)',
-          'VS-'+token().slice(0,12).toUpperCase(),secret,digest(request),orderMode,mode,new Date().toISOString(),JSON.stringify(customer),subtotal,shipping).lastInsertRowid;
+        const shipping=pickup ? 0 : deliveryCharge(subtotal,shopSettings);
+        const order=run('INSERT INTO orders(number,secret,request,mode,payment_method,placed,customer,subtotal,shipping,delivery_method) VALUES (?,?,?,?,?,?,?,?,?,?)',
+          'VS-'+token().slice(0,12).toUpperCase(),secret,digest(request),orderMode,mode,new Date().toISOString(),JSON.stringify(customer),subtotal,shipping,deliveryMethod).lastInsertRowid;
         for (const [index,line] of lines.entries()) {
           run('UPDATE variants SET stock=stock-? WHERE id=?',line.quantity,line.id);
           recordStock(line.id,line.stock,line.stock-line.quantity,'Checkout reservation',String(order));

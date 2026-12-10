@@ -34,7 +34,7 @@
 
 મૂળ સૂચનાના બુલેટ, નંબરવાળી સ્વીકાર કસોટીઓ અને અલગ ફરજિયાત વાક્યોને મૂળ ક્રમમાં રાખ્યાં છે. સમાન જરૂરિયાતના અલગ ફેઝમાં ફરી આવેલા ઉલ્લેખો પણ ગણ્યા છે. મૂળ સૂચનામાં ગદ્યમાં આવેલી વધારાની શરતો હજી પંક્તિ પ્રમાણે સમીક્ષવાની છે. નીચેની ગણતરી આ સૂચકાંક માટે છે.
 
-**701 નોંધાયેલી પંક્તિઓ. 68 ચકાસાયેલ (9.70%). 9 આંશિક. 15 અમલ થયેલી અને ચકાસણી બાકી. 6 બાહ્ય અવરોધ. 603 અમલ અથવા સ્વીકાર પુરાવો સ્થાપિત નથી.**
+**701 નોંધાયેલી પંક્તિઓ. 95 ચકાસાયેલ (13.55%). 9 આંશિક. 15 અમલ થયેલી અને ચકાસણી બાકી. 6 બાહ્ય અવરોધ. 576 અમલ અથવા સ્વીકાર પુરાવો સ્થાપિત નથી.**
 
 ### મૂળ ફેઝ 0
 
@@ -98,19 +98,19 @@
 | 01.020 | Product gallery | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 01.021 | Product zoom | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 01.022 | Search | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 01.023 | Advanced filters | આંશિક | આ ફેઝનો અમુક અમલ અથવા ટેસ્ટ થયો છે |
+| 01.023 | Advanced filters | ચકાસાયેલ | HTTP: min/max INR, size and stock filters |
 | 01.024 | Sorting | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 01.025 | Wishlist | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 | 01.026 | Shopping bag | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
-| 01.027 | Recently viewed products | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 01.027 | Recently viewed products | ચકાસાયેલ | Edge: previous product appears and history can be cleared |
 | 01.028 | Related products | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 01.029 | Recommended products | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 01.030 | New arrivals | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 01.031 | Best sellers | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 01.032 | Featured products | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 01.033 | Festival collections | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 01.034 | Wedding collections | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 01.035 | Gift collections | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 01.033 | Festival collections | ચકાસાયેલ | HTTP: owner assignment and public festival feed |
+| 01.034 | Wedding collections | ચકાસાયેલ | HTTP: owner assignment and public wedding feed |
+| 01.035 | Gift collections | ચકાસાયેલ | HTTP: owner assignment and public gift feed |
 | 01.036 | Customer support | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 01.037 | FAQ | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 01.038 | About showroom | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
@@ -149,7 +149,7 @@
 | 02.021 | Colour | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.022 | Finish | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.023 | Product variants | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 02.024 | Purchase cost | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 02.024 | Purchase cost | ચકાસાયેલ | HTTP: private purchase cost and valuation match recorded cost |
 | 02.025 | Selling price | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.026 | Discount | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.027 | Making charges | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
@@ -157,13 +157,13 @@
 | 02.029 | Minimum stock level | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.030 | Product images | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.031 | Product video | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 02.032 | Supplier details | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 02.033 | Rack or storage location | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 02.032 | Supplier details | ચકાસાયેલ | HTTP: owner creates supplier and assigns it to a product |
+| 02.033 | Rack or storage location | ચકાસાયેલ | HTTP: owner sees storage location, storefront does not expose it |
 | 02.034 | Featured product status | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.035 | Product publication status | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.036 | Create product | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 | 02.037 | Edit product | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 02.038 | Duplicate product | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 02.038 | Duplicate product | ચકાસાયેલ | HTTP: draft copy has gallery, zero stock and replay-safe creation |
 | 02.039 | Preview product | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 | 02.040 | Save draft | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 | 02.041 | Publish product | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
@@ -171,12 +171,12 @@
 | 02.043 | Archive product | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.044 | Restore archived product | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.045 | Bulk product editing | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 02.046 | Bulk product import | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 02.047 | Excel export | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 02.046 | Bulk product import | ચકાસાયેલ | HTTP: CSV upload, draft creation, atomic invalid-file rejection and retry |
+| 02.047 | Excel export | આંશિક | Owner-only CSV checked. Native XLSX pending. |
 | 02.048 | Category management | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.049 | Variant management | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 02.050 | Product activity history | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 02.051 | Never display confidential purchase cost or profit information on the customer website. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 02.051 | Never display confidential purchase cost or profit information on the customer website. | ચકાસાયેલ | HTTP: purchase cost, supplier details and rack omitted on storefront |
 | 02.052 | Do not automatically assign purity, hallmark or certification claims without owner-provided information. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 
 ### મૂળ ફેઝ 3
@@ -203,7 +203,7 @@
 | 03.018 | Accurate server-side price calculations. | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 | 03.019 | Appropriate currency rounding using integer paise or precise decimal arithmetic. | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 | 03.020 | Do not assume a particular tax registration status. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 03.021 | Show customers transparent pricing according to owner settings. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 03.021 | Show customers transparent pricing according to owner settings. | ચકાસાયેલ | HTTP: owner-enabled price component breakdown matches selling price |
 
 ### મૂળ ફેઝ 4
 
@@ -220,8 +220,8 @@
 | 04.009 | Mobile-friendly product forms. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 04.010 | Fast product search. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 04.011 | Quick product creation. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 04.012 | Quick stock updates. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 04.013 | Quick price updates. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 04.012 | Quick stock updates. | ચકાસાયેલ | HTTP: quick stock update and stale revision rejection |
+| 04.013 | Quick price updates. | ચકાસાયેલ | HTTP: quick fixed-price update with original order price preserved |
 | 04.014 | Mobile order management. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 04.015 | Mobile banner management. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 04.016 | Mobile category management. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
@@ -259,7 +259,7 @@
 | 05.020 | Duplicate image detection. | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 | 05.021 | Photo sorting. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 05.022 | Cover photo selection. | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
-| 05.023 | Replace existing photo. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 05.023 | Replace existing photo. | ચકાસાયેલ | HTTP: existing gallery bytes replaced with cover, alt and ID preserved |
 | 05.024 | Remove individual photo. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 05.025 | Upload progress. | અમલ થયો, ચકાસણી બાકી | કોડ અથવા દસ્તાવેજ ઉપલબ્ધ |
 | 05.026 | Upload retry. | ચકાસાયેલ | Edge અથવા isolated HTTP/DB test |
@@ -319,7 +319,7 @@
 | 07.013 | Available stock. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 07.014 | Stock audit. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 07.015 | Stock count. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 07.016 | Inventory valuation. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 07.016 | Inventory valuation. | ચકાસાયેલ | HTTP: known purchase costs generate a verified stock valuation |
 | 07.017 | Product storage location. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 07.018 | Automatic SKU generation. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 07.019 | Stock reports. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
@@ -330,7 +330,7 @@
 | 07.024 | Handle simultaneous orders safely. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 07.025 | Release reserved stock when appropriate. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 07.026 | Maintain complete inventory history. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 07.027 | Record reasons for stock adjustments. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 07.027 | Record reasons for stock adjustments. | ચકાસાયેલ | HTTP: owner reason recorded for stock adjustment |
 | 07.028 | Reconcile stock after cancellations, returns and exchanges. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 07.029 | Separate demo inventory from real inventory. | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 
@@ -360,9 +360,9 @@
 | 08.020 | Order notes. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 08.021 | Payment status. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 08.022 | Order history. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 08.023 | Invoice or receipt generation. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 08.023 | Invoice or receipt generation. | ચકાસાયેલ | HTTP: private customer receipt and historical prices |
 | 08.024 | PDF download. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 08.025 | Order printing. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 08.025 | Order printing. | ચકાસાયેલ | Edge: print button invokes browser and print layout hides site chrome |
 | 08.026 | Implement partial and complete cancellation, return, exchange and refund workflows. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 08.027 | Prevent duplicate refunds. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 08.028 | Prevent incorrect refund calculations. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
@@ -412,7 +412,7 @@
 | 10.007 | Tracking number. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 10.008 | Shipping status. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 10.009 | Local delivery option. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 10.010 | Store pickup option. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 10.010 | Store pickup option. | ચકાસાયેલ | HTTP: optional pickup bypasses shipping PIN, charge and address storage |
 | 10.011 | Delivery configuration. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 10.012 | Shipping address validation. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 10.013 | COD settlement tracking. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
@@ -427,7 +427,7 @@
 | 11.002 | Implement proper public website URL configuration using SHOP_ORIGIN or an equivalent validated environment setting. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 11.003 | Product inquiry. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 11.004 | Product sharing. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 11.005 | Customer support. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 11.005 | Customer support. | ચકાસાયેલ | HTTP: showroom contact provides owner-configured WhatsApp support |
 | 11.006 | Order confirmation. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 11.007 | Order tracking. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 11.008 | Product availability inquiry. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
@@ -448,9 +448,9 @@
 | 12.005 | Featured products. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 12.006 | New arrivals. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 12.007 | Best sellers. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 12.008 | Festival collections. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 12.009 | Wedding collections. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 12.010 | Gift collections. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 12.008 | Festival collections. | ચકાસાયેલ | HTTP: owner-controlled festival placement |
+| 12.009 | Wedding collections. | ચકાસાયેલ | HTTP: owner-controlled wedding placement |
+| 12.010 | Gift collections. | ચકાસાયેલ | HTTP: owner-controlled gifting placement |
 | 12.011 | Promotional sections. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 12.012 | Instagram content. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 12.013 | Product video galleries. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
@@ -514,7 +514,7 @@
 | 14.017 | Expense report. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 14.018 | Gross profit report. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 14.019 | Net profit report where complete cost and expense data is available. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 14.020 | Inventory valuation. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 14.020 | Inventory valuation. | ચકાસાયેલ | HTTP: valuation uses recorded purchase cost and available real stock |
 | 14.021 | Return and refund report. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 14.022 | Customer purchase history. | આંશિક | આ ફેઝનો અમુક અમલ અથવા ટેસ્ટ થયો છે |
 | 14.023 | Product performance. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
@@ -722,7 +722,7 @@
 | 21.021 | Product price calculation. | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 | 21.022 | Silver rate update. | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
 | 21.023 | Inventory updates. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
-| 21.024 | Customer search and filters. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 21.024 | Customer search and filters. | ચકાસાયેલ | HTTP: search combined with size, min/max and stock filters |
 | 21.025 | Wishlist. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 21.026 | Shopping cart. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 21.027 | Checkout. | આંશિક | આ ફેઝનો અમુક અમલ અથવા ટેસ્ટ થયો છે |
@@ -737,7 +737,7 @@
 | 21.036 | Reports. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 21.037 | Backup and restore. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 21.038 | Unauthorized access protection. | ચકાસાયેલ | HTTP / Windows / Git / snapshot |
-| 21.039 | Concurrent order stock protection. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
+| 21.039 | Concurrent order stock protection. | ચકાસાયેલ | HTTP: competing buyers, one unit, one accepted order |
 | 21.040 | Duplicate payment protection. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 21.041 | Database persistence. | સ્થાપિત નથી | પૂર્ણ અમલ અને પુરાવો સ્થાપિત કરવો |
 | 21.042 | Photo persistence. | ચકાસાયેલ | HTTP / Windows / Git / snapshot |

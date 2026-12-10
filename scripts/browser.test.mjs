@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -25,6 +26,14 @@ let browser;
 try {
   execFileSync(process.execPath,['scripts/shop.mjs','seed'],{env});
   execFileSync(process.execPath,['scripts/shop.mjs','owner','owner@example.invalid'],{env});
+  const receiptSecret=randomBytes(32).toString('hex');
+  const db=new DatabaseSync(env.SHOP_DB);
+  try {
+    db.prepare("INSERT INTO orders(number,secret,request,mode,placed,customer,subtotal,shipping) VALUES (?,?,?,'demo',?,'{}',129950,0)")
+      .run('VS-BROWSER-PRINT',receiptSecret,randomBytes(32).toString('hex'),new Date().toISOString());
+  } finally {
+    db.close();
+  }
   server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H',host,'-p','3419'],{env,stdio:'ignore'});
   for (let attempt=0; attempt<50; attempt++) {
     if (server.exitCode!==null) throw new Error('Isolated shop stopped during startup.');
@@ -75,8 +84,21 @@ try {
       assert.ok(dimensions[1]<=dimensions[0]+1, 'Horizontal overflow at '+width+' on '+path+' ('+dimensions.join('/')+')');
     }
   }
+  await page.goto(origin+'/products/moonstone-ring');
+  const history=page.getByRole('heading',{name:'Recently viewed'});
+  await history.waitFor();
+  assert.equal(await page.getByRole('link',{name:'Browser camera flow fixture',exact:true}).count(),1);
+  await page.getByRole('button',{name:'Clear recently viewed'}).click();
+  await history.waitFor({state:'hidden'});
+  await page.goto(origin+'/order-confirmation/'+receiptSecret);
+  await page.evaluate(()=>{window.print=()=>{document.body.dataset.printRequested='yes';};});
+  await page.getByRole('button',{name:'Print receipt'}).click();
+  assert.equal(await page.locator('body').getAttribute('data-print-requested'),'yes');
+  await page.emulateMedia({media:'print'});
+  assert.equal(await page.locator('.shophead').isVisible(),false);
+  assert.equal(await page.getByRole('heading',{name:'Order summary'}).isVisible(),true);
   assert.deepEqual(pageErrors,[]);
-  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + JPEG':'JPEG')+' batch, rotate, crop, retry, preview, publish, and 24 viewport checks passed.');
+  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + JPEG':'JPEG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, and 24 viewport checks passed.');
 } finally {
   if (browser) await browser.close();
   if (server && server.exitCode===null) {
