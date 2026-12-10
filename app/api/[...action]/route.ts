@@ -1,3 +1,8 @@
+import { publicSpecFields, type ProductSpecs } from '../../../lib/product-specs';
+import { byteRange, isProductMp4 } from '../../../lib/product-video';
+import { makeWorkbook, readWorkbook } from '../../../lib/workbook';
+import { salesReport } from '../../../lib/reports';
+import { receiptPdf, salesReportPdf } from '../../../lib/receipt-pdf';
 import { catalogueColumns, encodeCsv, readCatalogueCsv } from '../../../lib/catalogue-csv';
 import { curatedCollections } from '../../../lib/catalogue.mjs';
 import { decryptSecret, matchedStep, recoveryHash } from '../../../lib/totp.mjs';
@@ -6,7 +11,7 @@ import { currentSilverRate, ratePreview } from '../../../lib/silver-rate';
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { all,get,run,slugify,transaction,verify } from '../../../lib/db.mjs';
-import { applyStock,digest,instagramLink,owner,recordStock,sessionName,settings,stockRevision,token } from '../../../lib/shop';
+import { applyStock,digest,instagramLink,owner,recordStock,recordOwnerActivity,orderAdjustments,sessionName,settings,stockRevision,token } from '../../../lib/shop';
 import { checkoutMode,deliveryCharge,deliveryPrefixes } from '../../../lib/checkout';
 
 export const dynamic = 'force-dynamic';
@@ -41,6 +46,43 @@ function readBag(req:NextRequest): Record<string,number> { // Only the browser's
     return Object.fromEntries(entries.filter(([id,n]) => /^[1-9]\d{0,12}$/.test(id) && bounded(Number(n),99) && Number(n)>0).map(([id,n])=>[id,Number(n)]).slice(0,40));
   } catch { return {}; }
 }
+class MalformedForm extends Error {}
+class OversizedForm extends Error {}
+const maxFormBytes=7_000_000;
+
+async function boundedForm(req:NextRequest):Promise<FormData> {
+  const type=req.headers.get('content-type') || '';
+  if (!/^(multipart\/form-data|application\/x-www-form-urlencoded)(?:;|$)/i.test(type)) throw new MalformedForm();
+  const reader=req.body?.getReader();
+  if (!reader) throw new MalformedForm();
+  const chunks:Uint8Array[]=[];
+  let bytes=0;
+  try {
+    for (;;) {
+      const {done,value}=await reader.read();
+      if (done) break;
+      bytes+=value.byteLength;
+      if (bytes>maxFormBytes) {
+        void reader.cancel().catch(()=>{});
+        throw new OversizedForm();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const raw=new Uint8Array(bytes);
+  let offset=0;
+  for (const chunk of chunks) {
+    raw.set(chunk,offset);
+    offset+=chunk.byteLength;
+  }
+  try {
+    return await new Response(raw,{headers:{'Content-Type':type}}).formData();
+  } catch {
+    throw new MalformedForm();
+  }
+}
 async function image(file:FormDataEntryValue|null) {
   if (!(file instanceof File) || (!file.name && !file.size)) return null;
   if (!file.size) fail('The selected image is empty.');
@@ -55,11 +97,14 @@ async function image(file:FormDataEntryValue|null) {
     return fail('The image could not be read.');
   }
 }
+const thumbnailOf = (binary: Buffer) => sharp(binary)
+  .resize({width:480,height:480,fit:'inside',withoutEnlargement:true}).webp({quality:76}).toBuffer();
+
 async function productImages(form: FormData) {
   const files = form.getAll('image').filter((file): file is File => file instanceof File && Boolean(file.name || file.size));
   if (files.length > 8 || files.reduce((size, file) => size + file.size, 0) > 6_000_000)
     fail('Choose up to 8 photos with a combined size of 6 MB.');
-  const images: Buffer[] = [];
+  const images: {binary:Buffer; thumbnail:Buffer}[] = [];
   const seen = new Set<string>();
   for (const file of files) {
     const binary = await image(file);
@@ -67,35 +112,90 @@ async function productImages(form: FormData) {
     const key = binary.toString('base64');
     if (seen.has(key)) continue;
     seen.add(key);
-    images.push(binary);
+    images.push({binary, thumbnail:await thumbnailOf(binary)});
   }
   return images;
 }
 
 export async function GET(req:NextRequest,{params}:Context) {
-  const [group,id] = (await params).action;
+  const [group,id,representation,...extra] = (await params).action;
   if (group==='health' && !id) {
     get('SELECT 1');
     return NextResponse.json({status:'ok'},{headers:noStore});
   }
-  if (group==='admin' && id==='catalogue.csv') {
+  if (group==='receipt' && id && /^[a-f0-9]{64}$/.test(id) && !representation) {
+    const order=get('SELECT id,number,placed,mode,payment,payment_method,fulfilment,delivery_method,subtotal,shipping FROM orders WHERE secret=?',id);
+    if (!order) return error('Not found.',404);
+    const lines=all('SELECT name,size,quantity,price FROM order_items WHERE order_id=? ORDER BY line_key',order.id);
+    const pdf=await receiptPdf(order,lines,orderAdjustments(order.id));
+    const filename=order.number.replace(/[^a-zA-Z0-9-]/g,'') || 'varsha-receipt';
+    return new NextResponse(new Uint8Array(pdf),{headers:{...noStore,'Content-Type':'application/pdf',
+      'Content-Disposition':'attachment; filename="'+filename+'.pdf"'}});
+  }
+  if (group==='admin' && ['catalogue.csv','catalogue.xlsx','catalogue-template.xlsx','reports.xlsx','reports.pdf'].includes(id||'') && !representation) {
     if (!owner(req.cookies.get(sessionName)?.value)) return error('Sign in required.',401);
+    const attachment=(bytes:Uint8Array<ArrayBuffer>, filename:string)=>new NextResponse(bytes,{headers:{...noStore,
+      'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','Content-Disposition':'attachment; filename="'+filename+'"'}});
+    if (id==='catalogue-template.xlsx') return attachment(new Uint8Array(makeWorkbook([{name:'Import',rows:[[...catalogueColumns]]}])),'varsha-catalogue-template.xlsx');
+    if (id==='reports.xlsx'||id==='reports.pdf') {
+      const report=salesReport(req.nextUrl.searchParams.get('from')||undefined,req.nextUrl.searchParams.get('to')||undefined);
+      const {start,end,sales,paid,best,stock,refunds,purchases}=report;
+      if (start>end) return error('Choose an end date on or after the start date.',400);
+      if (id==='reports.pdf') return new NextResponse(new Uint8Array(await salesReportPdf(report)),{headers:{...noStore,
+        'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="varsha-owner-report.pdf"'}});
+      const workbook=makeWorkbook([
+        {name:'Orders and payments',rows:[
+          ['From',start],['Through',end],['Currency','INR'],['Orders',sales.orders],['Open fulfilments',sales.pending],
+          ['Delivered',sales.delivered],['Cancelled',sales.cancelled],['Pending COD amount',sales.outstanding/100],
+          ['Merchandise receipts',paid.merchandise/100],['Delivery fees received',paid.shipping/100],['Cash refunds recorded',refunds.amount/100]
+        ]},
+        {name:'Inventory',rows:[
+          ['Units available',stock.units],['Variants low in stock',stock.low],['Out-of-stock variants',stock.empty],
+          ['Inventory value (INR)',stock.unknown?'Incomplete':stock.valuation/100],['Units missing cost',stock.unknown],
+          ['Purchase receipts',purchases.receipts],['Units received',purchases.units],['Purchase cost (INR)',purchases.cost/100]
+        ]},
+        {name:'Best-selling items',rows:[['Item','Units'],...best.map(item=>[item.name,item.units])]}
+      ]);
+      return attachment(new Uint8Array(workbook),'varsha-reports.xlsx');
+    }
     const rows=all(`SELECT p.name,p.category,p.price,v.size,v.stock,p.description,p.sku,p.status
       FROM products p LEFT JOIN variants v ON v.product=p.id AND v.active=1 ORDER BY p.id,v.id`);
-    const csv=encodeCsv([[...catalogueColumns,'sku','status'],...rows.map(row=>[
+    const cells=[[...catalogueColumns,'sku','status'],...rows.map(row=>[
       row.name,row.category,row.price/100,row.size??'',row.stock??'',row.description,row.sku,row.status
-    ])]);
-    return new NextResponse(csv,{headers:{...noStore,'Content-Type':'text/csv; charset=utf-8',
+    ])];
+    if (id==='catalogue.xlsx') return attachment(new Uint8Array(makeWorkbook([{name:'Catalogue',rows:cells}])),'varsha-catalogue.xlsx');
+    return new NextResponse(encodeCsv(cells),{headers:{...noStore,'Content-Type':'text/csv; charset=utf-8',
       'Content-Disposition':'attachment; filename="varsha-catalogue.csv"'}});
   }
   if (group==='admin') return owner(req.cookies.get(sessionName)?.value) ? error('Use the owner dashboard.',405) : error('Sign in required.',401);
+  if (group==='certificate' && id && /^\d+$/.test(id) && !representation) {
+    const certificate=get('SELECT c.image,c.shared,p.status FROM product_certificates c JOIN products p ON p.id=c.product WHERE c.product=?',Number(id));
+    if (!certificate || (!(certificate.shared&&certificate.status==='published')&&!owner(req.cookies.get(sessionName)?.value)))
+      return error('Not found.',404);
+    return new NextResponse(new Uint8Array(certificate.image),{headers:{...noStore,'Content-Type':'image/webp','X-Robots-Tag':'noindex, nofollow'}});
+  }
+  if (group==='video' && id && /^\d+$/.test(id) && !representation) {
+    const video=get('SELECT v.clip,p.status FROM product_videos v JOIN products p ON p.id=v.product WHERE v.product=?',Number(id));
+    if (!video || (video.status!=='published'&&!owner(req.cookies.get(sessionName)?.value))) return error('Not found.',404);
+    const size=video.clip.length;
+    const headers={...noStore,'Content-Type':'video/mp4','Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff'};
+    const requested=req.headers.get('range');
+    if (!requested) return new NextResponse(new Uint8Array(video.clip),{headers:{...headers,'Content-Length':String(size)}});
+    const range=byteRange(requested,size);
+    if (!range) return new NextResponse(null,{status:416,headers:{...headers,'Content-Range':'bytes */'+size}});
+    const {start,end}=range;
+    return new NextResponse(new Uint8Array(video.clip.subarray(start,end+1)),{status:206,headers:{
+      ...headers,'Content-Range':`bytes ${start}-${end}/${size}`,'Content-Length':String(end-start+1)
+    }});
+  }
   if (group==='banner' && !id) {
     const photo = get("SELECT value FROM settings WHERE key='bannerPhoto'")?.value;
     if (!photo) return error('Not found.',404);
     return new NextResponse(new Uint8Array(Buffer.from(photo,'base64')),{headers:{...noStore,'Content-Type':'image/webp'}});
   }
-  if (group!=='photo' || !/^\d+$/.test(id || '')) return error('Not found.',404);
-  const photo = get('SELECT photos.image,products.status FROM photos JOIN products ON products.id=photos.product WHERE photos.id=?',Number(id));
+  if (group!=='photo' || !/^\d+$/.test(id || '') || (representation && representation!=='thumb') || extra.length) return error('Not found.',404);
+  const selected=representation==='thumb' ? 'coalesce(photos.thumbnail,photos.image)' : 'photos.image';
+  const photo = get(`SELECT ${selected} AS image,products.status FROM photos JOIN products ON products.id=photos.product WHERE photos.id=?`,Number(id));
   if (!photo?.image || (photo.status!=='published' && !owner(req.cookies.get(sessionName)?.value))) return error('Not found.',404);
   return new NextResponse(new Uint8Array(photo.image),{headers:{...noStore,'Content-Type':'image/webp','X-Content-Type-Options':'nosniff'}});
 }
@@ -105,10 +205,10 @@ export async function POST(req:NextRequest,{params}:Context) {
   if (group==='admin' && action!=='login' && !owner(session)) return error('Sign in required.',401);
   const origin = formOrigin(req);
   if (!origin || req.headers.get('origin')!==origin) return error('Request origin rejected.',403);
-  if (Number(req.headers.get('content-length'))>7_000_000) return error('Upload too large.',413);
+  if (Number(req.headers.get('content-length'))>maxFormBytes) return error('Upload too large.',413);
   let back = '/';
   try {
-    const form = await req.formData();
+    const form = await boundedForm(req);
     back = safePath(clean(form,'back'),'/');
     if (group==='admin') {
       if (action==='login') {
@@ -189,6 +289,16 @@ export async function POST(req:NextRequest,{params}:Context) {
         const purity=parseOptional('purity',2,10000);
         if (gross!==null && net!==null && net>gross) fail('Net silver weight cannot exceed gross weight.');
         const hallmark=clean(form,'hallmark');
+        const length=parseOptional('lengthMm',2,100_000);
+        const width=parseOptional('widthMm',2,100_000);
+        const stone=parseOptional('stoneWeight',3,1_000_000);
+        if (stone!==null&&gross!==null&&(net??0)+stone>gross) fail('Net silver and stone weight cannot exceed gross weight.');
+        const specs:ProductSpecs={...Object.fromEntries(Object.keys(publicSpecFields).map(key=>[key,clean(form,key,key==='specifications'?600:150)]))};
+        const barcode=clean(form,'barcode',60);
+        if (barcode) specs.barcode=barcode;
+        if (length!==null) specs.lengthMm=length/100;
+        if (width!==null) specs.widthMm=width/100;
+        if (stone!==null) specs.stoneMg=stone;
         const purchaseCost=parseOptional('purchaseCost',2,100_000_000);
         const storage=clean(form,'storageLocation',100);
         const supplierText=clean(form,'supplier');
@@ -240,15 +350,16 @@ export async function POST(req:NextRequest,{params}:Context) {
             productId=Number(run('INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,creation_request) VALUES (?,?,?,?,?,?,?,?,?)',
               slug,name,category,price,clean(form,'description',6000),status,+form.has('featured'),+form.has('bestseller'),requestHash).lastInsertRowid);
           }
-          run('UPDATE products SET pricing=?,gross_weight=?,net_weight=?,purity=?,hallmark=?,minimum_stock=?,collection=?,purchase_cost=?,storage_location=?,supplier_id=? WHERE id=?',
-            pricing ? JSON.stringify(pricing) : null,gross,net,purity,hallmark,minimum,collection,purchaseCost,storage,supplier,productId);
+          run('UPDATE products SET pricing=?,gross_weight=?,net_weight=?,purity=?,hallmark=?,minimum_stock=?,collection=?,purchase_cost=?,storage_location=?,supplier_id=?,specifications=? WHERE id=?',
+            pricing ? JSON.stringify(pricing) : null,gross,net,purity,hallmark,minimum,collection,purchaseCost,storage,supplier,JSON.stringify(specs),productId);
           if (previousPrice!==undefined && previousPrice!==price)
             run('INSERT INTO price_history(product,old_price,new_price,reason,updated) VALUES (?,?,?,?,?)',
               productId,previousPrice,price,'Product edit',new Date().toISOString());
           for (const [size,stock] of rows) run('INSERT INTO variants(product,size,stock) VALUES (?,?,?) ON CONFLICT(product,size) DO UPDATE SET stock=excluded.stock,active=1',productId,size,Number(stock));
           for (const variant of all('SELECT id,stock FROM variants WHERE product=?',productId))
             recordStock(variant.id,oldStock.get(variant.id) ?? 0,variant.stock,stockReason);
-          images.forEach((binary, index) => run('INSERT INTO photos(product,alt,position,cover,image) VALUES (?,?,?,?,?)',productId,coverAlt,index,+(index===0),binary));
+          images.forEach(({binary,thumbnail}, index) => run('INSERT INTO photos(product,alt,position,cover,image,thumbnail) VALUES (?,?,?,?,?,?)',productId,coverAlt,index,+(index===0),binary,thumbnail));
+          recordOwnerActivity(id?'Edit product':'Create product','product',productId);
           return productId;
         });
         return redirect(origin,!id && form.get('next')==='1' ? '/admin/products/new?saved=1' : '/admin/products/'+product);
@@ -271,6 +382,40 @@ export async function POST(req:NextRequest,{params}:Context) {
         });
         return redirect(origin,'/admin/pricing?saved=1');
       }
+      if (action==='resolve-privacy') {
+        const id=Number(form.get('id'));
+        if (!form.has('confirm')) fail('Confirm that you have responded to this privacy request.');
+        transaction(()=>{
+          const result=run("UPDATE privacy_requests SET status='resolved',resolved=? WHERE id=? AND status='pending'",new Date().toISOString(),id);
+          if (result.changes) recordOwnerActivity('Resolve privacy request','privacy request',id);
+        });
+        return redirect(origin,'/admin/privacy');
+      }
+      if (action==='receive-stock') {
+        const variant=Number(form.get('variant'));
+        const supplier=Number(form.get('supplier'));
+        const quantityText=clean(form,'quantity');
+        const quantity=Number(quantityText);
+        const unitCost=scaledDecimal(clean(form,'unitCost'),2,100_000_000);
+        const reference=clean(form,'reference');
+        const request=clean(form,'request');
+        if (!/^\d+$/.test(quantityText) || !quantity || !bounded(quantity,1_000_000) ||
+            unitCost===null || !reference || !/^[a-f0-9]{64}$/.test(request) || !form.has('confirm'))
+          fail('Enter a quantity, purchase cost and reference, then confirm receipt.');
+        transaction(() => {
+          const key=digest(request);
+          if (get('SELECT 1 FROM stock_purchases WHERE request=?',key)) return;
+          const row=get("SELECT v.stock FROM variants v JOIN products p ON p.id=v.product WHERE v.id=? AND v.active=1 AND p.is_sample=0 AND p.status<>'archived'",variant);
+          if (!row || !bounded(row.stock+quantity,1_000_000) || !get('SELECT 1 FROM suppliers WHERE id=?',supplier))
+            fail('Choose an available product variant and supplier, within the stock limit.');
+          const {lastInsertRowid}=run('INSERT INTO stock_purchases(supplier,variant,request,quantity,unit_cost,reference,recorded) VALUES (?,?,?,?,?,?,?)',
+            supplier,variant,key,quantity,unitCost,reference,new Date().toISOString());
+          run('UPDATE variants SET stock=stock+? WHERE id=?',quantity,variant);
+          recordStock(variant,row.stock,row.stock+quantity,'Supplier purchase',String(lastInsertRowid));
+          recordOwnerActivity('Receive supplier stock','purchase',Number(lastInsertRowid));
+        });
+        return redirect(origin,'/admin/inventory?received=1');
+      }
       if (action==='supplier') {
         const id=Number(form.get('id'));
         const name=clean(form,'name',150);
@@ -285,22 +430,22 @@ export async function POST(req:NextRequest,{params}:Context) {
         const upload=form.get('catalogue');
         const request=clean(form,'request');
         if (!(upload instanceof File) || !upload.size || upload.size>500_000 ||
-          !/^[a-f0-9]{64}$/.test(request) || !form.has('confirm')) fail('Choose and confirm a CSV file under 500 KB.');
+          !/^[a-f0-9]{64}$/.test(request) || !form.has('confirm')) fail('Choose and confirm an Excel or CSV file under 500 KB.');
         const input=upload as File;
         let rows:string[][];
-        try { rows=readCatalogueCsv(await input.text()); } catch (cause) {
-          return fail(cause instanceof Error ? cause.message : 'The CSV file could not be read.');
+        try { rows=/\.xlsx$/i.test(input.name) ? readWorkbook(new Uint8Array(await input.arrayBuffer())) : readCatalogueCsv(await input.text()); } catch (cause) {
+          return fail(cause instanceof Error ? cause.message : 'The spreadsheet could not be read.');
         }
         const headers=rows.shift();
         if (headers?.map(cell=>cell.trim().toLowerCase()).join(',')!==catalogueColumns.join(',')||
-            !rows.length||rows.length>200) fail('Use the documented CSV columns and include up to 200 products.');
+            !rows.length||rows.length>200) fail('Use the import template and include up to 200 products.');
         const categorySet=new Set(all('SELECT slug FROM categories').map(row=>row.slug));
         const products=rows.map((row,index)=>{
           const [name,category,price,size,stock,description]=row.map(cell=>cell.trim());
           const money=scaledDecimal(price||'',2,100_000_000);
           if (row.length!==6 || !name || name.length>300 || !categorySet.has(category) || !money ||
               !size || size.length>60 || !/^\d+$/.test(stock||'') || !bounded(Number(stock),1_000_000) || description.length>6000)
-            fail('Check the columns, category slug, price and stock for CSV record '+String(index+2)+'.');
+            fail('Check the columns, category slug, price and stock for import record '+String(index+2)+'.');
           return {name,category,money,size,stock:Number(stock),description};
         });
         transaction(() => {
@@ -311,7 +456,8 @@ export async function POST(req:NextRequest,{params}:Context) {
             const {lastInsertRowid}=run(`INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,creation_request)
               VALUES (?,?,?,?,?,'draft',0,0,?)`,slug,product.name,product.category,product.money,product.description,key);
             const variant=run('INSERT INTO variants(product,size,stock) VALUES (?,?,?)',lastInsertRowid,product.size,product.stock);
-            recordStock(Number(variant.lastInsertRowid),0,product.stock,'Catalogue CSV import');
+            recordStock(Number(variant.lastInsertRowid),0,product.stock,'Catalogue import');
+            recordOwnerActivity('Import catalogue draft','product',Number(lastInsertRowid));
           }
         });
         return redirect(origin,'/admin/products?imported=1');
@@ -326,12 +472,13 @@ export async function POST(req:NextRequest,{params}:Context) {
           const original=get('SELECT slug FROM products WHERE id=?',id);
           if (!original) fail('Product not found.');
           const {lastInsertRowid}=run(`INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,creation_request,is_sample,
-            pricing,hallmark,gross_weight,net_weight,purity,minimum_stock,collection,purchase_cost,storage_location,supplier_id)
+            pricing,hallmark,gross_weight,net_weight,purity,minimum_stock,collection,purchase_cost,storage_location,supplier_id,specifications)
             SELECT ?,substr(name,1,293)||' (copy)',category,price,description,'draft',0,0,?,is_sample,
-              pricing,hallmark,gross_weight,net_weight,purity,minimum_stock,collection,purchase_cost,storage_location,supplier_id FROM products WHERE id=?`,original.slug+'-'+token().slice(0,12),digest(request),id);
+              pricing,hallmark,gross_weight,net_weight,purity,minimum_stock,collection,purchase_cost,storage_location,supplier_id,specifications FROM products WHERE id=?`,original.slug+'-'+token().slice(0,12),digest(request),id);
           const copy=Number(lastInsertRowid);
           run('INSERT INTO variants(product,size,stock) SELECT ?,size,0 FROM variants WHERE product=? AND active=1',copy,id);
-          run('INSERT INTO photos(product,alt,position,cover,image,source) SELECT ?,alt,position,cover,image,source FROM photos WHERE product=? ORDER BY id',copy,id);
+          run('INSERT INTO photos(product,alt,position,cover,image,source,thumbnail) SELECT ?,alt,position,cover,image,source,thumbnail FROM photos WHERE product=? ORDER BY id',copy,id);
+          recordOwnerActivity('Duplicate as draft','product',copy);
           return copy;
         });
         return redirect(origin,'/admin/products/'+copied);
@@ -348,6 +495,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           const stock=Number(requested);
           run('UPDATE variants SET stock=? WHERE id=?',stock,variant);
           recordStock(variant,row.stock,stock,reason);
+          if (row.stock!==stock) recordOwnerActivity('Adjust variant stock','variant',variant);
         });
         return redirect(origin,'/admin/products/'+id+'?stock=1');
       }
@@ -360,6 +508,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (price===row.price) return;
           run('UPDATE products SET price=? WHERE id=?',price,id);
           run('INSERT INTO price_history(product,old_price,new_price,reason,updated) VALUES (?,?,?,?,?)',id,row.price,price,'Quick price edit',new Date().toISOString());
+          recordOwnerActivity('Update fixed price','product',id);
         });
         return redirect(origin,'/admin/products/'+id+'?price=1');
       }
@@ -375,6 +524,32 @@ export async function POST(req:NextRequest,{params}:Context) {
         if (!slug || get('SELECT 1 FROM categories WHERE name=? AND slug<>?',name,old) || (!old && get('SELECT 1 FROM categories WHERE slug=?',slug))) fail('Enter a unique category name.');
         if (old) run('UPDATE categories SET name=? WHERE slug=?',name,old);
         else run('INSERT INTO categories VALUES (?,?)',slug,name);
+      } else if (action==='product-certificate') {
+        const id=Number(form.get('id'));
+        if (!get('SELECT 1 FROM products WHERE id=?',id)) fail('Product not found.');
+        const files=form.getAll('image').filter(file=>file instanceof File && Boolean(file.name || file.size));
+        if (files.length>1) fail('Choose one certificate photo.');
+        const certificate=form.has('remove') ? null : await image(files[0]??null);
+        transaction(()=>{
+          if (form.has('remove')) run('DELETE FROM product_certificates WHERE product=?',id);
+          else if (certificate) run(`INSERT INTO product_certificates(product,image,shared) VALUES (?,?,?)
+            ON CONFLICT(product) DO UPDATE SET image=excluded.image,shared=excluded.shared`,id,certificate,+form.has('shared'));
+          else if (!run('UPDATE product_certificates SET shared=? WHERE product=?',+form.has('shared'),id).changes)
+            fail('Choose a certificate photo.');
+          recordOwnerActivity('Update product certificate','product',id);
+        });
+      } else if (action==='product-video') {
+        const id=Number(form.get('id'));
+        if (!get('SELECT 1 FROM products WHERE id=?',id)) fail('Product not found.');
+        if (form.has('remove')) {
+          run('DELETE FROM product_videos WHERE product=?',id);
+        } else {
+          const clip=form.get('clip');
+          if (!(clip instanceof File) || !clip.size || clip.size>6_000_000) fail('Choose a short MP4 video under 6 MB.');
+          const bytes=new Uint8Array(await (clip as File).arrayBuffer());
+          if (!isProductMp4(bytes)) fail('Choose a valid MP4 video. H.264 gives the widest mobile compatibility.');
+          run('INSERT INTO product_videos(product,clip) VALUES (?,?) ON CONFLICT(product) DO UPDATE SET clip=excluded.clip',id,bytes);
+        }
       } else if (action==='photo') {
         const product=Number(form.get('id'));
         const photo=Number(form.get('photo'));
@@ -386,13 +561,13 @@ export async function POST(req:NextRequest,{params}:Context) {
         transaction(() => {
           const existing=get('SELECT id FROM photos WHERE id=? AND product=?',photo,product);
           if (photo && !existing) fail('Photo not found.');
-          const fresh=images.filter(binary=>!get('SELECT 1 FROM photos WHERE product=? AND image=?',product,binary));
+          const fresh=images.filter(({binary})=>!get('SELECT 1 FROM photos WHERE product=? AND image=?',product,binary));
           if (!photo && !images.length) fail('Select a photo to upload.');
           if (!existing && !fresh.length) return;
           const cover=form.has('cover') || !get('SELECT 1 FROM photos WHERE product=? AND cover=1',product);
           if (cover) run('UPDATE photos SET cover=0 WHERE product=?',product);
           if (existing) run('UPDATE photos SET alt=?,position=?,cover=CASE WHEN ? THEN 1 ELSE cover END WHERE id=?',alt,position,+cover,photo);
-          else fresh.forEach((binary,index)=>run('INSERT INTO photos(product,alt,position,cover,image) VALUES (?,?,?,?,?)',product,alt,position+index,+(cover&&index===0),binary));
+          else fresh.forEach(({binary,thumbnail},index)=>run('INSERT INTO photos(product,alt,position,cover,image,thumbnail) VALUES (?,?,?,?,?,?)',product,alt,position+index,+(cover&&index===0),binary,thumbnail));
         });
       } else if (action==='replace-photo') {
         const product=Number(form.get('id'));
@@ -400,11 +575,13 @@ export async function POST(req:NextRequest,{params}:Context) {
         const files=form.getAll('image').filter(file=>file instanceof File && Boolean(file.name || file.size));
         if (files.length!==1) fail('Choose one replacement photo.');
         const replacement=await image(files[0]) ?? fail('Choose a replacement photo.');
+        const thumbnail=await thumbnailOf(replacement);
         transaction(() => {
           if (!get('SELECT id FROM photos WHERE id=? AND product=?',photo,product)) fail('Photo not found.');
           if (get('SELECT id FROM photos WHERE product=? AND id<>? AND image=?',product,photo,replacement))
             fail('This image already exists in the gallery.');
-          run('UPDATE photos SET image=?,source=NULL WHERE id=? AND product=?',replacement,photo,product);
+          run('UPDATE photos SET image=?,thumbnail=?,source=NULL WHERE id=? AND product=?',replacement,thumbnail,photo,product);
+          recordOwnerActivity('Replace product photo','product',product);
         });
       } else if (action==='remove-photo') {
         const product=Number(form.get('id'));
@@ -486,6 +663,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           const amount=kind==='exchange' || order.mode==='demo' ? 0 : line.price*quantity;
           run(`INSERT INTO order_adjustments(order_id,line_key,request,kind,quantity,amount,reason,received_stock,replacement,created)
             VALUES (?,?,?,?,?,?,?,?,?,?)`,id,lineKey,requestHash,kind,quantity,amount,reason,+restock,replacement,new Date().toISOString());
+          recordOwnerActivity(kind==='cancel'?'Partially cancel order':kind==='exchange'?'Exchange order item':'Return order item','order',id);
         });
       } else if (action==='record-refund') {
         const id=Number(form.get('id'));
@@ -496,8 +674,11 @@ export async function POST(req:NextRequest,{params}:Context) {
           const row=get(`SELECT a.amount,a.refunded_at FROM order_adjustments a JOIN orders o ON o.id=a.order_id
             WHERE a.order_id=? AND a.id=? AND a.kind='return' AND o.mode='live' AND o.payment_method='cod' AND o.payment='paid'`,id,adjustment);
           if (!row || row.amount<=0) fail('There is no COD refund to record.');
-          if (!row.refunded_at) run('UPDATE order_adjustments SET refunded_at=?,refund_reference=? WHERE id=?',
-            new Date().toISOString(),reference,adjustment);
+          if (!row.refunded_at) {
+            run('UPDATE order_adjustments SET refunded_at=?,refund_reference=? WHERE id=?',
+              new Date().toISOString(),reference,adjustment);
+            recordOwnerActivity('Record cash refund','order',id);
+          }
         });
       } else if (action==='cod-payment') {
         const id=Number(form.get('id'));
@@ -551,6 +732,18 @@ export async function POST(req:NextRequest,{params}:Context) {
       const response=redirect(origin,back);
       setCookie(response,'varsha_saved',[...items].join(','),2592000);
       return response;
+    }
+    if (group==='privacy' && action==='request') {
+      const secret=clean(form,'receipt');
+      const kind=clean(form,'kind');
+      if (!/^[a-f0-9]{64}$/.test(secret) || !['access','correction','erasure'].includes(kind)) return error('Order not found.',404);
+      const order=get("SELECT id FROM orders WHERE secret=? AND mode='live'",secret);
+      if (!order) return error('Order not found.',404);
+      transaction(()=>{
+        run("INSERT OR IGNORE INTO privacy_requests(order_id,kind,status,created) VALUES (?,?,'pending',?)",
+          order.id,kind,new Date().toISOString());
+      });
+      return redirect(origin,'/order-confirmation/'+secret+'?privacy=1');
     }
     if (group==='checkout') {
       if (action!=='place') return error('Unknown action.',404);
@@ -610,6 +803,8 @@ export async function POST(req:NextRequest,{params}:Context) {
     }
     return error('Unknown action.',404);
   } catch (cause) {
+    if (cause instanceof OversizedForm) return error('Upload too large.',413);
+    if (cause instanceof MalformedForm) return error('The submitted form could not be read.',400);
     if (!(cause instanceof InputError)) { console.error('Varsha request failed', { group, kind:cause instanceof Error ? cause.name : 'UnknownError' }); return error('The request could not be saved.',500); }
     return redirect(origin,back+(back.includes('?')?'&':'?')+'error='+encodeURIComponent(cause.message));
   }

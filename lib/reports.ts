@@ -35,5 +35,6 @@ export function salesReport(from?: string, to?: string) {
     FROM variants v JOIN products p ON p.id=v.product
     WHERE v.active=1 AND p.status='published' AND p.is_sample=0`);
   const refunds=get("SELECT coalesce(sum(a.amount),0) AS amount FROM order_adjustments a JOIN orders o ON o.id=a.order_id WHERE o.mode='live' AND a.refunded_at>=? AND a.refunded_at<?",startTime,endTime);
-  return {start,end,sales,paid,best,stock,refunds};
+  const purchases=get('SELECT count(*) AS receipts, coalesce(sum(quantity),0) AS units, coalesce(sum(quantity*unit_cost),0) AS cost FROM stock_purchases WHERE recorded>=? AND recorded<?',startTime,endTime);
+  return {start,end,sales,paid,best,stock,refunds,purchases};
 }

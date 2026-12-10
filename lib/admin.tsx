@@ -1,3 +1,4 @@
+import { publicSpecFields, readSpecs } from './product-specs';
 import { PrintOrder } from './print-order';
 import { curatedCollections } from './catalogue.mjs';
 import { salesReport } from './reports';
@@ -42,6 +43,7 @@ function ProductEditor({keyValue}:{keyValue:string}) {
   if (keyValue!=='new' && !product) notFound();
   const path='/admin/products/'+keyValue;
   const productPhotos=product?photos(product.id):[];
+  const specs=readSpecs(product?.specifications);
   const pricing=product?.pricing ? JSON.parse(product.pricing) : null;
   const movements=product ? all('SELECT v.size,m.delta,m.quantity,m.reason,m.recorded FROM stock_movements m JOIN variants v ON v.id=m.variant WHERE v.product=? ORDER BY m.id DESC LIMIT 25',product.id) : [];
   const priceHistory=product ? all('SELECT old_price,new_price,reason,updated FROM price_history WHERE product=? ORDER BY id DESC LIMIT 20',product.id) : [];
@@ -54,6 +56,14 @@ function ProductEditor({keyValue}:{keyValue:string}) {
       <label>Product name<input name="name" required maxLength={300} defaultValue={product?.name}/></label>
       <label>Category<select name="category" defaultValue={product?.category} required>{categories().map(row=><option key={row.slug} value={row.slug}>{row.name}</option>)}</select></label>
       <label>Special collection<select name="collection" defaultValue={product?.collection || ''}><option value="">None</option>{Object.entries(curatedCollections).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+      <details className="wide"><summary>Product identifiers and specifications</summary><div className="fields">
+        {Object.entries(publicSpecFields).map(([key,label])=><label key={key}>{label}<input name={key} maxLength={key==='specifications'?600:150}
+          defaultValue={specs[key as keyof typeof publicSpecFields]}/></label>)}
+        <label>Internal barcode<input name="barcode" maxLength={60} defaultValue={specs.barcode}/></label>
+        <label>Length (mm)<input name="lengthMm" type="number" min="0" max="1000" step=".01" defaultValue={specs.lengthMm}/></label>
+        <label>Width (mm)<input name="widthMm" type="number" min="0" max="1000" step=".01" defaultValue={specs.widthMm}/></label>
+        <label>Stone weight (g)<input name="stoneWeight" type="number" min="0" max="1000" step=".001" defaultValue={specs.stoneMg===undefined?undefined:specs.stoneMg/1000}/></label>
+      </div></details>
       <details className="wide"><summary>Inventory cost and supplier</summary><div className="fields">
         <label>Purchase cost per unit (INR)<input type="number" name="purchaseCost" min="0" max="1000000" step=".01" defaultValue={product?.purchase_cost==null?undefined:product.purchase_cost/100}/></label>
         <label>Storage location<input name="storageLocation" maxLength={100} defaultValue={product?.storage_location}/></label>
@@ -109,6 +119,23 @@ function ProductEditor({keyValue}:{keyValue:string}) {
     </section>}
     {movements.length>0&&<details><summary>Recent stock movements</summary><ul>{movements.map((row,index)=><li key={index}>{formatDate(row.recorded)} · {row.size} · {row.delta>0?'+':''}{row.delta} · {row.quantity} remaining · {row.reason}</li>)}</ul></details>}
     {priceHistory.length>0&&<details><summary>Recent price history</summary><ul>{priceHistory.map((row,index)=><li key={index}>{formatDate(row.updated)} · {money(row.old_price)} → {money(row.new_price)} · {row.reason}</li>)}</ul></details>}
+    {product&&<section><h2>Certificate photo</h2>
+      <form className="panel fields" method="post" action="/api/admin/product-certificate" encType="multipart/form-data">
+        {hidden(path,product.id)}
+        {get('SELECT 1 FROM product_certificates WHERE product=?',product.id)&&<a href={'/api/certificate/'+product.id} target="_blank" rel="noreferrer">View saved certificate</a>}
+        <ProductPhotoPicker single/>
+        <label className="check"><input type="checkbox" name="shared" defaultChecked={Boolean(get('SELECT shared FROM product_certificates WHERE product=?',product.id)?.shared)}/>Show this certificate to customers after publishing</label>
+        <div className="inline"><button>Save certificate</button><button className="outline" name="remove" value="1">Remove certificate</button></div>
+      </form>
+    </section>}
+    {product&&<section><h2>Product video</h2>
+      {get('SELECT 1 FROM product_videos WHERE product=?',product.id)&&<video className="product-video" controls playsInline preload="metadata" src={'/api/video/'+product.id}/>}
+      <form className="panel inline" method="post" action="/api/admin/product-video" encType="multipart/form-data">
+        {hidden(path,product.id)}<label>Upload or replace MP4<input name="clip" type="file" accept="video/mp4,.mp4"/></label>
+        <button>Save video</button><button className="outline" name="remove" value="1">Remove video</button>
+        <small>Choose a short MP4 under 6 MB. Use H.264 for broad device compatibility.</small>
+      </form>
+    </section>}
     {product && <section><h2>Product photos</h2><p>Lower positions appear first after the cover image.</p>
       <div className="photo-admin">{productPhotos.map(photo=><form className="panel stack" key={photo.id} action="/api/admin/photo" method="post">
         {hidden(path,product.id)}<input type="hidden" name="photo" value={photo.id}/>
@@ -138,14 +165,44 @@ function ProductEditor({keyValue}:{keyValue:string}) {
     </section>}
   </>;
 }
+function Inventory({q}:{q:Query}) {
+  const suppliers=all('SELECT id,name FROM suppliers ORDER BY name');
+  const variants=all(`SELECT v.id,v.size,p.name,p.sku FROM variants v JOIN products p ON p.id=v.product
+    WHERE v.active=1 AND p.is_sample=0 AND p.status<>'archived' ORDER BY p.name,v.size`);
+  const receipts=all(`SELECT st.*,s.name AS supplier_name,p.name AS product_name,v.size
+    FROM stock_purchases st JOIN suppliers s ON s.id=st.supplier JOIN variants v ON v.id=st.variant
+    JOIN products p ON p.id=v.product ORDER BY st.id DESC LIMIT 50`);
+  return <><h1>Inventory receipts</h1>
+    {q.received==='1'&&<p role="status">Stock receipt recorded.</p>}
+    {suppliers.length&&variants.length?<form className="panel fields" method="post" action="/api/admin/receive-stock">
+      {hidden('/admin/inventory')}<input type="hidden" name="request" value={token()}/>
+      <label>Product variant<select name="variant" required defaultValue=""><option value="" disabled>Select variant</option>{variants.map(row=>
+        <option key={row.id} value={row.id}>{row.name} · {row.sku} · {row.size}</option>)}</select></label>
+      <label>Supplier<select name="supplier" required defaultValue=""><option value="" disabled>Select supplier</option>{suppliers.map(row=>
+        <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+      <label>Quantity received<input name="quantity" type="number" min="1" max="1000000" step="1" required/></label>
+      <label>Unit purchase cost (INR)<input name="unitCost" type="number" min="0" max="1000000" step=".01" required/></label>
+      <label>Purchase document reference<input name="reference" maxLength={300} required/></label>
+      <label className="check"><input type="checkbox" name="confirm" required/>Confirm stock received</label>
+      <div><button>Receive stock</button></div>
+    </form>:<p>Add a supplier and a real product variant to begin receiving stock.</p>}
+    <section><h2>Recent purchases</h2>{receipts.length?<div className="list">{receipts.map(row=><article key={row.id}>
+      <strong>{row.product_name} · {row.size}</strong><span>{row.quantity} × {money(row.unit_cost)}</span>
+      <span>{row.supplier_name} · {row.reference}</span><time dateTime={row.recorded}>{formatDate(row.recorded)}</time>
+    </article>)}</div>:<p>No purchase receipts yet.</p>}</section>
+  </>;
+}
+
 function Reports({q}:{q:Query}) {
   const report=salesReport(q.from,q.to);
-  const {sales,paid,stock,refunds}=report;
+  const {sales,paid,stock,refunds,purchases}=report;
   return <><h1>Business reports</h1>
     <p>Live sales in Asia/Kolkata time. Stock is the current quantity for published real products.</p>
     <form className="panel inline" method="get" action="/admin/reports">
       <label>From<input type="date" name="from" defaultValue={report.start}/></label>
       <label>To<input type="date" name="to" defaultValue={report.end}/></label><button>Update report</button>
+      <a className="button outline" href={'/api/admin/reports.xlsx?from='+report.start+'&to='+report.end}>Download Excel report</a>
+      <a className="button outline" href={'/api/admin/reports.pdf?from='+report.start+'&to='+report.end}>Download PDF report</a>
     </form>
     {report.start>report.end?<p role="alert">Choose an end date on or after the start date.</p>:<>
       <section><h2>Orders placed</h2><div className="metrics">
@@ -160,6 +217,8 @@ function Reports({q}:{q:Query}) {
       {report.best.length>0&&<><h3>Best-selling items</h3><ul>{report.best.map(row=><li key={row.name}>{row.name} ({row.units} units)</li>)}</ul></>}
       </section>
     </>}
+    <section><h2>Stock purchases</h2><div className="metrics"><div><strong>{purchases.receipts}</strong>Receipts</div>
+      <div><strong>{purchases.units}</strong>Units received</div><div><strong>{money(purchases.cost)}</strong>Recorded purchase cost</div></div></section>
     <section><h2>Stock on hand</h2><div className="metrics"><div><strong>{stock.units}</strong>Units in stock</div>
       <div><strong>{stock.unknown ? 'Incomplete' : money(stock.valuation)}</strong>Inventory value at recorded purchase cost{stock.unknown>0&&<p>{stock.unknown} in-stock units have no purchase cost.</p>}</div>
       <div><strong>{stock.low}</strong>Low-stock variants</div><div><strong>{stock.empty}</strong>Out-of-stock variants</div>
@@ -201,7 +260,7 @@ function Orders({id,q}:{id?:string,q:Query}) {
     const cod=order.mode==='live' && order.payment_method==='cod';
     const paidCod=cod && order.payment==='paid';
     const paymentStatus=order.payment_method==='demo'?'No payment collected':order.payment;
-    return <><div className="print-order"><a className="print-hide" href="/admin/orders">← Orders</a><h1>{order.number}</h1><PrintOrder label="Print order"/>
+    return <><div className="print-order"><a className="print-hide" href="/admin/orders">← Orders</a><h1>{order.number}</h1><PrintOrder label="Print order"/><a className="button outline print-hide" href={'/api/receipt/'+order.secret}>Download receipt PDF</a>
       <p><span className="tag">{order.mode==='demo'?'Demo order':'Live order'}</span> · {formatDate(order.placed)}</p>
       <div className="fields"><section className="panel"><h2>{order.delivery_method==='pickup'?'Showroom pickup':'Delivery details'}</h2><p>{customer.name}<br/>{order.delivery_method!=='pickup'&&<>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/></>}{customer.email}<br/>{customer.phone}</p></section>
       <section className="panel"><h2>Purchased items</h2>{items.map((row,index)=><p key={index}>{row.name} · {row.size} · {row.quantity} × {money(row.price)}</p>)}
@@ -305,16 +364,16 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   let content;
   if (!page) content=<Dashboard/>;
   else if (page==='products') content=id?<ProductEditor keyValue={id}/>:<><div className="split"><h1>Products</h1><a className="button" href="/admin/products/new">Add product</a></div>
-    {q.imported==='1'&&<p role="status">CSV products saved as drafts.</p>}
-    <details><summary>Import or export catalogue CSV</summary>
-      <p><a href="/api/admin/catalogue.csv">Download catalogue (CSV)</a></p>
-      <p>Import UTF-8 CSV with one product per row and these headers: <code>name,category,price,size,stock,description</code>. Use the category slug, INR price and whole-unit stock.</p>
+    {q.imported==='1'&&<p role="status">Imported products saved as drafts.</p>}
+    <details><summary>Import or export catalogue</summary>
+      <div className="inline"><a href="/api/admin/catalogue.xlsx">Download catalogue (Excel)</a><a href="/api/admin/catalogue.csv">Download CSV</a><a href="/api/admin/catalogue-template.xlsx">Excel import template</a></div>
+      <p>Import Excel or UTF-8 CSV with one product per row and these headers: <code>name,category,price,size,stock,description</code>. Use the category slug, INR price and whole-unit stock.</p>
       <p>Category slugs: {categories().map(row=>row.slug).join(', ')}</p>
       <form className="panel inline" action="/api/admin/import-products" method="post" encType="multipart/form-data">
         {hidden('/admin/products')}<input type="hidden" name="request" value={token()}/>
-        <label>Catalogue file<input name="catalogue" type="file" accept=".csv,text/csv" required/></label>
+        <label>Catalogue file<input name="catalogue" type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required/></label>
         <label className="check"><input type="checkbox" name="confirm" required/>Create drafts from this file</label>
-        <button>Import CSV</button>
+        <button>Import products</button>
       </form>
     </details>
     {q.archived==='1'&&<p role="status">Published sample products archived.</p>}
@@ -330,16 +389,34 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
       <label>Contact details<input name="contact" maxLength={300} defaultValue={row.contact}/></label><button>Save supplier</button>
     </form>)}</div></>;
   else if (page==='pricing') content=<SilverRates q={q}/>;
+  else if (page==='inventory') content=<Inventory q={q}/>;
   else if (page==='reports') content=<Reports q={q}/>;
   else if (page==='orders') content=<Orders id={id} q={q}/>;
-  else if (page==='security') content=<><h1>Owner sign-in history</h1><p>Two-factor authentication: {get('SELECT totp_secret IS NOT NULL AS enabled FROM owners WHERE id=1')?.enabled?'Enabled':'Not configured'}.</p><p>Sessions expire after 30 minutes of inactivity or eight hours.</p><ul>{all('SELECT id,recorded,result FROM login_history ORDER BY id DESC LIMIT 50').map(row=><li key={row.id}>{formatDate(row.recorded)} &middot; {row.result}</li>)}</ul></>;
+  else if (page==='privacy') content=<><h1>Order privacy requests</h1>
+    <p>Confirm the customer's identity and respond through your normal support channel before resolving a request.</p>
+    <div className="list">{all(`SELECT r.id,r.order_id,r.kind,r.status,r.created,o.number FROM privacy_requests r
+      JOIN orders o ON o.id=r.order_id ORDER BY r.status='resolved',r.id DESC LIMIT 100`).map(row=><article key={row.id}>
+      <a href={'/admin/orders/'+row.order_id}>{row.number}</a><span>{row.kind} · {row.status}</span><span>{formatDate(row.created)}</span>
+      {row.status==='pending'&&<form className="inline" action="/api/admin/resolve-privacy" method="post">{hidden('/admin/privacy',row.id)}
+        <label className="check"><input type="checkbox" name="confirm" required/>Response sent securely</label><button>Mark resolved</button>
+      </form>}
+    </article>)}</div>
+  </>;
+  else if (page==='security') content=<><h1>Owner security</h1>
+    <p>Two-factor authentication: {get('SELECT totp_secret IS NOT NULL AS enabled FROM owners WHERE id=1')?.enabled?'Enabled':'Not configured'}.</p>
+    <p>Sessions expire after 30 minutes of inactivity or eight hours.</p>
+    <section><h2>Sign-in history</h2><ul>{all('SELECT id,recorded,result FROM login_history ORDER BY id DESC LIMIT 50').map(row=>
+      <li key={row.id}>{formatDate(row.recorded)} · {row.result}</li>)}</ul></section>
+    <section><h2>Recent account activity</h2><ul>{all('SELECT id,recorded,action,entity,object_id FROM owner_activity ORDER BY id DESC LIMIT 50').map(row=>
+      <li key={row.id}>{formatDate(row.recorded)} · {row.action} · {row.entity} #{row.object_id}</li>)}</ul></section>
+  </>;
   else if (page==='settings') content=<Settings/>;
   else if (page==='preview') {
     const row=get('SELECT * FROM products WHERE id=?',Number(id));
     if (!row) notFound();
     content=<><a href={'/admin/products/'+row.id}>← Edit product</a><h1>{row.name}</h1><p>{money(row.price)} · {row.status}</p><p>{row.description}</p><p>{variants(row.id).map(v=>v.size+' ('+v.stock+' available)').join(' · ')}</p><div className="photo-admin">{photos(row.id).map(photo=><img key={photo.id} src={photoUrl(photo)} alt={photo.alt} width="250" height="220"/>)}</div></>;
   } else notFound();
-  return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['suppliers','Suppliers'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
+  return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['suppliers','Suppliers'],['inventory','Inventory'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security'],['privacy','Privacy requests']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
     <a href="/">View storefront ↗</a><form action="/api/admin/logout" method="post"><button className="with-icon"><Icon name="box-arrow-right"/>Sign out</button></form></aside>
     <main className="adminmain"><AdminConnection/>{q.error && <p className="error" role="alert">{q.error}</p>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
 }

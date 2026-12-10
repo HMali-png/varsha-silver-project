@@ -75,7 +75,7 @@ export function BagDrawer({ count, children }: { count: number; children: ReactN
   </>;
 }
 
-type ProductImage = { id: number; src: string; alt: string };
+type ProductImage = { id: number; src: string; thumb?: string; alt: string };
 
 export function ProductGallery({ images }: { images: ProductImage[] }) {
   const { dialog, titleId, open, restoreFocus } = useShopDialog();
@@ -93,7 +93,7 @@ export function ProductGallery({ images }: { images: ProductImage[] }) {
       {images.map((image, index) => <a key={image.id} href={image.src} target="_blank" rel="noreferrer"
         aria-current={index === selected ? 'true' : undefined} aria-label={`Show photo ${index + 1}: ${image.alt}`}
         onClick={event => { if (isPlainClick(event)) { event.preventDefault(); setSelected(index); } }}>
-        <img src={image.src} alt={image.alt} width="80" height="80" loading="lazy"/>
+        <img src={image.thumb ?? image.src} alt={image.alt} width="80" height="80" loading="lazy"/>
       </a>)}
     </div>}
     <dialog className="shop-dialog gallery-dialog" ref={dialog} aria-labelledby={titleId} onClose={restoreFocus}>

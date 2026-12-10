@@ -120,6 +120,11 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.deepEqual(orders(), [{ mode: 'live', payment: 'pending', fulfilment: 'pending' }]);
     assert.equal(stock(), variant.stock - 1);
 
+    assert.match(receipt,/Request access, correction or deletion of order data/);
+    const privacyFields={receipt:receiptPath.split('/').at(-1),kind:'access'};
+    assert.equal((await send('/api/privacy/request',{...privacyFields,receipt:'invalid'})).status,404);
+    for (let retry=0;retry<2;retry++) assert.equal((await send('/api/privacy/request',privacyFields)).status,303);
+    assert.equal(db.prepare('SELECT count(*) AS count FROM privacy_requests').get().count,1);
     const orderId = db.prepare('SELECT id FROM orders').get().id;
     const adminPath = '/admin/orders/' + orderId;
     const paymentFields = { id: orderId, back: adminPath };
@@ -127,6 +132,11 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const login = await send('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
     assert.equal(login.status,303);
     cookie=login.headers.getSetCookie().find(value=>value.startsWith('varsha_owner=')).split(';')[0];
+    const privacyPage=await (await send('/admin/privacy')).text();
+    assert.match(privacyPage,/Order privacy requests/);
+    const privacyId=db.prepare('SELECT id FROM privacy_requests').get().id;
+    assert.equal((await send('/api/admin/resolve-privacy',{id:privacyId,back:'/admin/privacy',confirm:'1'})).status,303);
+    assert.equal(db.prepare('SELECT status FROM privacy_requests WHERE id=?').get(privacyId).status,'resolved');
     const premature = await send('/api/admin/cod-payment',paymentFields);
     assert.ok(new URL(premature.headers.get('location'),origin).searchParams.has('error'));
     assert.equal(orders()[0].payment,'pending');
@@ -190,6 +200,39 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const pickupRow=db.prepare("SELECT shipping,customer FROM orders WHERE delivery_method='pickup'").get();
     assert.equal(pickupRow.shipping,0);
     assert.equal(JSON.parse(pickupRow.customer).address,'');
+    const pickupId=db.prepare("SELECT id FROM orders WHERE delivery_method='pickup'").get().id;
+    const pickupLine=db.prepare('SELECT line_key FROM order_items WHERE order_id=?').get(pickupId).line_key;
+    const orderFields={id:pickupId,back:'/admin/orders/'+pickupId};
+    await send('/api/admin/order',{...orderFields,fulfilment:'delivered'});
+    await send('/api/admin/cod-payment',orderFields);
+    const replacement=db.prepare("SELECT v2.id,v2.stock FROM variants v JOIN variants v2 ON v2.product=v.product WHERE v.id=? AND v2.size='14'").get(variant.id);
+    const exchange={...orderFields,line:pickupLine,quantity:'1',kind:'exchange',reason:'Isolated exchange test',
+      request:randomBytes(32).toString('hex'),restock:'1',confirm:'1',replacement:replacement.id};
+    const exchanged=await send('/api/admin/order-adjustment',exchange);
+    assert.equal(new URL(exchanged.headers.get('location'),origin).search,'');
+    assert.equal(stock(),variant.stock);
+    assert.equal(db.prepare('SELECT stock FROM variants WHERE id=?').get(replacement.id).stock,replacement.stock-1);
+    await send('/api/admin/order-adjustment',exchange);
+    assert.equal(db.prepare('SELECT stock FROM variants WHERE id=?').get(replacement.id).stock,replacement.stock-1);
+    assert.match(await (await send(pickupReceipt)).text(),/Exchanged/);
+
+    const partialBag=await send('/api/bag/set',{variant:variant.id,quantity:2,back:'/cart'});
+    cookie=cookie.split(';')[0]+'; '+partialBag.headers.get('set-cookie').split(';')[0];
+    const partialReceipt=await send('/api/checkout/place',{...fields,request:randomBytes(32).toString('hex')});
+    const partialPath=new URL(partialReceipt.headers.get('location'),origin).pathname;
+    assert.match(partialPath,/^\/order-confirmation\//);
+    const partialId=db.prepare('SELECT max(id) AS id FROM orders').get().id;
+    const partialLine=db.prepare('SELECT line_key FROM order_items WHERE order_id=?').get(partialId).line_key;
+    const partial={id:partialId,back:'/admin/orders/'+partialId,line:partialLine,quantity:'1',kind:'cancel',
+      reason:'Isolated cancellation test',request:randomBytes(32).toString('hex'),confirm:'1'};
+    assert.equal(new URL((await send('/api/admin/order-adjustment',partial)).headers.get('location'),origin).search,'');
+    assert.equal(stock(),variant.stock-1);
+    assert.match(await (await send(partialPath)).text(),/Adjusted total/);
+    await send('/api/admin/order',{id:partialId,back:partial.back,fulfilment:'cancelled'});
+    assert.equal(stock(),variant.stock);
+    await send('/api/admin/order',{id:partialId,back:partial.back,fulfilment:'cancelled'});
+    assert.equal(stock(),variant.stock);
+
   } finally {
     await stop(app);
     db?.close();

@@ -1,3 +1,4 @@
+import { publicSpecFields, readSpecs } from '../../lib/product-specs';
 import { RecentlyViewed } from '../../lib/recently-viewed';
 import { silverPriceBreakdown } from '../../lib/silver-price.mjs';
 import { currentSilverRate } from '../../lib/silver-rate';
@@ -9,7 +10,7 @@ import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { all,get } from '../../lib/db.mjs';
-import { categories, instagramLink, money, orderAdjustments, phoneLink, photos, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
+import { categories, instagramLink, money, orderAdjustments, phoneLink, photos, photoThumb, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
 import { Admin } from '../../lib/admin';
 import { checkoutMode, deliveryCharge, type CheckoutMode } from '../../lib/checkout';
 import { BagDrawer, CollectionFilters, MobileShopMenu, ProductGallery } from '../../lib/storefront-ui';
@@ -18,7 +19,7 @@ import { Icon } from '../../lib/icon';
 
 export const dynamic='force-dynamic';
 type Query=Record<string,string|undefined>;
-type Product={id:number;name:string;slug:string;category:string;price:number;description:string;featured:number;bestseller:number;is_sample:number;pricing:string|null;collection:keyof typeof curatedCollections|null;sku:string;gross_weight:number|null;net_weight:number|null;purity:number|null;hallmark:string};
+type Product={id:number;name:string;slug:string;category:string;price:number;description:string;featured:number;bestseller:number;is_sample:number;pricing:string|null;specifications:string;collection:keyof typeof curatedCollections|null;sku:string;gross_weight:number|null;net_weight:number|null;purity:number|null;hallmark:string};
 const published=():Product[]=>all("SELECT * FROM products WHERE status='published' ORDER BY id DESC");
 const hidden=(name:string,value:string|number)=><input type="hidden" name={name} value={value}/>;
 const productLink=(p:Product)=>'/products/'+p.slug;
@@ -35,7 +36,7 @@ function JsonLd({data}:{data:Record<string,unknown>}) {
 }
 function Photo({product}:{product:Product}) {
   const photo=photos(product.id)[0];
-  return photo?<img className="productimg" src={photoUrl(photo)} alt={photo.alt} width="550" height="500" loading="lazy"/>:<div className="no-photo">Photo coming soon</div>;
+  return photo?<img className="productimg" src={photoThumb(photo)} alt={photo.alt} width="550" height="500" loading="lazy"/>:<div className="no-photo">Photo coming soon</div>;
 }
 function Save({product,back,saved}:{product:Product;back:string;saved:Set<number>}) {
   const selected=saved.has(product.id);
@@ -200,15 +201,21 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     });
     if (q.min && /^\d+$/.test(q.min)) list=list.filter(p=>p.price>=Number(q.min)*100);
     if (q.size) list=list.filter(p=>variants(p.id).some(v=>String(v.size).toLowerCase()===q.size!.trim().toLowerCase() && (q.stock!=='1'||v.stock>0)));
+    const tags=['color','finish'] as const;
+    for (const field of tags) {
+      const value=q[field]?.trim().toLowerCase();
+      if (value) list=list.filter(p=>readSpecs(p.specifications)[field]?.toLowerCase()===value);
+    }
     if (q.max) list=list.filter(p=>p.price<=Number(q.max)*100);
     if (q.stock==='1') list=list.filter(p=>variants(p.id).some(v=>v.stock>0));
     if (q.sort==='low') list.sort((a,b)=>a.price-b.price);
     if (q.sort==='high') list.sort((a,b)=>b.price-a.price);
-    const active=[q.min?'From ₹'+q.min:'',q.size?'Size '+q.size:'',q.max?'Up to ₹'+q.max:'',q.stock==='1'?'In stock':'',q.sort==='low'?'Price low to high':q.sort==='high'?'Price high to low':''].filter(Boolean);
+    const active=[q.min?'From ₹'+q.min:'',q.size?'Size '+q.size:'',q.color?'Colour '+q.color:'',q.finish?'Finish '+q.finish:'',q.max?'Up to ₹'+q.max:'',q.stock==='1'?'In stock':'',q.sort==='low'?'Price low to high':q.sort==='high'?'Price high to low':''].filter(Boolean);
     content=<main className="wrap"><p className="crumb"><a href="/">Home</a> / <a href="/collections">Collections</a>{category&&' / '+category.name}</p><h1>{title}</h1>
     {route==='search'&&<p>{words.length?'Results for “'+q.q+'”':<>Try <a href="/search?q=payal">payal</a>, <a href="/search?q=kada">kada</a> or <a href="/search?q=ring">rings</a>.</>}</p>}
     {route!=='wishlist'&&<CollectionFilters><form className="inline panel" method="get">
-      {q.q&&hidden('q',q.q)}<label>Minimum price (INR)<input name="min" type="number" min="0" defaultValue={q.min}/></label><label>Size<input name="size" maxLength={60} defaultValue={q.size}/></label><label>Maximum price (INR)<input name="max" type="number" min="1" defaultValue={q.max}/></label>
+      {q.q&&hidden('q',q.q)}<label>Minimum price (INR)<input name="min" type="number" min="0" defaultValue={q.min}/></label><label>Size<input name="size" maxLength={60} defaultValue={q.size}/></label>
+      {['color','finish'].map(field=><label key={field}>{field==='color'?'Colour':'Finish'}<input name={field} maxLength={150} defaultValue={q[field]}/></label>)}<label>Maximum price (INR)<input name="max" type="number" min="1" defaultValue={q.max}/></label>
       <label className="check"><input type="checkbox" name="stock" value="1" defaultChecked={q.stock==='1'}/>In stock</label>
       <label>Sort<select name="sort" defaultValue={q.sort||''}><option value="">Newest</option><option value="low">Price low to high</option><option value="high">Price high to low</option></select></label><button>Apply</button>
     </form></CollectionFilters>}
@@ -220,6 +227,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const breakdown=s.showPriceBreakdown==='on' && product.pricing ? silverPriceBreakdown(currentSilverRate(),JSON.parse(product.pricing)) : null;
     const sizes=variants(product.id);
     const gallery=photos(product.id);
+    const specs=readSpecs(product.specifications);
+    const video=Boolean(get('SELECT 1 FROM product_videos WHERE product=?',product.id));
     const category=categories().find(c=>c.slug===product.category);
     const whatsapp=whatsappUrl(s,productEnquiry(product));
     const site=publicOrigin();
@@ -232,7 +241,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         availability:sizes.some(row=>row.stock>0)?'https://schema.org/InStock':'https://schema.org/OutOfStock'}} : {})
     } : null;
     content=<main className="wrap">{structured&&<JsonLd data={structured}/>}<p className="crumb"><a href="/">Home</a> / <a href={categoryLink(product.category)}>{category?.name}</a> / {product.name}</p>
-      <div className="product-detail"><div><ProductGallery images={gallery.map(photo=>({id:photo.id,src:photoUrl(photo),alt:photo.alt}))}/></div>
+      <div className="product-detail"><div><ProductGallery images={gallery.map(photo=>({id:photo.id,src:photoUrl(photo),thumb:photoThumb(photo),alt:photo.alt}))}/>{video&&<video className="product-video" controls playsInline preload="none" aria-label={product.name+' video'} src={'/api/video/'+product.id}/>}</div>
         <div><h1>{product.name}</h1><p className="price">{money(product.price)}</p>
         {breakdown?.final===product.price&&<details><summary>Price breakdown</summary><dl>
           <dt>Silver value</dt><dd>{money(breakdown.silver)}</dd><dt>Making charges</dt><dd>{money(breakdown.making)}</dd>
@@ -250,7 +259,15 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           {product.net_weight!==null&&<><dt>Net silver weight</dt><dd>{product.net_weight/1000} g</dd></>}
           {product.purity!==null&&<><dt>Silver purity</dt><dd>{product.purity/100}%</dd></>}
           {product.hallmark&&<><dt>Hallmark details</dt><dd>{product.hallmark}</dd></>}
+          {Object.entries(publicSpecFields).map(([field,label])=>{
+            const value=specs[field as keyof typeof publicSpecFields];
+            return value&&<div key={field}><dt>{label}</dt><dd>{value}</dd></div>;
+          })}
+          {specs.lengthMm!==undefined&&<><dt>Length</dt><dd>{specs.lengthMm} mm</dd></>}
+          {specs.widthMm!==undefined&&<><dt>Width</dt><dd>{specs.widthMm} mm</dd></>}
+          {specs.stoneMg!==undefined&&<><dt>Stone weight</dt><dd>{specs.stoneMg/1000} g</dd></>}
         </dl></details>
+        {get('SELECT 1 FROM product_certificates WHERE product=? AND shared=1',product.id)&&<p><a href={'/api/certificate/'+product.id} target="_blank" rel="noreferrer">View product certificate image</a></p>}
         <details><summary>Jewellery care</summary><p>Store dry and separately. Wipe gently with a soft cloth after wearing.</p></details><p><a href="/contact">Ask the showroom</a>{whatsapp&&<> · <a href={whatsapp}>WhatsApp enquiry</a></>}</p></div>
       </div><h2>Related jewellery</h2><Grid items={items.filter(p=>p.category===product.category&&p.id!==product.id).slice(0,4)} back={back} saved={saved}/><RecentlyViewed slug={product.slug} name={product.name}/></main>;
   } else if (route==='checkout'&&mode==='disabled') {
@@ -300,7 +317,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     };
     content=<main className="wrap print-order">
       <h1>{cancelled?'Order cancelled':isDemo?'Demo order recorded':'Order received'}</h1>
-      <p>Order {order.number}. <span className="print-hide">Save this link to check your order status.</span></p><PrintOrder/>
+      <p>Order {order.number}. <span className="print-hide">Save this link to check your order status.</span></p><PrintOrder/> <a className="button outline print-hide" href={'/api/receipt/'+slug}>Download receipt PDF</a>
       <section className="panel" aria-labelledby="order-status">
         <h2 id="order-status">Order status</h2>
         <p><strong>Fulfilment</strong> {fulfilmentLabels[order.fulfilment]||'Awaiting an update'}</p>
@@ -317,6 +334,15 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         <p>Shipping {money(order.shipping)}</p><p className="price">Original total {money(order.subtotal+order.shipping)}</p>
         {reductions>0&&!cancelled&&<p>Adjusted total {money(order.subtotal+order.shipping-reductions)}</p>}
       </section>
+      {!isDemo&&<details className="print-hide"><summary>Request access, correction or deletion of order data</summary>
+        {q.privacy==='1'&&<p role="status">Your request has been sent to the showroom.</p>}
+        <form className="inline" action="/api/privacy/request" method="post">
+          {hidden('receipt',slug)}
+          <label>Request<select name="kind"><option value="access">Access my order data</option>
+            <option value="correction">Correct my order data</option><option value="erasure">Request deletion of my order data</option></select></label>
+          <button>Send request</button>
+        </form>
+      </details>}
       <div className="inline print-hide"><a className="button" href="/collections">Continue shopping</a>{orderSupport&&!isDemo&&<a href={orderSupport}>Ask about this order on WhatsApp</a>}</div>
     </main>;
   } else if (route==='contact'&&!slug) content=<main className="wrap"><h1>Contact Varsha Silver</h1><Showroom s={s}/></main>;

@@ -1,4 +1,4 @@
-﻿const privateHeaders = [
+const privateHeaders = [
   {key:'Cache-Control',value:'private, no-store'},
   {key:'X-Robots-Tag',value:'noindex, nofollow'}
 ];
@@ -12,13 +12,15 @@ const securityHeaders = [
 ];
 export default {
   poweredByHeader:false,
+  serverExternalPackages:['pdfkit'],
   async headers() {
     return [
       {source:'/:path*',headers:securityHeaders},
       // Native form POSTs from a no-referrer document send Origin: null.
       {source:'/admin/:path*',headers:[...privateHeaders,{key:'Referrer-Policy',value:'same-origin'}]},
       {source:'/api/admin/:path*',headers:noReferrerHeaders},
-      {source:'/order-confirmation/:path*',headers:noReferrerHeaders}
+      {source:'/order-confirmation/:path*',headers:noReferrerHeaders},
+      {source:'/api/receipt/:path*',headers:noReferrerHeaders}
     ];
   }
 };

@@ -102,3 +102,5 @@ footer .brand .brand-metal, .adminshell .brand .brand-metal { color: #e6bdcd; }
   .print-order { color:#000; background:#fff; padding:0; }
   .print-order .panel { break-inside:avoid; }
 }
+
+.product-video { display:block; width:min(100%,640px); max-height:480px; margin:1rem 0; background:#211620; border-radius:4px; }

@@ -1,4 +1,4 @@
-﻿import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { all, get, migrate, run } from './db.mjs';
 import { defaults } from './catalogue.mjs';
 
@@ -26,6 +26,7 @@ export const localDay = (date = new Date()) => new Intl.DateTimeFormat('sv-SE',{
 export const money = (paise: number) => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2,minimumFractionDigits:0}).format(paise/100);
 export const phoneLink = (phone: string) => 'tel:+' + (phone.replace(/\D/g,'').replace(/^0/,'').length === 10 ? '91' : '') + phone.replace(/\D/g,'').replace(/^0/,'');
 export const photoUrl = (photo: {id:number,source?:string|null}) => photo.source || '/api/photo/'+photo.id;
+export const photoThumb = (photo: {id:number,source?:string|null}) => photo.source || '/api/photo/'+photo.id+'/thumb';
 export function instagramLink(value: string): string | null {
   const url = URL.parse(value);
   if (!url || url.protocol !== 'https:' || !['instagram.com','www.instagram.com'].includes(url.hostname) ||
@@ -50,4 +51,9 @@ export function applyStock(variant: number, delta: number, reason: string, order
   run('UPDATE variants SET stock=? WHERE id=?',row.stock+delta,variant);
   recordStock(variant,row.stock,row.stock+delta,reason,String(order));
   return true;
+}
+
+export function recordOwnerActivity(action:string, entity:string, id:number) {
+  run('INSERT INTO owner_activity(actor,action,entity,object_id,recorded) VALUES (1,?,?,?,?)',
+    action,entity,id,new Date().toISOString());
 }

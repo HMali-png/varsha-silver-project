@@ -22,11 +22,17 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "bootstrap-icons": "^1.13.2",
+    "fflate": "0.8.4",
     "heic-to": "1.6.7",
     "next": "^16.4.6",
+    "pdfkit": "0.21.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "saxes": "6.0.0",
     "sharp": "^0.35.6",
     "typescript": "^7.0.2"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "0.17.7"
   }
 }

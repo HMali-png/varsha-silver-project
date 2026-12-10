@@ -5,3 +5,9 @@ Owner passwords scryptથી hashed છે. Adminમાં same-origin POST ત�
 વૈકલ્પિક TOTP secret AES-256-GCMથી સુરક્ષિત છે. Authenticator codes ફરી વપરાતા અટકે છે અને recovery codes એકવાર જ માન્ય છે. Isolated HTTP ટેસ્ટમાં password-only login બંધ, TOTP replay નકાર્યું અને recovery replay નકાર્યું. વાસ્તવિક માલિક માટે 2FA સક્રિય કરવા તેમની પુષ્ટિ અને અલગ encryption key જોઈએ.
 
 CSPમાં base, frame, object અને form restrictions છે. સંપૂર્ણ script CSP, RBAC, activity audit, password recovery અને deployed HTTPS ચકાસણી બાકી છે. npm auditમાં production dependencies માટે 0 vulnerabilities નોંધાઈ. ફોટા auth અને format/size/pixel checks હેઠળ છે. Logsમાં request payload મૂકાતો નથી. LAN HTTP ફક્ત મંજૂર ખાનગી subnet પર છે.
+
+## નવીનતમ સુરક્ષા ફેરફાર
+
+ખાનગી Wi-Fi માટે owner 2FA બંધ જ છે. Password-only લૉગિનનો browser test isolated test ownerથી થયો. TOTP અને recovery code functionalityમાં ફેરફાર નથી. Live માલિકનું email, password અને sessions જાળવ્યાં છે.
+
+Upload routes પર owner session અને origin checks ઉપરાંત body limit લાગુ છે. Certificates મૂળભૂત રીતે ખાનગી છે અને owner explicitly share કરે ત્યારે published product પર જ જાહેર થાય છે. Excel import પહેલું worksheet અને છ નિર્ધારિત columns લે છે, XML declarations, formulas અને oversized documents નકારે છે. Reports અને catalogue downloads owner-only છે. Order PDFને private token જોઈએ. Privacy request ticket પોતે customer data કાઢી નાખતું નથી. કેટલાક owner actions રેડેક્ટેડ historyમાં છે. Full audit coverage હજી બાકી છે.

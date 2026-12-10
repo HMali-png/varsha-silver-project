@@ -1,3 +1,6 @@
+import { strToU8, zipSync } from 'fflate';
+import { makeWorkbook, readWorkbook } from '../lib/workbook.ts';
+import sharp from 'sharp';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { codeForStep, generateTotpSecret } from '../lib/totp.mjs';
@@ -91,6 +94,10 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(new URL(ignored.headers.get('location'),origin).searchParams.get('error'),/image could not be read/);
     assert.doesNotMatch(await body(owner,'/admin/products'),/Failed image fixture/);
 
+    const tooLarge=await send(owner,'/api/admin/product',upload(product,Buffer.alloc(6_100_000),'oversize.jpg','image/jpeg'));
+    assert.match(decodeURIComponent(tooLarge.headers.get('location')),/6 MB/);
+    const badForm=await fetch(origin+'/api/admin/product',{method:'POST',headers:{origin,cookie:[...owner].map(([key,value])=>key+'='+value).join('; '),'content-type':'text/plain'},body:'invalid',redirect:'manual'});
+    assert.equal(badForm.status,400);
     const batch=upload({...product,name:'Batch photo fixture',next:'1',creationRequest:randomBytes(32).toString('hex')},readFileSync('public/catalogue/8.jpg'),'front.jpg','image/jpeg');
     batch.append('image',new Blob([readFileSync('public/catalogue/9.jpg')],{type:'image/jpeg'}),'side.jpg');
     assert.equal((await send(owner,'/api/admin/product',batch)).headers.get('location'),origin+'/admin/products/new?saved=1');
@@ -101,6 +108,16 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const batchPreview=await body(owner,'/admin/preview/'+batchId);
     assert.equal([...batchPreview.matchAll(/src="\/api\/photo\/\d+"/g)].length,2);
     assert.match(await body(shopper,'/robots.txt'),/Disallow: \//);
+    const reorderedPath='/admin/products/'+batchId;
+    const reorderBase=[...batchPreview.matchAll(/src="(\/api\/photo\/\d+)"/g)].map(row=>row[1]);
+    await send(owner,'/api/admin/photo',upload({id:batchId,back:reorderedPath,alt:'Added reorder fixture',position:'4'},readFileSync('public/catalogue/11.jpg'),'third.jpg','image/jpeg'));
+    const thirdUrl=[...(await body(owner,'/admin/preview/'+batchId)).matchAll(/src="(\/api\/photo\/\d+)"/g)].at(-1)[1];
+    const third=thirdUrl.split('/').at(-1);
+    await send(owner,'/api/admin/photo',{id:batchId,photo:third,back:reorderedPath,alt:'Added reorder fixture',position:'0'});
+    const sorted=[...(await body(owner,'/admin/preview/'+batchId)).matchAll(/src="(\/api\/photo\/\d+)"/g)].map(row=>row[1]);
+    assert.deepEqual(sorted,[reorderBase[0],thirdUrl,reorderBase[1]]);
+    await send(owner,'/api/admin/remove-photo',{id:batchId,photo:third,back:reorderedPath});
+    assert.equal((await send(owner,thirdUrl)).status,404);
     const ratePage=await body(owner,'/admin/pricing?rate=100');
     const revisionFor=html=>html.match(/name="revision" value="([a-f0-9]{64})"/)[1];
     assert.equal(location(await send(owner,'/api/admin/silver-rate',{rate:'100',confirm:'1',revision:revisionFor(ratePage)})),'/admin/pricing');
@@ -134,7 +151,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const csvHeader='name,category,price,size,stock,description\r\n';
     const batchCsv=csvHeader+'"CSV ""Silver"" fixture",rings,139.50,Standard,3,"A description, with a comma"\r\n';
     const invalidCsv=await send(owner,'/api/admin/import-products',csv(batchCsv+'Invalid fixture,rings,1,Standard,-1,invalid\r\n',randomBytes(32).toString('hex')));
-    assert.match(decodeURIComponent(invalidCsv.headers.get('location')),/CSV record 3/);
+    assert.match(decodeURIComponent(invalidCsv.headers.get('location')),/import record 3/);
     assert.doesNotMatch(await body(owner,'/admin/products?q=CSV'),/139.50/);
     for (let retry=0;retry<2;retry++)
       assert.equal(location(await send(owner,'/api/admin/import-products',csv(batchCsv))),'/admin/products');
@@ -148,9 +165,28 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(location(await send(owner,'/api/admin/supplier',{name:'Fixture Metal Supply',contact:'Private contact fixture',back:supplierPath})),supplierPath);
     const suppliers=await body(owner,supplierPath);
     const supplierId=suppliers.match(/name="id" value="(\d+)"/)[1];
+    Object.assign(product,{subcategory:'Dress rings',design:'Petal',color:'Silver',finish:'Polished',certificate:'FIXTURE-CERT',barcode:'INTERNAL-BARCODE-123',lengthMm:'18.50',widthMm:'6.25',stoneWeight:'.25'});
     product.purchaseCost='827.53';
     product.storageLocation='Private rack fixture';
     product.supplier=supplierId;
+    const workbookHeaders=['name','category','price','size','stock','description'];
+    const stockWorkbook=makeWorkbook([{name:'Import',rows:[workbookHeaders,
+      ['Native workbook fixture','rings',1250,'Standard',2,'Native Excel draft']]}]);
+    assert.equal(readWorkbook(stockWorkbook)[1][0],'Native workbook fixture');
+    const formulaFixture=zipSync({'xl/worksheets/sheet1.xml':strToU8('<worksheet><sheetData><row><c r="C1"><f>1+2</f><v>3</v></c></row></sheetData></worksheet>')});
+    assert.throws(()=>readWorkbook(formulaFixture),/Replace formulas/);
+    const importWorkbook=new FormData();
+    for (const [key,value] of Object.entries({request:randomBytes(32).toString('hex'),back:'/admin/products',confirm:'1'}))
+      importWorkbook.set(key,value);
+    importWorkbook.set('catalogue',new Blob([stockWorkbook]),'catalogue.xlsx');
+    assert.equal(location(await send(owner,'/api/admin/import-products',importWorkbook)),'/admin/products');
+    assert.match(await body(owner,'/admin/products?q=Native'),/Native workbook fixture/);
+    const template=await send(owner,'/api/admin/catalogue-template.xlsx');
+    assert.deepEqual(readWorkbook(new Uint8Array(await template.arrayBuffer())),[workbookHeaders]);
+    const nativeExport=await send(owner,'/api/admin/catalogue.xlsx');
+    assert.match(nativeExport.headers.get('content-type'),/spreadsheetml/);
+    assert.equal(Buffer.from(await nativeExport.arrayBuffer()).subarray(0,2).toString(),'PK');
+    assert.equal((await send(shopper,'/api/admin/catalogue.xlsx')).status,401);
     const coverAlt='Acceptance ring on velvet';
     const edit=location(await send(owner,'/api/admin/product',upload({...product,imageAlt:coverAlt},readFileSync('public/catalogue/8.jpg'),'ring.jpg','image/jpeg')));
     const id=edit.split('/').at(-1);
@@ -165,6 +201,13 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const coverBytes=Buffer.from(await privateImage.arrayBuffer());
     assert.ok(coverBytes.length>0);
     assert.equal((await send(shopper,photoPath)).status,404);
+    assert.equal((await send(shopper,photoPath+'/thumb')).status,404);
+    const thumb=await send(owner,photoPath+'/thumb');
+    assert.equal(thumb.headers.get('content-type'),'image/webp');
+    const thumbBytes=Buffer.from(await thumb.arrayBuffer());
+    const meta=await sharp(thumbBytes).metadata();
+    assert.ok(meta.width<=480&&meta.height<=480);
+    assert.ok(thumbBytes.length<coverBytes.length);
 
     const secondPhoto=upload({id,back:edit,alt:'Acceptance second angle',position:'1'},readFileSync('public/catalogue/9.jpg'),'side.jpg','image/jpeg');
     assert.equal(location(await send(owner,'/api/admin/photo',secondPhoto)),edit);
@@ -180,6 +223,28 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(updated,/Acceptance side view/);
     await stop();
     await start();
+    if (process.env.VARSHA_MP4_FIXTURE) {
+      const videoForm=(bytes,name='test-video.mp4')=>{
+        const form=new FormData();
+        form.set('id',id);
+        form.set('back',edit);
+        form.set('clip',new Blob([bytes],{type:'video/mp4'}),name);
+        return form;
+      };
+      const invalidVideo=await send(owner,'/api/admin/product-video',videoForm('This is not MP4.'));
+      assert.match(decodeURIComponent(invalidVideo.headers.get('location')),/valid MP4/);
+      const video=readFileSync(process.env.VARSHA_MP4_FIXTURE);
+      assert.equal(location(await send(owner,'/api/admin/product-video',videoForm(video))),edit);
+      assert.equal((await send(shopper,'/api/video/'+id)).status,404);
+      const range=await fetch(origin+'/api/video/'+id,{headers:{range:'bytes=1-12',cookie:[...owner].map(([key,value])=>key+'='+value).join('; ')}});
+      assert.equal(range.status,206);
+      assert.equal(range.headers.get('content-range'),'bytes 1-12/'+video.length);
+      assert.deepEqual(Buffer.from(await range.arrayBuffer()),video.subarray(1,13));
+    }
+    const certFile=upload({id,back:edit},readFileSync('public/catalogue/12.jpg'),'certificate-test.jpg','image/jpeg');
+    assert.equal(location(await send(owner,'/api/admin/product-certificate',certFile)),edit);
+    assert.equal((await send(owner,'/api/certificate/'+id)).status,200);
+    assert.equal((await send(shopper,'/api/certificate/'+id)).status,404);
     const restoredImage=await send(owner,photoPath);
     assert.equal(restoredImage.status,200);
     assert.deepEqual(Buffer.from(await restoredImage.arrayBuffer()),coverBytes);
@@ -200,6 +265,16 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     product.revision=await revision();
     await send(owner,'/api/admin/product',product);
     assert.equal((await send(shopper,photoPath)).status,200);
+    assert.equal((await send(shopper,'/api/certificate/'+id)).status,404);
+    await send(owner,'/api/admin/product-certificate',{id,back:edit,shared:'1'});
+    assert.equal((await send(shopper,'/api/certificate/'+id)).status,200);
+
+    if (process.env.VARSHA_MP4_FIXTURE) {
+      assert.equal((await send(shopper,'/api/video/'+id)).headers.get('content-type'),'video/mp4');
+      assert.equal((await fetch(origin+'/api/video/'+id,{headers:{range:'bytes=9999999-'}})).status,416);
+      await send(owner,'/api/admin/product-video',{id,remove:'1',back:edit});
+      assert.equal((await send(shopper,'/api/video/'+id)).status,404);
+    }
     const collection=await body(shopper,'/collections/rings');
     assert.match(collection,/Acceptance Moon Ring/);
     assert.match(collection,/Acceptance side view/);
@@ -215,14 +290,21 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     product.revision=await revision();
     const url='/products/acceptance-moon-ring';
     const html=await body(shopper,url);
-    assert.doesNotMatch(html,/Fixture Metal Supply|Private rack fixture|827.53/);
-    assert.match(await body(owner,edit),/Private rack fixture/);
+    assert.doesNotMatch(html,/Fixture Metal Supply|Private rack fixture|827.53|INTERNAL-BARCODE-123/);
+    const ownerProduct=await body(owner,edit);
+    assert.match(ownerProduct,/Private rack fixture/);
+    assert.match(ownerProduct,/INTERNAL-BARCODE-123/);
     const valuation=await body(owner,'/admin/reports');
     assert.match(valuation,/Inventory value at recorded purchase cost/);
     assert.match(valuation,/3,310\.12/);
 
     assert.match(html,/class="shop-dialog gallery-dialog"/);
     assert.match(html,/View larger: Acceptance side view/);
+    for (const field of [/FIXTURE-CERT/,/Dress rings/,/Petal/,/6\.25/]) assert.match(html,field);
+    assert.match(html.replaceAll('<!-- -->',''),/18\.5 mm/);
+    assert.match(html.replaceAll('<!-- -->',''),/0\.25 g/);
+    assert.match(await body(shopper,'/search?q=acceptance&color=silver&finish=polished'),/Acceptance Moon Ring/);
+    assert.doesNotMatch(await body(shopper,'/search?q=acceptance&finish=matte'),/Acceptance Moon Ring/);
     const size12=html.match(/<option value="(\d+)">12<\/option>/)[1];
     const size14=html.match(/<option value="(\d+)">14<\/option>/)[1];
     await send(shopper,'/api/bag/add',{variant:size12,quantity:1,back:url});
@@ -311,6 +393,31 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(await body(shopper,'/'),/href="https:\/\/www\.instagram\.com\/varsha_fixture\/"/);
     await send(owner,'/api/admin/settings',{...update,instagram:''});
     assert.doesNotMatch(await body(shopper,'/'),/class="shop-icon bi bi-instagram"/);
+    const receiptFields={variant:size14,supplier:supplierId,quantity:'3',unitCost:'325.25',reference:'SUPPLY-TEST-001',
+      confirm:'1',back:'/admin/inventory',request:randomBytes(32).toString('hex')};
+    for (let retry=0;retry<2;retry++) assert.equal(location(await send(owner,'/api/admin/receive-stock',receiptFields)),'/admin/inventory');
+    const received=await body(owner,'/admin/inventory');
+    assert.equal((received.split('<article').slice(1).join('<article').split('</article>')[0].match(/SUPPLY-TEST-001/g)||[]).length,1);
+    assert.match(await body(owner,edit),/Supplier purchase/);
+    const activities=await body(owner,'/admin/security');
+    assert.match(activities,/Receive supplier stock/);
+    assert.match(activities,/Replace product photo/);
+    assert.doesNotMatch(activities,/SUPPLY-TEST-001|Private contact fixture/);
+    const reportDownload=await send(owner,'/api/admin/reports.xlsx');
+    assert.match(reportDownload.headers.get('content-type'),/spreadsheetml/);
+    assert.equal(Buffer.from(await reportDownload.arrayBuffer()).subarray(0,2).toString(),'PK');
+    assert.equal((await send(shopper,'/api/admin/reports.xlsx')).status,401);
+    const reportPdf=await send(owner,'/api/admin/reports.pdf');
+    assert.equal(reportPdf.headers.get('content-type'),'application/pdf');
+    assert.equal(Buffer.from(await reportPdf.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
+    assert.equal((await send(shopper,'/api/admin/reports.pdf')).status,401);
+    const pdfPath=receipt.replace('/order-confirmation/','/api/receipt/');
+    const pdf=await send(shopper,pdfPath);
+    assert.equal(pdf.status,200);
+    assert.equal(pdf.headers.get('content-type'),'application/pdf');
+    assert.equal(pdf.headers.get('referrer-policy'),'no-referrer');
+    assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
+    assert.equal((await send(shopper,'/api/receipt/'+randomBytes(32).toString('hex'))).status,404);
     const stolen=new Map(owner);
     await send(owner,'/api/admin/logout',{});
     assert.equal(location(await send(stolen,orderPath)),'/admin/login');

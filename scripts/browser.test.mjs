@@ -73,6 +73,11 @@ try {
   for (const image of await page.locator('.photo-admin img').all())
     assert.ok(await image.evaluate(img=>img.decode().then(()=>img.naturalWidth>0)));
   await page.goto(edit);
+  if (process.env.VARSHA_MP4_FIXTURE) {
+    await page.getByLabel('Upload or replace MP4').setInputFiles(process.env.VARSHA_MP4_FIXTURE);
+    await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/admin/product-video')&&response.status()===303),
+      page.getByRole('button',{name:'Save video'}).click()]);
+  }
   await page.locator('select[name=status]').selectOption('published');
   await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/admin/product')&&response.status()===303),page.getByRole('button',{name:'Save product'}).click()]);
   for (const width of [320,375,390,430,768,1024,1440,1920]) {
@@ -83,6 +88,15 @@ try {
       const dimensions=await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
       assert.ok(dimensions[1]<=dimensions[0]+1, 'Horizontal overflow at '+width+' on '+path+' ('+dimensions.join('/')+')');
     }
+  }
+  if (process.env.VARSHA_MP4_FIXTURE) {
+    await page.goto(origin+'/products/browser-camera-flow-fixture');
+    const player=page.locator('video.product-video');
+    await player.evaluate(async video=>{
+      video.muted=true;
+      await video.play();
+    });
+    assert.ok(await player.evaluate(video=>video.videoWidth>0&&video.duration>0&&!video.paused));
   }
   await page.goto(origin+'/products/moonstone-ring');
   const history=page.getByRole('heading',{name:'Recently viewed'});
@@ -98,7 +112,7 @@ try {
   assert.equal(await page.locator('.shophead').isVisible(),false);
   assert.equal(await page.getByRole('heading',{name:'Order summary'}).isVisible(),true);
   assert.deepEqual(pageErrors,[]);
-  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + JPEG':'JPEG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, and 24 viewport checks passed.');
+  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + JPEG':'JPEG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, '+(process.env.VARSHA_MP4_FIXTURE?'MP4 playback, ':'')+'and 24 viewport checks passed.');
 } finally {
   if (browser) await browser.close();
   if (server && server.exitCode===null) {
