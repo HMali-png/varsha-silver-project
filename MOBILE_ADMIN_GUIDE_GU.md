@@ -1,7 +1,20 @@
-# ફોન માટે Admin
+# ફોન પર Varsha Silver Admin
 
-લૅપટોપ પર npm run dev -- --hostname 127.0.0.1 ચલાવો અને http://127.0.0.1:3000/admin ખોલો.
+ફોનને PC સાથેના જ વિશ્વસનીય Wi-Fi પર જોડો. Safariમાં http://192.168.29.97:3000/admin ખોલો અથવા data/varsha-admin-wifi-qr.png નો QR સ્કેન કરો. ગ્રાહક સાઇટ http://192.168.29.97:3000 છે. બંને સરનામાં આ PCના હાલના Wi-Fi IP માટે છે. Windows Firewall ચાલુ છે. નિયમ આ Wi-Fi સબનેટ અને પોર્ટ પૂરતો છે.
 
-ચકાસેલો Wi-Fi IPv4 192.168.29.97 છે. Windows profile Public છે અને inbound traffic બ્લૉક છે. ફોન માટે link ચકાસાઈ નથી. ખાનગી વિશ્વસનીય Wi-Fi અને અધિકૃત Windows access મળ્યા પછી private profileની local-subnet rule જ વાપરો. SHOP_ORIGIN ફોનના URL સાથે મેળવો. નિયમિત Admin ઉપયોગ માટે trusted HTTPS જોઈએ. લોકલ ઍક્સેસ દરમિયાન PC અને server ચાલુ રાખો.
+અહીં સ્થાનિક HTTP છે. જાહેર અથવા શેર કરેલા નેટવર્ક પર માલિકનું લૉગિન ન કરો. નિયમિત ઍક્સેસ માટે trusted HTTPS રાખો. PC ચાલુ અને Wi-Fi સાથે જોડાયેલો હોવો જરૂરી છે. IP બદલાય તો firewall binding, SHOP_ORIGIN અને QR નવા IP સાથે અપડેટ કરવા પડશે.
 
-Trusted HTTPS પર iPhone Safariમાં Share → Add to Home Screen અથવા Android Chrome menuમાં Install app / Add to Home screen પસંદ કરો. ફોન પર install test બાકી છે.
+ચાલુ કરવાનો ક્રમ (PowerShell, GOLD folder):
+
+```powershell
+npm run build
+$env:SHOP_ORIGIN='http://192.168.29.97:3000'
+$env:SHOP_CHECKOUT_MODE='disabled'
+npm start -- --hostname 192.168.29.97 --port 3000
+```
+
+લૅપટોપના development server માટે npm run dev -- --hostname 127.0.0.1 અને http://127.0.0.1:3000/admin.
+
+iPhoneમાં HTTPS Admin ખોલીને Safari → Share → Add to Home Screen પસંદ કરો. Android Chromeમાં menu → Install app અથવા Add to Home screen પસંદ કરો. સ્થાનિક HTTP પર Safari shortcutનો વિકલ્પ દેખાય તો તે જ URL ખોલે છે. HTTPS installation અને actual iPhone camera હજી માલિકે ચકાસવાના છે.
+
+પ્રથમ ટેસ્ટ માટે Admin → Products → Add product ખોલો. Take photo → Use Photo કરો, પછી બીજો ફોટો Galleryમાંથી ઉમેરો. Draft બનાવો, Preview productમાં બંને ફોટા જુઓ, Status Published કરો અને નવી tabમાં storefront પર બતાવે છે તે ચકાસો.

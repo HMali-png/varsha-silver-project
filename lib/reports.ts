@@ -1,0 +1,37 @@
+import { all, get } from './db.mjs';
+import { localDay } from './shop';
+
+function validDay(value?: string): string | undefined {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+  const date=new Date(value+'T00:00:00.000Z');
+  if (Number.isNaN(date.valueOf()) || date.toISOString().slice(0,10)!==value) return;
+  return value;
+}
+
+export function salesReport(from?: string, to?: string) {
+  const today=localDay();
+  const start=validDay(from) ?? today.slice(0,8)+'01';
+  const end=validDay(to) ?? today;
+  const startTime=new Date(start+'T00:00:00+05:30').toISOString();
+  const endTime=new Date(new Date(end+'T00:00:00+05:30').valueOf()+86_400_000).toISOString();
+  const sales=get(`SELECT
+    count(*) AS orders,
+    count(*) FILTER (WHERE fulfilment IN ('pending','processing','packed','shipped')) AS pending,
+    count(*) FILTER (WHERE fulfilment='delivered') AS delivered,
+    count(*) FILTER (WHERE fulfilment='cancelled') AS cancelled,
+    coalesce(sum(subtotal+shipping-coalesce((SELECT sum(amount) FROM order_adjustments a WHERE a.order_id=orders.id AND a.kind='cancel'),0)) FILTER (WHERE payment_method='cod' AND payment='pending' AND fulfilment<>'cancelled'),0) AS outstanding
+    FROM orders WHERE mode='live' AND placed>=? AND placed<?`,startTime,endTime);
+  const paid=get(`SELECT coalesce(sum(subtotal-coalesce((SELECT sum(amount) FROM order_adjustments a WHERE a.order_id=orders.id AND a.kind='cancel'),0)),0) AS merchandise, coalesce(sum(shipping),0) AS shipping
+    FROM orders WHERE mode='live' AND payment='paid' AND fulfilment<>'cancelled' AND paid_at>=? AND paid_at<?`,startTime,endTime);
+  const best=all(`SELECT oi.name,sum(oi.quantity-coalesce((SELECT sum(a.quantity) FROM order_adjustments a WHERE a.order_id=oi.order_id AND a.line_key=oi.line_key AND a.kind='cancel'),0)) AS units
+    FROM order_items oi JOIN orders o ON o.id=oi.order_id
+    WHERE o.mode='live' AND o.payment='paid' AND o.fulfilment<>'cancelled' AND o.paid_at>=? AND o.paid_at<?
+    GROUP BY oi.name ORDER BY units DESC, oi.name LIMIT 20`,startTime,endTime);
+  const stock=get(`SELECT coalesce(sum(v.stock),0) AS units,
+    count(*) FILTER (WHERE v.stock=0) AS empty,
+    count(*) FILTER (WHERE v.stock>0 AND v.stock<=p.minimum_stock) AS low
+    FROM variants v JOIN products p ON p.id=v.product
+    WHERE v.active=1 AND p.status='published' AND p.is_sample=0`);
+  const refunds=get("SELECT coalesce(sum(a.amount),0) AS amount FROM order_adjustments a JOIN orders o ON o.id=a.order_id WHERE o.mode='live' AND a.refunded_at>=? AND a.refunded_at<?",startTime,endTime);
+  return {start,end,sales,paid,best,stock,refunds};
+}

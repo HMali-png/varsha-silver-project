@@ -1,6 +1,7 @@
-# ટેસ્ટ અહેવાલ
+# ચકાસણી
 
-- TypeScript અને production build પાસ.
-- બંને HTTP suites પાસ. તેમાં ખોટો Origin, anonymous draft-photo access, અમાન્ય image, batch, duplicate upload, Save & Add Next, ફોટાની restart પછી ઉપલબ્ધતા, ઓર્ડર, સ્ટોક અને COD PIN ચકાસણી છે.
-- અલગ SQLite snapshotમાં integrity અને foreign keys પાસ. 40 products, 40 photos, 0 orders અને 13 settings. 42 જાહેર filesના SHA-256 હૅશ સરખા.
-- સંપૂર્ણ restore drill, browser viewports, Lighthouse, actual iPhone/Android અને live production બાકી. npm audit registry ઉપલબ્ધ થઈ નહીં. ESLint script ગેરહાજર છે.
+- TypeScript, production build અને બંને HTTP suites પાસ. તેમાં price preview, rate confirmation, historical order prices, TOTP, replay protection, return eligibility, COD refund reference અને duplicate inventory effects આવરી લેવાયા.
+- Edge headlessમાં test owner sign-in, HEIC + JPEG, rotate, square crop, connection abort પછી retry, preview, publish અને ત્રણ પેજના આઠ માપે 24 viewport checks પાસ.
+- laptop પર LAN storefront અને Admin sign-in ખુલ્યાં. ખોટા originને HTTP 403 અને anonymous photo updateને 401. Physical iPhone/Android હજી ચકાસ્યા નથી.
+- SQLite bundleની અલગ copy ખોલી અને migration ચલાવી. source bundle verify, SQLite integrity/foreign-key check તથા 40 products અને 40 photos count પાસ. Restore copyમાંથી verified scheduled snapshot બનાવી.
+- npm auditમાં npm registryએ 0 vulnerabilities નોંધાવી. Lighthouse, physical camera, deployed payment flow અને સંપૂર્ણ audit હજી બાકી.

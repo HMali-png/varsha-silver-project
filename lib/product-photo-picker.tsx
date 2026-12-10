@@ -2,41 +2,159 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 
-type Selection = { file: File; url: string };
+type Selection = { original: File; file: File; url: string; turns: number; square: boolean };
+const maxFiles = 8;
+const batchLimit = 6_000_000;
+
+async function preparePhoto(original: File, turns = 0, square = false): Promise<Selection> {
+  if (original.size > 25_000_000) throw new Error('Choose a photo under 25 MB.');
+  let source = URL.createObjectURL(original);
+  try {
+    const image = new Image();
+    image.src = source;
+    try {
+      await image.decode();
+    } catch {
+      const { heicTo, isHeic } = await import('heic-to/next');
+      if (!(await isHeic(original))) throw new Error('Unsupported image format.');
+      const jpeg = await heicTo({blob:original,type:'image/jpeg',quality:.92});
+      URL.revokeObjectURL(source);
+      source=URL.createObjectURL(jpeg);
+      image.src=source;
+      await image.decode();
+    }
+    const width = square ? Math.min(image.naturalWidth, image.naturalHeight) : image.naturalWidth;
+    const height = square ? width : image.naturalHeight;
+    const scale = Math.min(1, 1800 / Math.max(width, height));
+    const outputWidth = Math.max(1, Math.round(width * scale));
+    const outputHeight = Math.max(1, Math.round(height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = turns % 2 ? outputHeight : outputWidth;
+    canvas.height = turns % 2 ? outputWidth : outputHeight;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('This browser could not prepare the photo.');
+    context.translate(canvas.width / 2, canvas.height / 2);
+    context.rotate(turns * Math.PI / 2);
+    context.fillStyle = '#fff';
+    context.fillRect(-outputWidth / 2, -outputHeight / 2, outputWidth, outputHeight);
+    context.drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - height) / 2,
+      width, height, -outputWidth / 2, -outputHeight / 2, outputWidth, outputHeight);
+    let blob: Blob | null = null;
+    for (const quality of [.88, .75, .6, .45]) {
+      blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+      if (blob && blob.size <= batchLimit / maxFiles) break;
+    }
+    if (!blob || blob.size > batchLimit / maxFiles) throw new Error('Choose a smaller photo.');
+    const file = new File([blob], original.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    return { original, file, url: URL.createObjectURL(file), turns, square };
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}
 
 export function ProductPhotoPicker() {
   const anchor = useRef<HTMLDivElement>(null);
   const selections = useRef<Selection[]>([]);
+  const preparing = useRef(false);
+  const upload = useRef<XMLHttpRequest | null>(null);
   const [photos, setPhotos] = useState<Selection[]>([]);
   const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
 
   useEffect(() => {
     const form = anchor.current?.closest('form');
     const attach = (event: FormDataEvent) => {
       for (const { file } of selections.current) event.formData.append('image', file);
     };
+    const submit = (event: SubmitEvent) => {
+      if (preparing.current || upload.current) {
+        event.preventDefault();
+        return;
+      }
+      if (!form || !selections.current.length) return;
+      event.preventDefault();
+      const request = new XMLHttpRequest();
+      upload.current = request;
+      setMessage('');
+      setProgress(0);
+      const failed = (message: string) => {
+        upload.current = null;
+        setProgress(null);
+        setMessage(message);
+      };
+      request.upload.onprogress = event => {
+        if (event.lengthComputable) setProgress(Math.round(100 * event.loaded / event.total));
+      };
+      request.onload = () => {
+        const destination = new URL(request.responseURL || form.action);
+        const error = destination.searchParams.get('error');
+        if (request.status >= 400 || error) {
+          failed(error || (request.status === 401 ? 'Your session expired. Sign in again in another tab, then retry.' : 'Save failed. Submit the form again to retry.'));
+          return;
+        }
+        window.location.assign(destination.href);
+      };
+      request.onerror = () => failed('Connection lost. Check your connection and submit the form again.');
+      request.ontimeout = () => failed('Upload timed out. Check your connection and try again.');
+      request.open('POST', form.action);
+      request.timeout = 120_000;
+      request.send(new FormData(form, event.submitter));
+    };
     form?.addEventListener('formdata', attach);
+    form?.addEventListener('submit', submit);
     return () => {
       form?.removeEventListener('formdata', attach);
+      form?.removeEventListener('submit', submit);
+      upload.current?.abort();
       for (const photo of selections.current) URL.revokeObjectURL(photo.url);
     };
   }, []);
 
-  function select(event: ChangeEvent<HTMLInputElement>) {
+  async function select(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (preparing.current || upload.current) return;
+    preparing.current = true;
+    setBusy(true);
     const next = [...selections.current];
-    let message = '';
-    for (const file of Array.from(event.target.files ?? [])) {
-      if (next.some(({ file: old }) => old.name === file.name && old.size === file.size && old.lastModified === file.lastModified)) continue;
-      if (next.length >= 8 || next.reduce((total, photo) => total + photo.file.size, file.size) > 6_000_000) {
-        message = 'Choose up to 8 photos with a combined size of 6 MB. Add more photos after saving.';
+    let failure = '';
+    for (const file of files) {
+      if (next.length >= maxFiles) {
+        failure = 'Choose up to eight photos. Add more after saving.';
         break;
       }
-      next.push({ file, url: URL.createObjectURL(file) });
+      if (next.some(({ original }) => original.name === file.name && original.size === file.size && original.lastModified === file.lastModified)) continue;
+      try {
+        next.push(await preparePhoto(file));
+      } catch {
+        failure = 'One photo could not be opened or compressed. Try JPEG or use Most Compatible in iPhone Camera settings.';
+      }
     }
-    event.target.value = '';
     selections.current = next;
     setPhotos(next);
-    setMessage(message);
+    setMessage(failure);
+    preparing.current = false;
+    setBusy(false);
+  }
+
+  async function edit(index: number, rotate: boolean) {
+    if (preparing.current || upload.current) return;
+    const photo = selections.current[index];
+    preparing.current = true;
+    setBusy(true);
+    try {
+      const next = await preparePhoto(photo.original, rotate ? (photo.turns + 1) % 4 : photo.turns, rotate ? photo.square : !photo.square);
+      URL.revokeObjectURL(photo.url);
+      selections.current = selections.current.map((item, position) => position === index ? next : item);
+      setPhotos(selections.current);
+      setMessage('');
+    } catch {
+      setMessage('This photo could not be edited.');
+    } finally {
+      preparing.current = false;
+      setBusy(false);
+    }
   }
 
   function remove(index: number) {
@@ -46,16 +164,24 @@ export function ProductPhotoPicker() {
     setMessage('');
   }
 
+  const disabled = busy || progress !== null;
   return <div className="wide stack" ref={anchor}>
     <div className="inline">
-      <label className="button outline photo-picker">Take photo<input type="file" accept="image/*" capture="environment" onChange={select}/></label>
-      <label className="button outline photo-picker">Choose from gallery<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={select}/></label>
+      <label className="button outline photo-picker">Take photo<input type="file" accept="image/*" capture="environment" onChange={select} disabled={disabled}/></label>
+      <label className="button outline photo-picker">Choose from gallery<input type="file" accept="image/*,.heic,.heif" multiple onChange={select} disabled={disabled}/></label>
     </div>
-    <small>JPEG, PNG or WebP. Up to 8 photos and 6 MB combined.</small>
+    <noscript><label>Upload photos<input name="image" type="file" accept="image/jpeg,image/png,image/webp" multiple/></label></noscript>
+    <small>Up to eight photos. Your browser compresses them before upload.</small>
+    {busy && <p role="status">Preparing photos…</p>}
+    {progress !== null && <label>{progress === 100 ? 'Saving product photos…' : 'Uploading photos'}<progress value={progress} max={100}/></label>}
     {message && <p role="status">{message}</p>}
-    {photos.length > 0 && <div className="photo-admin">{photos.map(({ file, url }, index) => <div key={url} className="stack">
+    {photos.length > 0 && <div className="photo-admin">{photos.map(({ file, url, square }, index) => <div key={url} className="stack">
       <img src={url} alt={file.name} width={160} height={120}/>
-      <button type="button" className="outline" onClick={() => remove(index)}>Remove photo {index + 1}</button>
+      <div className="inline">
+        <button type="button" className="outline" onClick={() => edit(index, true)} disabled={disabled}>Rotate</button>
+        <button type="button" className="outline" onClick={() => edit(index, false)} disabled={disabled}>{square ? 'Undo crop' : 'Square crop'}</button>
+        <button type="button" className="outline" onClick={() => remove(index)} disabled={disabled}>Remove</button>
+      </div>
     </div>)}</div>}
     <details><summary>Jewellery photography guide</summary><p>Use diffused light and a plain background. Take a front view, a side view and close-ups of the design. Include a readable hallmark photo if present and a wearing photo if available.</p></details>
   </div>;

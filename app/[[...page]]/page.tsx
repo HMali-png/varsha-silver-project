@@ -1,31 +1,33 @@
+import type { Metadata } from 'next';
+import { publicOrigin } from '../../lib/public-origin';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { all,get } from '../../lib/db.mjs';
-import { categories, instagramLink, money, phoneLink, photos, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
+import { categories, instagramLink, money, orderAdjustments, phoneLink, photos, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
 import { Admin } from '../../lib/admin';
-import { checkoutMode, type CheckoutMode } from '../../lib/checkout';
+import { checkoutMode, deliveryCharge, type CheckoutMode } from '../../lib/checkout';
 import { BagDrawer, CollectionFilters, MobileShopMenu, ProductGallery } from '../../lib/storefront-ui';
 import { Brand } from '../../lib/brand';
 import { Icon } from '../../lib/icon';
 
 export const dynamic='force-dynamic';
 type Query=Record<string,string|undefined>;
-type Product={id:number;name:string;slug:string;category:string;price:number;description:string;featured:number;bestseller:number};
+type Product={id:number;name:string;slug:string;category:string;price:number;description:string;featured:number;bestseller:number;is_sample:number;sku:string;gross_weight:number|null;net_weight:number|null;purity:number|null;hallmark:string};
 const published=():Product[]=>all("SELECT * FROM products WHERE status='published' ORDER BY id DESC");
 const hidden=(name:string,value:string|number)=><input type="hidden" name={name} value={value}/>;
 const productLink=(p:Product)=>'/products/'+p.slug;
 const categoryLink=(slug:string)=>'/collections/'+slug;
 function productEnquiry(product:Product) {
-  const site=URL.parse(process.env.SHOP_ORIGIN || '');
-  const publicLink=site?.protocol==='https:' && site.hostname.includes('.') &&
-    !/^\d+\.\d+\.\d+\.\d+$/.test(site.hostname) && !site.hostname.endsWith('.local') &&
-    !site.username && !site.password && site.pathname==='/' && !site.search && !site.hash
-    ? new URL(productLink(product),site).href : '';
-  return [`I'd like to ask about ${product.name} (${money(product.price)}).`,publicLink].filter(Boolean).join(' ');
+  const site=publicOrigin();
+  const publicLink=site ? new URL(productLink(product),site).href : '';
+  return [`I'd like to ask about ${product.name} (${product.sku}, ${money(product.price)}).`,publicLink].filter(Boolean).join(' ');
 }
 const showroomMap='https://maps.app.goo.gl/ZM6L9GLeXd7Hrokj6';
 const footer=[['/about','About'],['/contact','Contact'],['/faq','FAQ'],['/policies/shipping','Shipping'],['/policies/returns','Returns'],['/policies/privacy','Privacy']];
+function JsonLd({data}:{data:Record<string,unknown>}) {
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(data).replace(/</g,'\\u003c')}}/>;
+}
 function Photo({product}:{product:Product}) {
   const photo=photos(product.id)[0];
   return photo?<img className="productimg" src={photoUrl(photo)} alt={photo.alt} width="550" height="500" loading="lazy"/>:<div className="no-photo">Photo coming soon</div>;
@@ -74,6 +76,49 @@ function Frame({children,bagPreview,mode,s,q}:{children:ReactNode;bagPreview:Rea
   {q.error&&<p className="wrap error" role="alert">{q.error}</p>}{children}
   <footer><div><Brand/><p>{s.address}</p><a href={phoneLink(s.phone)}>{s.phone}</a></div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{instagram&&<a className="with-icon" href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer></>;
 }
+export async function generateMetadata({params}:{params:Promise<{page?:string[]}>}):Promise<Metadata> {
+  const path = (await params).page ?? [];
+  const [route, slug] = path;
+  const site = publicOrigin();
+  let name: string | undefined;
+  let description: string | undefined;
+  let image: string | undefined;
+  let indexable = false;
+  if (route === 'products' && slug && path.length === 2) {
+    const row = get("SELECT * FROM products WHERE slug=? AND status='published'",slug);
+    if (row) {
+      name=row.name;
+      description=row.description.trim().replace(/\s+/g,' ').slice(0,155) || 'Explore this piece at Varsha Silver in Nikol, Ahmedabad.';
+      const cover=photos(row.id)[0];
+      image=cover ? photoUrl(cover) : undefined;
+      indexable=!row.is_sample;
+    }
+  } else if (route === 'collections' && slug && path.length === 2) {
+    const category=categories().find(item=>item.slug===slug);
+    if (category) {
+      name=category.name;
+      description='Explore '+category.name+' at Varsha Silver in Nikol, Ahmedabad.';
+      indexable=true;
+    }
+  } else if (route === 'policies' && slug && path.length===2 && ['shipping','returns','privacy'].includes(slug)) {
+    name=slug[0].toUpperCase()+slug.slice(1);
+    indexable=true;
+  } else if (path.length < 2) {
+    const names: Record<string,string> = {'new-arrivals':'New arrivals',bestsellers:'Bestsellers',collections:'Jewellery collections',about:'About the showroom',contact:'Contact the showroom',faq:'Frequently asked questions'};
+    name=names[route];
+    indexable=!route || Boolean(name);
+  }
+  const title=name ? name+' | Varsha Silver' : 'Varsha Silver | Silver Jewellery in Nikol, Ahmedabad';
+  const canonical=site && indexable ? new URL('/'+path.map(encodeURIComponent).join('/'),site).href : undefined;
+  return {
+    title,description,
+    robots:canonical ? undefined : {index:false,follow:false},
+    alternates:canonical ? {canonical} : undefined,
+    openGraph:canonical ? {title,description,url:canonical,siteName:'Varsha Silver',
+      images:[new URL(image || '/varsha-logo.webp',site!).href]} : undefined,
+  };
+}
+
 export default async function Page({params,searchParams}:{params:Promise<{page?:string[]}>;searchParams:Promise<Record<string,string|string[]|undefined>>}) {
   const path=(await params).page||[];
   const q=Object.fromEntries(Object.entries(await searchParams).map(([key,value])=>[key,Array.isArray(value)?value[0]:value]));
@@ -98,7 +143,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   });
   const ready=lines.length>0&&lines.every(line=>line.available);
   const subtotal=lines.reduce((total,{row,quantity})=>total+(row?.price||0)*quantity,0);
-  const shipping=Math.round(Number(s.shippingFee)*100)||0;
+  const shipping=deliveryCharge(subtotal,s);
   const bagPreview=<BagDrawer count={count}>
     {!lines.length?<p>Your bag is empty. <a href="/collections">Browse collections</a></p>:<>
       <ul className="bag-drawer-items">{lines.map(({id,quantity,row,available})=><li className="bag-drawer-line" key={id}>
@@ -159,7 +204,16 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const gallery=photos(product.id);
     const category=categories().find(c=>c.slug===product.category);
     const whatsapp=s.whatsapp.replace(/\D/g,'');
-    content=<main className="wrap"><p className="crumb"><a href="/">Home</a> / <a href={categoryLink(product.category)}>{category?.name}</a> / {product.name}</p>
+    const site=publicOrigin();
+    const url=site ? new URL(productLink(product),site).href : '';
+    const structured=site&&!product.is_sample ? {
+      '@context':'https://schema.org','@type':'Product',name:product.name,sku:product.sku,
+      description:product.description,brand:{'@type':'Brand',name:'Varsha Silver'},url,
+      image:gallery.map(photo=>new URL(photoUrl(photo),site).href),
+      ...(mode==='cod' ? {offers:{'@type':'Offer',url,priceCurrency:'INR',price:(product.price/100).toFixed(2),
+        availability:sizes.some(row=>row.stock>0)?'https://schema.org/InStock':'https://schema.org/OutOfStock'}} : {})
+    } : null;
+    content=<main className="wrap">{structured&&<JsonLd data={structured}/>}<p className="crumb"><a href="/">Home</a> / <a href={categoryLink(product.category)}>{category?.name}</a> / {product.name}</p>
       <div className="product-detail"><div><ProductGallery images={gallery.map(photo=>({id:photo.id,src:photoUrl(photo),alt:photo.alt}))}/></div>
         <div><h1>{product.name}</h1><p className="price">{money(product.price)}</p>
         {sizes.some(row=>row.stock>0)?<form className="stack purchase" method="post" action="/api/bag/add">
@@ -167,6 +221,12 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           <label>Quantity<input name="quantity" type="number" min="1" max="99" defaultValue="1" required/></label><div className="inline"><button className="with-icon"><Icon name="cart-plus"/>Add to bag</button>{mode!=='disabled'&&<button className="outline" name="buy" value="1">Buy now</button>}</div>
         </form>:<p className="tag">Out of stock</p>}
         <Save product={product} back={back} saved={saved}/><p>{product.description}</p>
+        <details><summary>Product specifications</summary><dl><dt>SKU</dt><dd>{product.sku}</dd>
+          {product.gross_weight!==null&&<><dt>Gross weight</dt><dd>{product.gross_weight/1000} g</dd></>}
+          {product.net_weight!==null&&<><dt>Net silver weight</dt><dd>{product.net_weight/1000} g</dd></>}
+          {product.purity!==null&&<><dt>Silver purity</dt><dd>{product.purity/100}%</dd></>}
+          {product.hallmark&&<><dt>Hallmark details</dt><dd>{product.hallmark}</dd></>}
+        </dl></details>
         <details><summary>Jewellery care</summary><p>Store dry and separately. Wipe gently with a soft cloth after wearing.</p></details><p><a href="/contact">Ask the showroom</a>{whatsapp&&<> · <a href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent(productEnquiry(product))}>WhatsApp enquiry</a></>}</p></div>
       </div><h2>Related jewellery</h2><Grid items={items.filter(p=>p.category===product.category&&p.id!==product.id).slice(0,4)} back={back} saved={saved}/></main>;
   } else if (route==='checkout'&&mode==='disabled') {
@@ -201,6 +261,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const isDemo=order.mode==='demo';
     const isCod=order.payment_method==='cod';
     const cancelled=order.fulfilment==='cancelled';
+    const adjustments=orderAdjustments(order.id);
+    const reductions=adjustments.filter(row=>row.kind==='cancel').reduce((sum,row)=>sum+row.amount,0);
     const paymentLabels: Record<string,string>={
       paid:'Payment received',
       refunded:'Payment refunded',
@@ -221,7 +283,9 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       <section aria-labelledby="order-summary">
         <h2 id="order-summary">Order summary</h2>
         {all('SELECT name,size,quantity,price FROM order_items WHERE order_id=?',order.id).map((row,index)=><p key={index}>{row.name} · {row.size} · {row.quantity} × {money(row.price)}</p>)}
-        <p>Shipping {money(order.shipping)}</p><p className="price">Total {money(order.subtotal+order.shipping)}</p>
+        {adjustments.length>0&&<ul>{adjustments.map(row=><li key={row.id}>{row.kind==='cancel'?'Cancelled':row.kind==='return'?'Returned':'Exchanged'}: {row.quantity} × {row.name} · {row.size}{row.kind==='return'&&row.amount>0?' · '+(row.refunded_at?'Refund recorded':'Refund pending')+' '+money(row.amount):''}</li>)}</ul>}
+        <p>Shipping {money(order.shipping)}</p><p className="price">Original total {money(order.subtotal+order.shipping)}</p>
+        {reductions>0&&!cancelled&&<p>Adjusted total {money(order.subtotal+order.shipping-reductions)}</p>}
       </section>
       <a className="button" href="/collections">Continue shopping</a>
     </main>;

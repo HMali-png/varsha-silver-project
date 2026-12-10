@@ -150,7 +150,33 @@ test('production defaults to browsing and explicit cash on delivery records one 
     await send('/api/admin/cod-payment',paymentFields);
     assert.deepEqual(paid(),first);
     assert.match(await (await send(receiptPath)).text(),/Payment received/);
+    const reports=await (await send('/admin/reports')).text();
+    assert.match(reports,/Total received/);
+    assert.match(reports,/Payments collected/);
+    assert.deepEqual({...db.prepare('SELECT delta,quantity,reason FROM stock_movements WHERE variant=?').get(variant.id)},
+      {delta:-1,quantity:variant.stock-1,reason:'Checkout reservation'});
     assert.equal(stock(),variant.stock-1);
+    const line=db.prepare('SELECT line_key,price FROM order_items WHERE order_id=?').get(orderId);
+    const returnFields={...paymentFields,line:line.line_key,quantity:'1',kind:'return',reason:'Isolated return test',
+      request:randomBytes(32).toString('hex'),restock:'1',confirm:'1'};
+    const disabledReturn=await send('/api/admin/order-adjustment',returnFields);
+    assert.ok(new URL(disabledReturn.headers.get('location'),origin).searchParams.has('error'));
+    db.prepare("INSERT INTO settings(key,value) VALUES ('returnWindowDays','7') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+    const returned=await send('/api/admin/order-adjustment',returnFields);
+    assert.equal(new URL(returned.headers.get('location'),origin).search,'');
+    assert.equal(stock(),variant.stock);
+    await send('/api/admin/order-adjustment',returnFields);
+    assert.equal(stock(),variant.stock);
+    const excessive=await send('/api/admin/order-adjustment',{...returnFields,request:randomBytes(32).toString('hex')});
+    assert.ok(new URL(excessive.headers.get('location'),origin).searchParams.has('error'));
+    const adjustment=db.prepare('SELECT id,amount,refunded_at FROM order_adjustments WHERE order_id=?').get(orderId);
+    assert.equal(adjustment.amount,line.price);
+    assert.equal(adjustment.refunded_at,null);
+    const refund={...paymentFields,adjustment:adjustment.id,reference:'TEST ONLY',confirm:'1'};
+    assert.equal(new URL((await send('/api/admin/record-refund',refund)).headers.get('location'),origin).search,'');
+    assert.equal(new URL((await send('/api/admin/record-refund',{...refund,reference:'IGNORED REPLAY'})).headers.get('location'),origin).search,'');
+    assert.equal(db.prepare('SELECT refund_reference FROM order_adjustments WHERE id=?').get(adjustment.id).refund_reference,'TEST ONLY');
+    assert.match(await (await send(receiptPath)).text(),/Refund recorded/);
   } finally {
     await stop(app);
     db?.close();

@@ -1,3 +1,4 @@
+import { codeForStep, generateTotpSecret } from '../lib/totp.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -11,7 +12,7 @@ const origin = 'http://localhost:3417';
 
 test('owner uploads and publishes a ring, shoppers manage a bag, and checkout preserves stock and order history', { timeout: 120000 }, async () => {
   const folder = mkdtempSync(join(tmpdir(), 'varsha-shop-'));
-  const env = { ...process.env, SHOP_DB: join(folder,'business.sqlite'), SHOP_DEMO_DB: join(folder,'shop.sqlite'), SHOP_ORIGIN: origin, SHOP_CHECKOUT_MODE:'demo', OWNER_PASSWORD: randomBytes(20).toString('hex') };
+  const env = { ...process.env, SHOP_DB: join(folder,'business.sqlite'), SHOP_DEMO_DB: join(folder,'shop.sqlite'), SHOP_ORIGIN: origin, SHOP_CHECKOUT_MODE:'demo', SHOP_TOTP_KEY:randomBytes(32).toString('hex'), OWNER_PASSWORD: randomBytes(20).toString('hex') };
   const cli=(...args)=>execFileSync(process.execPath,['scripts/shop.mjs',...args],{env});
   cli('seed');
   cli('owner','owner@example.invalid');
@@ -85,13 +86,26 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(new URL(ignored.headers.get('location'),origin).searchParams.get('error'),/image could not be read/);
     assert.doesNotMatch(await body(owner,'/admin/products'),/Failed image fixture/);
 
-    const batch=upload({...product,name:'Batch photo fixture',next:'1'},readFileSync('public/catalogue/8.jpg'),'front.jpg','image/jpeg');
+    const batch=upload({...product,name:'Batch photo fixture',next:'1',creationRequest:randomBytes(32).toString('hex')},readFileSync('public/catalogue/8.jpg'),'front.jpg','image/jpeg');
     batch.append('image',new Blob([readFileSync('public/catalogue/9.jpg')],{type:'image/jpeg'}),'side.jpg');
     assert.equal((await send(owner,'/api/admin/product',batch)).headers.get('location'),origin+'/admin/products/new?saved=1');
+    assert.equal((await send(owner,'/api/admin/product',batch)).headers.get('location'),origin+'/admin/products/new?saved=1');
     const batchProducts=await body(owner,'/admin/products');
+    assert.equal((batchProducts.match(/>Batch photo fixture</g)||[]).length,1);
     const batchId=batchProducts.match(/href="\/admin\/products\/(\d+)">Batch photo fixture/)[1];
     const batchPreview=await body(owner,'/admin/preview/'+batchId);
     assert.equal([...batchPreview.matchAll(/src="\/api\/photo\/\d+"/g)].length,2);
+    assert.match(await body(shopper,'/robots.txt'),/Disallow: \//);
+    const ratePage=await body(owner,'/admin/pricing?rate=100');
+    const revisionFor=html=>html.match(/name="revision" value="([a-f0-9]{64})"/)[1];
+    assert.equal(location(await send(owner,'/api/admin/silver-rate',{rate:'100',confirm:'1',revision:revisionFor(ratePage)})),'/admin/pricing');
+    const silverEdit=location(await send(owner,'/api/admin/product',{...product,name:'Silver pricing fixture',pricingMode:'silver',grossWeight:'11',netWeight:'10',purity:'92.5',makingMode:'percent',making:'10',extra:'5',discount:'2',tax:'3'}));
+    const silverId=silverEdit.split('/').at(-1);
+    assert.match(await body(owner,'/admin/preview/'+silverId),/1,051.12/);
+    const nextRate=await body(owner,'/admin/pricing?rate=200');
+    assert.match(nextRate,/2,099.14/);
+    assert.equal(location(await send(owner,'/api/admin/silver-rate',{rate:'200',confirm:'1',revision:revisionFor(nextRate)})),'/admin/pricing');
+    assert.match(await body(owner,'/admin/preview/'+silverId),/2,099.14/);
     const coverAlt='Acceptance ring on velvet';
     const edit=location(await send(owner,'/api/admin/product',upload({...product,imageAlt:coverAlt},readFileSync('public/catalogue/8.jpg'),'ring.jpg','image/jpeg')));
     const id=edit.split('/').at(-1);
@@ -148,9 +162,9 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal((twoSizes.match(/<article class="bagline">/g)||[]).length,2);
     assert.match(twoSizes,/aria-label="Shopping bag, 2 items"/);
     assert.equal((twoSizes.match(/<li class="bag-drawer-line">/g)||[]).length,2);
-    assert.match(twoSizes,/₹3,000/);
+    assert.match(twoSizes,/\u20b93,000/);
     await send(shopper,'/api/bag/set',{variant:size14,quantity:2,back:'/cart'});
-    assert.match(await body(shopper,'/cart'),/₹4,500/);
+    assert.match(await body(shopper,'/cart'),/\u20b94,500/);
     await send(shopper,'/api/bag/set',{variant:size14,quantity:0,back:'/cart'});
     assert.equal(((await body(shopper,'/cart')).match(/<article class="bagline">/g)||[]).length,1);
 
@@ -178,7 +192,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(receiptPage.status,200);
     assert.equal(receiptPage.headers.get('referrer-policy'),'no-referrer');
     const confirmation=await receiptPage.text();
-    assert.match(confirmation,/₹1,500/);
+    assert.match(confirmation,/\u20b91,500/);
     assert.doesNotMatch(confirmation,/buyer@example.invalid/);
     const number=confirmation.match(/VS-[0-9A-F]{12}/)[0];
     const orders=await body(owner,'/admin/orders?number='+number+'&mode=demo');
@@ -190,10 +204,10 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     product.revision=await revision();
     await send(owner,'/api/admin/product',product);
     const order=await body(owner,orderPath);
-    assert.match(order,/₹1,500/);
+    assert.match(order,/\u20b91,500/);
     assert.match(order,/TEST123/);
     assert.match(order,/<option selected="">shipped/);
-    assert.match(await body(shopper,url),/₹2,400/);
+    assert.match(await body(shopper,url),/\u20b92,400/);
     const contact=await body(shopper,'/contact');
     assert.match(contact,/href="https:\/\/maps\.app\.goo\.gl\/ZM6L9GLeXd7Hrokj6"/);
     assert.doesNotMatch(contact,/class="shop-icon bi bi-instagram"/);
@@ -212,6 +226,22 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(location(await send(stolen,orderPath)),'/admin/login');
     assert.equal((await send(stolen,'/api/admin/product',product)).status,401);
     assert.equal((await send(shopper,'/api/admin/orders')).status,401);
+    const secret=generateTotpSecret();
+    const step=Math.floor(Date.now()/30_000);
+    const enrollment=execFileSync(process.execPath,['scripts/shop.mjs','totp-enable'],{env:{
+      ...env,OWNER_TOTP_SECRET:secret,OWNER_TOTP_CODE:codeForStep(secret,step)
+    },encoding:'utf8'});
+    const recovery=enrollment.split(/\r?\n/).find(line=>/^[a-f0-9]{24}$/.test(line));
+    assert.ok(recovery);
+    assert.equal(location(await send(owner,'/api/admin/login',credentials)),'/admin/login');
+    const secondFactor=codeForStep(secret,step+1);
+    assert.equal(location(await send(owner,'/api/admin/login',{...credentials,secondFactor})),'/admin');
+    assert.match(await body(owner,'/admin/security'),/Two-factor authentication: (?:<!-- -->)?Enabled/);
+    await send(owner,'/api/admin/logout',{});
+    assert.equal(location(await send(owner,'/api/admin/login',{...credentials,secondFactor})),'/admin/login');
+    assert.equal(location(await send(owner,'/api/admin/login',{...credentials,secondFactor:recovery})),'/admin');
+    await send(owner,'/api/admin/logout',{});
+    assert.equal(location(await send(owner,'/api/admin/login',{...credentials,secondFactor:recovery})),'/admin/login');
   } finally {
     await stop();
     rmSync(folder,{recursive:true,force:true});

@@ -1,9 +1,13 @@
+import { salesReport } from './reports';
+import { currentSilverRate, ratePreview } from './silver-rate';
+import { scaledDecimal } from './silver-price.mjs';
 import { notFound, redirect } from 'next/navigation';
 import { all,get } from './db.mjs';
-import { categories, localDay, money, owner, photos, photoUrl, settings, stockRevision, variants } from './shop';
+import { categories, localDay, money, orderAdjustments, owner, photos, photoUrl, settings, stockRevision, token, variants } from './shop';
 import { Brand } from './brand';
 import { Icon } from './icon';
 import { ProductPhotoPicker } from './product-photo-picker';
+import { AdminConnection } from './admin-connection';
 
 type Query = Record<string,string|undefined>;
 const statuses = ['pending','processing','packed','shipped','delivered','cancelled'];
@@ -16,7 +20,7 @@ function AdminAppLinks() {
 function Dashboard() {
   const today=localDay();
   const orders=all('SELECT mode,placed,payment,paid_at,fulfilment,subtotal,shipping FROM orders');
-  const low=all("SELECT variants.size,variants.stock,products.name,products.id FROM variants JOIN products ON products.id=variants.product WHERE products.status='published' AND variants.active=1 AND variants.stock<=3 ORDER BY variants.stock,products.name");
+  const low=all("SELECT variants.size,variants.stock,products.name,products.id FROM variants JOIN products ON products.id=variants.product WHERE products.status='published' AND variants.active=1 AND variants.stock<=products.minimum_stock ORDER BY variants.stock,products.name");
   return <><h1>Dashboard</h1><p>{today} · Asia/Kolkata</p>
     {['live','demo'].map(mode=>{
       const group=orders.filter(row=>row.mode===mode);
@@ -28,7 +32,7 @@ function Dashboard() {
         <div><strong>{group.filter(row=>['pending','processing','packed','shipped'].includes(row.fulfilment)).length}</strong>Pending fulfilments</div>
       </div></section>;
     })}
-    <section><h2>Low-stock variants <small>{low.length}</small></h2>{low.length ? <ul>{low.map(row=><li key={row.id+':'+row.size}><a href={'/admin/products/'+row.id}>{row.name}</a> · {row.size} · {row.stock} left</li>)}</ul>:<p>No variants have three or fewer units.</p>}</section>
+    <section><h2>Low-stock variants <small>{low.length}</small></h2>{low.length ? <ul>{low.map(row=><li key={row.id+':'+row.size}><a href={'/admin/products/'+row.id}>{row.name}</a> · {row.size} · {row.stock} left</li>)}</ul>:<p>No variants are at or below their minimum stock.</p>}</section>
   </>;
 }
 function ProductEditor({keyValue}:{keyValue:string}) {
@@ -36,17 +40,37 @@ function ProductEditor({keyValue}:{keyValue:string}) {
   if (keyValue!=='new' && !product) notFound();
   const path='/admin/products/'+keyValue;
   const productPhotos=product?photos(product.id):[];
+  const pricing=product?.pricing ? JSON.parse(product.pricing) : null;
+  const movements=product ? all('SELECT v.size,m.delta,m.quantity,m.reason,m.recorded FROM stock_movements m JOIN variants v ON v.id=m.variant WHERE v.product=? ORDER BY m.id DESC LIMIT 25',product.id) : [];
+  const priceHistory=product ? all('SELECT old_price,new_price,reason,updated FROM price_history WHERE product=? ORDER BY id DESC LIMIT 20',product.id) : [];
   return <><a href="/admin/products">← Products</a><h1>{product?.name || 'Add product'}</h1>
-    {product && <p><a href={'/admin/preview/'+product.id}>Preview product ↗</a></p>}
+    {product && <p>{product.sku}{product.is_sample ? ' ? Sample catalogue' : ''} ? <a href={'/admin/preview/'+product.id}>Preview product ↗</a></p>}
     <form className="panel fields" action="/api/admin/product" method="post" encType={product ? undefined : 'multipart/form-data'}>
       {hidden(path,product?.id)}
+      {!product&&<input type="hidden" name="creationRequest" value={token()}/>}
       {product&&<input type="hidden" name="revision" value={stockRevision(product.id)}/>}
       <label>Product name<input name="name" required maxLength={300} defaultValue={product?.name}/></label>
       <label>Category<select name="category" defaultValue={product?.category} required>{categories().map(row=><option key={row.slug} value={row.slug}>{row.name}</option>)}</select></label>
-      <label>Price in INR<input type="number" name="price" min=".01" max="1000000" step=".01" required defaultValue={product?product.price/100:undefined}/></label>
+      <label>Pricing method<select name="pricingMode" defaultValue={pricing?'silver':'fixed'}><option value="fixed">Fixed price or override</option><option value="silver">Daily silver rate</option></select></label>
+      <label>Fixed price in INR<input type="number" name="price" min=".01" max="1000000" step=".01" defaultValue={product?product.price/100:undefined}/></label>
+      <details className="wide"><summary>Weight, purity and silver-rate pricing</summary>
+        <div className="fields">
+          <label>Gross weight (g)<input type="number" name="grossWeight" min="0" max="1000" step=".001" defaultValue={product?.gross_weight===null||!product ? undefined : product.gross_weight/1000}/></label>
+          <label>Net silver weight (g)<input type="number" name="netWeight" min="0" max="1000" step=".001" defaultValue={product?.net_weight===null||!product ? undefined : product.net_weight/1000}/></label>
+          <label>Silver purity (%)<input type="number" name="purity" min="0" max="100" step=".01" defaultValue={product?.purity===null||!product ? undefined : product.purity/100}/></label>
+          <label>Hallmark details<input name="hallmark" maxLength={300} defaultValue={product?.hallmark}/></label>
+          <label>Making charge method<select name="makingMode" defaultValue={pricing?.makingMode||'fixed'}><option value="fixed">Fixed INR</option><option value="percent">Percent of silver value</option><option value="per-gram">INR per gram</option></select></label>
+          <label>Making charge<input name="making" type="number" min="0" step=".01" defaultValue={pricing ? pricing.making/100 : undefined}/></label>
+          <label>Additional charges (INR)<input name="extra" type="number" min="0" step=".01" defaultValue={pricing ? pricing.extra/100 : undefined}/></label>
+          <label>Discount (INR)<input name="discount" type="number" min="0" step=".01" defaultValue={pricing ? pricing.discount/100 : undefined}/></label>
+          <label>Owner-confirmed tax rate (%)<input name="tax" type="number" min="0" max="100" step=".01" defaultValue={pricing ? pricing.tax/100 : undefined}/></label>
+        </div>
+      </details>
       <label>Status<select name="status" defaultValue={product?.status || 'draft'}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label>
       <label className="wide">Description<textarea name="description" rows={4} defaultValue={product?.description}/></label>
       <label className="wide">Variants and stock <small>One per line in the format size | quantity. Use Standard for products without sizes.</small><textarea required name="variants" rows={4} defaultValue={product?variants(product.id).map(row=>row.size+' | '+row.stock).join('\n'):'Standard | 0'}/></label>
+      <label>Minimum stock per variant<input type="number" name="minimumStock" min="0" max="1000000" defaultValue={product?.minimum_stock ?? 3}/></label>
+      <label>Stock change reason<input name="stockReason" maxLength={300} placeholder="Example: Stock count correction"/></label>
       {!product && <>
         <ProductPhotoPicker/>
         <label>Photo alt text <small>Describe the photo. Leave blank to use the product name.</small>
@@ -57,6 +81,8 @@ function ProductEditor({keyValue}:{keyValue:string}) {
       <label className="check"><input name="bestseller" type="checkbox" defaultChecked={!!product?.bestseller}/>Bestseller</label>
       <div className="inline wide"><button>{product?'Save product':'Create product'}</button>{!product&&<button className="outline" name="next" value="1">Save &amp; add next product</button>}</div>
     </form>
+    {movements.length>0&&<details><summary>Recent stock movements</summary><ul>{movements.map((row,index)=><li key={index}>{formatDate(row.recorded)} · {row.size} · {row.delta>0?'+':''}{row.delta} · {row.quantity} remaining · {row.reason}</li>)}</ul></details>}
+    {priceHistory.length>0&&<details><summary>Recent price history</summary><ul>{priceHistory.map((row,index)=><li key={index}>{formatDate(row.updated)} · {money(row.old_price)} → {money(row.new_price)} · {row.reason}</li>)}</ul></details>}
     {product && <section><h2>Product photos</h2><p>Lower positions appear first after the cover image.</p>
       <div className="photo-admin">{productPhotos.map(photo=><form className="panel stack" key={photo.id} action="/api/admin/photo" method="post">
         {hidden(path,product.id)}<input type="hidden" name="photo" value={photo.id}/>
@@ -78,12 +104,65 @@ function ProductEditor({keyValue}:{keyValue:string}) {
     </section>}
   </>;
 }
+function Reports({q}:{q:Query}) {
+  const report=salesReport(q.from,q.to);
+  const {sales,paid,stock,refunds}=report;
+  return <><h1>Business reports</h1>
+    <p>Live sales in Asia/Kolkata time. Stock is the current quantity for published real products.</p>
+    <form className="panel inline" method="get" action="/admin/reports">
+      <label>From<input type="date" name="from" defaultValue={report.start}/></label>
+      <label>To<input type="date" name="to" defaultValue={report.end}/></label><button>Update report</button>
+    </form>
+    {report.start>report.end?<p role="alert">Choose an end date on or after the start date.</p>:<>
+      <section><h2>Orders placed</h2><div className="metrics">
+        <div><strong>{sales.orders}</strong>Total orders</div><div><strong>{sales.pending}</strong>Open fulfilments</div>
+        <div><strong>{sales.delivered}</strong>Delivered</div><div><strong>{sales.cancelled}</strong>Cancelled</div>
+        <div><strong>{money(sales.outstanding)}</strong>Pending COD value</div>
+      </div></section>
+      <section><h2>Payments collected</h2><div className="metrics">
+        <div><strong>{money(paid.merchandise)}</strong>Merchandise</div><div><strong>{money(paid.shipping)}</strong>Delivery fees</div>
+        <div><strong>{money(paid.merchandise+paid.shipping)}</strong>Total received</div><div><strong>{money(refunds.amount)}</strong>Cash refunds recorded</div>
+      </div><p>Profit data is unavailable until product costs and expenses are recorded.</p>
+      {report.best.length>0&&<><h3>Best-selling items</h3><ul>{report.best.map(row=><li key={row.name}>{row.name} ({row.units} units)</li>)}</ul></>}
+      </section>
+    </>}
+    <section><h2>Stock on hand</h2><div className="metrics"><div><strong>{stock.units}</strong>Units in stock</div>
+      <div><strong>{stock.low}</strong>Low-stock variants</div><div><strong>{stock.empty}</strong>Out-of-stock variants</div>
+    </div></section>
+  </>;
+}
+
+function SilverRates({q}:{q:Query}) {
+  const rate=scaledDecimal(q.rate||'',2,1_000_000);
+  const preview=rate ? ratePreview(rate) : null;
+  const invalid=preview?.rows.some(row=>!row.next);
+  return <><h1>Silver pricing</h1><p>Current rate per gram: {currentSilverRate() ? money(currentSilverRate()) : 'Unset'}</p>
+    {q.saved==='1'&&<p role="status">Rate and eligible prices updated.</p>}
+    <form className="panel inline" method="get" action="/admin/pricing">
+      <label>New rate in INR per gram<input name="rate" type="number" min=".01" max="10000" step=".01" required defaultValue={q.rate}/></label>
+      <button>Preview price changes</button>
+    </form>
+    {preview&&<section><h2>Price preview</h2>{preview.rows.length ? <ul>{preview.rows.map(row=><li key={row.id}>{row.name}: {money(row.price)} ? {row.next ? money(row.next) : 'Invalid calculated price'}</li>)}</ul> : <p>No active silver-rate products.</p>}
+      <form className="panel inline" action="/api/admin/silver-rate" method="post">{hidden('/admin/pricing?rate='+q.rate)}
+        <input type="hidden" name="rate" value={q.rate}/><input type="hidden" name="revision" value={preview.revision}/>
+        <button name="confirm" value="1" disabled={invalid}>Confirm rate and prices</button>
+      </form>
+    </section>}
+    <section><h2>Recent rates</h2><ul>{all('SELECT * FROM silver_rates ORDER BY id DESC LIMIT 20').map(row=><li key={row.id}>{formatDate(row.updated)} · {money(row.rate)} per gram</li>)}</ul></section>
+  </>;
+}
+
 function Orders({id,q}:{id?:string,q:Query}) {
   if (id) {
     const order=get('SELECT * FROM orders WHERE id=?',Number(id));
     if (!order) notFound();
     const customer=JSON.parse(order.customer);
     const items=all('SELECT * FROM order_items WHERE order_id=?',order.id);
+    const adjustments=orderAdjustments(order.id);
+    const cancelled=adjustments.filter(row=>row.kind==='cancel').reduce((sum,row)=>sum+row.amount,0);
+    const due=order.subtotal+order.shipping-cancelled;
+    const beforeShipment=['pending','processing','packed'].includes(order.fulfilment);
+    const delivered=order.fulfilment==='delivered';
     const cod=order.mode==='live' && order.payment_method==='cod';
     const paidCod=cod && order.payment==='paid';
     const paymentStatus=order.payment_method==='demo'?'No payment collected':order.payment;
@@ -99,9 +178,41 @@ function Orders({id,q}:{id?:string,q:Query}) {
         {cod && order.payment==='pending' && (order.fulfilment==='delivered'?
           <form action="/api/admin/cod-payment" method="post">
             {hidden('/admin/orders/'+id,order.id)}
-            <p>Record {money(order.subtotal+order.shipping)} after confirming the cash collection.</p>
+            <p>Record {money(due)} after confirming the cash collection.</p>
             <button>Record cash collected</button>
           </form>:<p>Mark the order delivered before recording the cash collection.</p>)}
+      </section>
+      <section><h2>Order adjustments</h2>
+        {adjustments.map(row=><div className="panel" key={row.id}>
+          <p>{row.kind} · {row.name} · {row.size} · {row.quantity} · {row.reason}</p>
+          {row.kind==='return'&&row.amount>0&&<p>{row.refunded_at?'Cash refund recorded':'Cash refund due'} · {money(row.amount)}</p>}
+          {row.kind==='return'&&row.amount>0&&!row.refunded_at&&<form className="inline" action="/api/admin/record-refund" method="post">
+            {hidden('/admin/orders/'+id,order.id)}<input type="hidden" name="adjustment" value={row.id}/>
+            <label>Cash refund reference<input name="reference" required maxLength={300}/></label>
+            <label className="check"><input type="checkbox" name="confirm" required/>Cash has been refunded separately</label>
+            <button>Record cash refund</button>
+          </form>}
+        </div>)}
+        {(beforeShipment||delivered)&&items.map(item=>{
+          const remaining=item.quantity-adjustments.filter(row=>row.line_key===item.line_key).reduce((sum,row)=>sum+row.quantity,0);
+          if (remaining<=0) return null;
+          const replacements=delivered ? all(`SELECT b.id,b.size,b.stock FROM variants a JOIN variants b ON a.product=b.product
+            WHERE a.id=? AND b.active=1 AND b.stock>0 ORDER BY b.id`,item.variant) : [];
+          return <details key={item.line_key}><summary>Adjust {item.name} · {item.size} ({remaining} eligible)</summary>
+            <form className="panel fields" action="/api/admin/order-adjustment" method="post">
+              {hidden('/admin/orders/'+id,order.id)}
+              <input type="hidden" name="line" value={item.line_key}/><input type="hidden" name="request" value={token()}/>
+              <label>Action<select name="kind">{beforeShipment?<option value="cancel">Partial cancellation</option>:<><option value="return">Return</option><option value="exchange">Same-product exchange</option></>}</select></label>
+              <label>Quantity<input name="quantity" type="number" min="1" max={remaining} defaultValue="1" required/></label>
+              <label>Reason<input name="reason" maxLength={300} required/></label>
+              {delivered&&<>
+                <label>Replacement size for exchanges<select name="replacement"><option value="">Select size</option>{replacements.map(row=><option key={row.id} value={row.id}>{row.size} ({row.stock} available)</option>)}</select></label>
+                <label className="check"><input type="checkbox" name="restock"/>Received item is sellable</label>
+              </>}
+              <label className="check"><input type="checkbox" name="confirm" required/>Approve this adjustment</label>
+              <div><button>Save adjustment</button></div>
+            </form></details>;
+        })}
       </section>
       <h2>Fulfilment</h2>
       <form className="panel fields" action="/api/admin/order" method="post">
@@ -132,6 +243,8 @@ function Settings() {
     {hidden('/admin/settings')}
     {Object.entries({banner:'Banner heading',bannerBody:'Banner copy',address:'Showroom address',phone:'Showroom phone',whatsapp:'WhatsApp number with country code',hours:'Showroom hours',shippingFee:'Shipping fee (INR)'}).map(([key,label])=><label key={key}>{label}<input name={key} defaultValue={values[key]} type={key==='shippingFee'?'number':'text'} step={key==='shippingFee'?'.01':undefined} min={key==='shippingFee'?'0':undefined}/></label>)}
     <label>Banner photo<input type="file" name="image" accept="image/jpeg,image/png,image/webp"/></label>
+    <label>Return window from recorded delivery (days)<input name="returnWindowDays" type="number" min="0" max="365" step="1" defaultValue={values.returnWindowDays}/><small>Use zero until an owner-confirmed policy is ready.</small></label>
+    <label>Free shipping threshold (INR)<input name="freeShippingThreshold" type="number" min="0" step=".01" defaultValue={values.freeShippingThreshold}/><small>Use zero to disable threshold-based free shipping.</small></label>
     <label>Instagram profile link<input name="instagram" type="url" maxLength={500} placeholder="https://www.instagram.com/yourhandle/" defaultValue={values.instagram}/></label>
     <label className="wide">Cash-on-delivery PIN codes
       <small>Separate PIN codes or area prefixes with commas, for example 380049, 382. Leave blank to accept any valid Indian PIN code.</small>
@@ -149,23 +262,29 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     return <main className="login"><AdminAppLinks/><Brand/><h1>Owner sign-in</h1>
       {q.error && <p className="error" role="alert">{q.error}</p>}
       <form className="panel stack" action="/api/admin/login" method="post"><label>Email<input name="email" type="email" required autoComplete="username"/></label>
-        <label>Password<input name="password" type="password" required autoComplete="current-password"/></label><button>Sign in</button></form></main>;
+        <label>Password<input name="password" type="password" required autoComplete="current-password"/></label><label>Authenticator or recovery code<input name="secondFactor" autoComplete="one-time-code" maxLength={64} placeholder="Only if two-factor is enabled"/></label><button>Sign in</button></form></main>;
   }
   if (!signedIn) redirect('/admin/login');
   let content;
   if (!page) content=<Dashboard/>;
   else if (page==='products') content=id?<ProductEditor keyValue={id}/>:<><div className="split"><h1>Products</h1><a className="button" href="/admin/products/new">Add product</a></div>
-    <div className="list">{all('SELECT * FROM products ORDER BY id DESC').map(row=><article key={row.id}><a href={'/admin/products/'+row.id}>{row.name}</a><span>{money(row.price)} · {row.status}</span></article>)}</div></>;
+    {q.archived==='1'&&<p role="status">Published sample products archived.</p>}
+    <form className="panel inline" action="/admin/products"><label>Find product<input name="q" defaultValue={q.q} maxLength={100}/></label><button>Search</button></form>
+    <details><summary>Archive published sample products</summary><form className="panel inline" action="/api/admin/archive-samples" method="post">{hidden('/admin/products')}<label className="check"><input type="checkbox" name="confirm" required/>Archive all published samples</label><button>Confirm archive</button></form></details>
+    <div className="list">{all("SELECT id,name,price,status,sku,is_sample FROM products WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0 ORDER BY id DESC",q.q?.slice(0,100)||'',q.q?.slice(0,100)||'').map(row=><article key={row.id}><a href={'/admin/products/'+row.id}>{row.name}</a><span>{row.sku} · {money(row.price)} · {row.status}{row.is_sample?' · Sample':''}</span></article>)}</div></>;
   else if (page==='categories') content=<><h1>Categories</h1><form className="panel inline" method="post" action="/api/admin/category">{hidden('/admin/categories')}<label>New category<input required name="name"/></label><button>Add category</button></form>
     <div className="list">{categories().map(row=><form className="panel inline" method="post" action="/api/admin/category" key={row.slug}>{hidden('/admin/categories')}<input type="hidden" name="slug" value={row.slug}/><label>Category name<input required name="name" defaultValue={row.name}/></label><button>Save</button></form>)}</div></>;
+  else if (page==='pricing') content=<SilverRates q={q}/>;
+  else if (page==='reports') content=<Reports q={q}/>;
   else if (page==='orders') content=<Orders id={id} q={q}/>;
+  else if (page==='security') content=<><h1>Owner sign-in history</h1><p>Two-factor authentication: {get('SELECT totp_secret IS NOT NULL AS enabled FROM owners WHERE id=1')?.enabled?'Enabled':'Not configured'}.</p><p>Sessions expire after 30 minutes of inactivity or eight hours.</p><ul>{all('SELECT id,recorded,result FROM login_history ORDER BY id DESC LIMIT 50').map(row=><li key={row.id}>{formatDate(row.recorded)} &middot; {row.result}</li>)}</ul></>;
   else if (page==='settings') content=<Settings/>;
   else if (page==='preview') {
     const row=get('SELECT * FROM products WHERE id=?',Number(id));
     if (!row) notFound();
     content=<><a href={'/admin/products/'+row.id}>← Edit product</a><h1>{row.name}</h1><p>{money(row.price)} · {row.status}</p><p>{row.description}</p><p>{variants(row.id).map(v=>v.size+' ('+v.stock+' available)').join(' · ')}</p><div className="photo-admin">{photos(row.id).map(photo=><img key={photo.id} src={photoUrl(photo)} alt={photo.alt} width="250" height="220"/>)}</div></>;
   } else notFound();
-  return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['categories','Categories'],['orders','Orders'],['settings','Settings']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
+  return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
     <a href="/">View storefront ↗</a><form action="/api/admin/logout" method="post"><button className="with-icon"><Icon name="box-arrow-right"/>Sign out</button></form></aside>
-    <main className="adminmain">{q.error && <p className="error" role="alert">{q.error}</p>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
+    <main className="adminmain"><AdminConnection/>{q.error && <p className="error" role="alert">{q.error}</p>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
 }

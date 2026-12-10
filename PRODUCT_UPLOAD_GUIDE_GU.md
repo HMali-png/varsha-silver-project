@@ -1,7 +1,9 @@
-# ફોટા અને પ્રોડક્ટ ઉમેરવી
+# અસલી પ્રોડક્ટ અને તસવીરો
 
-Admin → Products → Add product ખોલો. Take photo પાછળનો કેમેરો માંગે છે. Choose from galleryથી અનેક ફોટા પસંદ કરો. સેવ પહેલાં preview જુઓ અને ન ગમતો ફોટો દૂર કરો. JPEG, PNG કે WebPમાં પ્રતિ batch 8 ફોટા અને કુલ 6 MB સુધી. HEIC હોય તો JPEG વાપરો અથવા iPhone Camera → Formats → Most Compatible અજમાવો.
+ફોનમાં Admin → Products → Add product ખોલો. Take photo પાછળના કેમેરાની વિનંતી કરે છે. Choose from galleryથી અનેક ફોટા લો. Safari/Edgeમાં HEICનું native decode હોય તો તે વપરાય છે, બાકી અલગ browser decoder છે. Edgeમાં HEIC અને JPEGનો બૅચ ચકાસાયો છે. JPEG, PNG અને WebP server સ્વીકારે છે.
 
-નામ, કેટેગરી, ભાવ અને સ્ટોક ભરો. સાઇઝ વિનાની વસ્તુ માટે Standard | 4 જેવું લખો. Draftમાં સેવ કરો, Preview product જુઓ, પછી Status → Published અને Save product કરો. બીજી પ્રોડક્ટ માટે Save & Add Next ઉપલબ્ધ છે.
+ફોટા ત્યાં જ compress થાય છે. પલટાવવા Rotate, ચોરસ બનાવવું હોય તો Square crop કરો. એક બૅચમાં આઠ ફોટા ઉમેરાય છે. અપલોડ પ્રગતિ દેખાય છે. જોડાણ તૂટે તો એ જ ફોર્મ ફરી Submit કરો. સફળ Save પછી પ્રથમ ફોટો કવર છે. સેવ થયેલી પ્રોડક્ટમાં ગેલેરીનું કવર, ક્રમ અને alt text બદલી શકાય છે.
 
-નરમ લાઇટમાં આગળ, બાજુ, ડિઝાઇનની વિગત અને ઉપલબ્ધ હોય તો hallmark તથા wearing photo લો.
+નામ, કેટેગરી, ભાવ અને સ્ટોક ભરો. સાઇઝ વિનાની વસ્તુ માટે Standard | 4 લખી શકાય. Draftમાં સેવ કરો અને Preview productથી ચકાસો. પછી Status Published કરી Save product કરો. એક પછી એક પ્રોડક્ટ માટે Save & add next product વાપરો. વજન, શુદ્ધતા અને hallmark માટે તમારી પાસે રહેલી અસલી માહિતી જ ભરો.
+
+સ્થિર ભાવ માટે Fixed price રાખો. દર પ્રમાણે ભાવ માટે પહેલા Silver pricing માં પ્રતિ ગ્રામ દર પૂર્વદર્શન અને Confirm કરો. પ્રોડક્ટમાં Daily silver rate, net weight, purity અને making charge ભરો. જૂના ઓર્ડર તેના મૂળ ભાવ પર રહે છે. Sample listings અલગ બતાવે છે. Products → Archive published sample products ચલાવતા પહેલાં અસલી કેટલોગ તૈયાર છે તે તપાસો.

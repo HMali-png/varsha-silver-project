@@ -1,5 +1,7 @@
 # બેકઅપ અને પુનઃસ્થાપન
 
-પહેલાં લીધેલો બેકઅપ data/backup-20261210-155639 માં છે. તેમાં SQLite અને public assets છે. integrity, foreign keys અને 42 public hashes ચકાસ્યાં છે.
+data/backup-20261210-161054માં business SQLite snapshot, public assets અને સંપૂર્ણ Git source.bundle છે. restore-test.sqliteમાં snapshotની copy છે. અલગ copy પર migration, integrity અને foreign keys તથા 40 products અને 40 photos ચકાસ્યાં. કોઈ વાસ્તવિક ડેટાબેઝને restore કરીને overwrite કર્યો નથી.
 
-npm run db:backup -- path/to/new.sqlite ચલાવો અને નવી ફાઇલનું નામ આપો. બહાર private encrypted copy રાખો. Restore rehearsal માટે backup અલગ directoryમાં નકલ કરો, અલગ SHOP_DB આપો, migrate ચલાવો અને ટેસ્ટ ownerથી products, photos અને orders તપાસો. હાલનો business database યથાવત્ રાખો.
+હસ્તચાલિત રીતે npm run db:backup -- path/to/new.sqlite. દિવસ પ્રમાણે verified backup માટે dedicated directory બનાવો અને npm run db:backup:auto -- path/to/backup-directory આપો. SHOP_BACKUP_RETENTIONથી managed snapshot count નક્કી થાય છે. ચકાસણી પાસ થયા પછી જ managed backupsનું retention લાગુ થાય છે. Windows Task Scheduler અથવા server schedulerમાં આ command દૈનિક ચલાવો. scheduler install અને off-machine restore drill બાકી છે.
+
+સંપૂર્ણ restore માટે અલગ host અથવા directoryમાં snapshot copy, SHOP_DB, npm run db:migrate અને products/photos/order checks કરો. SHOP_TOTP_KEY અલગ protected secret storeમાંથી પુનઃસ્થાપિત કરવું. database snapshot અને keyને સાથે ખુલ્લાં ન રાખો.

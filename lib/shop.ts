@@ -1,12 +1,22 @@
 ﻿import { createHash, randomBytes } from 'node:crypto';
-import { all, get, migrate } from './db.mjs';
+import { all, get, migrate, run } from './db.mjs';
 import { defaults } from './catalogue.mjs';
 
 migrate();
 export const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 export const token = () => randomBytes(32).toString('hex');
 export const sessionName = 'varsha_owner';
-export const owner = (session?: string) => Boolean(session && get('SELECT 1 FROM sessions WHERE token=? AND expires>?',digest(session),Date.now()));
+const sessionIdleMs = 30 * 60 * 1000;
+export function owner(session?: string): boolean {
+  if (!session) return false;
+  const hashed=digest(session);
+  const now=Date.now();
+  const row=get('SELECT last_seen FROM sessions WHERE token=? AND expires>?',hashed,now);
+  if (!row || (row.last_seen!==null && row.last_seen < now-sessionIdleMs)) return false;
+  if (row.last_seen===null || row.last_seen < now-60_000)
+    run('UPDATE sessions SET last_seen=? WHERE token=? AND (last_seen IS NULL OR last_seen<?)',now,hashed,now-60_000);
+  return true;
+}
 export const settings = (): Record<string,string> => ({...defaults,...Object.fromEntries(all('SELECT key,value FROM settings').map(row => [row.key,row.value]))});
 export const categories = () => all('SELECT * FROM categories ORDER BY rowid');
 export const variants = (id: number) => all('SELECT * FROM variants WHERE product=? AND active=1 ORDER BY id',id);
@@ -21,4 +31,23 @@ export function instagramLink(value: string): string | null {
   if (!url || url.protocol !== 'https:' || !['instagram.com','www.instagram.com'].includes(url.hostname) ||
       url.username || url.password || url.port || url.pathname === '/') return null;
   return url.href;
+}
+
+export function recordStock(variant: number, previous: number, quantity: number, reason: string, reference: string | null = null) {
+  if (quantity!==previous) run('INSERT INTO stock_movements(variant,delta,quantity,reason,reference,recorded) VALUES (?,?,?,?,?,?)',
+    variant,quantity-previous,quantity,reason,reference,new Date().toISOString());
+}
+
+export function orderAdjustments(id: number) {
+  return all(`SELECT a.*,i.name,i.size FROM order_adjustments a
+    JOIN order_items i ON i.order_id=a.order_id AND i.line_key=a.line_key
+    WHERE a.order_id=? ORDER BY a.id`,id);
+}
+
+export function applyStock(variant: number, delta: number, reason: string, order: number) {
+  const row=get('SELECT stock FROM variants WHERE id=?',variant);
+  if (!row || row.stock+delta<0) return false;
+  run('UPDATE variants SET stock=? WHERE id=?',row.stock+delta,variant);
+  recordStock(variant,row.stock,row.stock+delta,reason,String(order));
+  return true;
 }

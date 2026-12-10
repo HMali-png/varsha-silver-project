@@ -1,8 +1,11 @@
+import { decryptSecret, matchedStep, recoveryHash } from '../../../lib/totp.mjs';
+import { scaledDecimal, silverPrice } from '../../../lib/silver-price.mjs';
+import { currentSilverRate, ratePreview } from '../../../lib/silver-rate';
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { all,get,run,slugify,transaction,verify } from '../../../lib/db.mjs';
-import { digest,instagramLink,owner,sessionName,settings,stockRevision,token } from '../../../lib/shop';
-import { checkoutMode,deliveryPrefixes } from '../../../lib/checkout';
+import { applyStock,digest,instagramLink,owner,recordStock,sessionName,settings,stockRevision,token } from '../../../lib/shop';
+import { checkoutMode,deliveryCharge,deliveryPrefixes } from '../../../lib/checkout';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{action:string[]}> };
@@ -69,6 +72,10 @@ async function productImages(form: FormData) {
 
 export async function GET(req:NextRequest,{params}:Context) {
   const [group,id] = (await params).action;
+  if (group==='health' && !id) {
+    get('SELECT 1');
+    return NextResponse.json({status:'ok'},{headers:noStore});
+  }
   if (group==='admin') return owner(req.cookies.get(sessionName)?.value) ? error('Use the owner dashboard.',405) : error('Sign in required.',401);
   if (group==='banner' && !id) {
     const photo = get("SELECT value FROM settings WHERE key='bannerPhoto'")?.value;
@@ -100,17 +107,46 @@ export async function POST(req:NextRequest,{params}:Context) {
         const now=Date.now();
         const scope='owner';
         const attempts=get('SELECT * FROM login_attempts WHERE scope=?',scope);
-        if (attempts?.until>now && attempts.count>=8) fail('Too many attempts. Try again in 15 minutes.');
-        if (password.length>128 || !account || !verify(password,account.password) || account.email!==email) {
+        if (attempts?.until>now && attempts.count>=8) {
+          fail('Too many attempts. Try again in 15 minutes.');
+        }
+        const rejectSignIn = () => {
           run('INSERT INTO login_attempts VALUES (?,?,?) ON CONFLICT(scope) DO UPDATE SET count=excluded.count,until=excluded.until',scope,attempts?.until>now?attempts.count+1:1,attempts?.until>now?attempts.until:now+900000);
-          fail('Email or password is incorrect.');
+          run("INSERT INTO login_history(recorded,result) VALUES (?,'failed')",new Date(now).toISOString());
+        };
+        if (password.length>128 || !account || !verify(password,account.password) || account.email!==email) {
+          rejectSignIn();
+          fail('Sign-in details are incorrect.');
         }
         const value=token();
-        transaction(() => {
+        const authenticated=transaction(() => {
+          const current=get('SELECT password,totp_secret,totp_last_step FROM owners WHERE id=1');
+          if (!current || current.password!==account.password) return false;
+          if (current.totp_secret) {
+            const provided=clean(form,'secondFactor',64);
+            if (/^[a-f0-9]{24}$/i.test(provided)) {
+              if (!run('DELETE FROM recovery_codes WHERE hash=?', recoveryHash(provided)).changes) return false;
+            } else {
+              let step:number|null=null;
+              try {
+                step=matchedStep(decryptSecret(current.totp_secret),provided,now);
+              } catch {
+                return false;
+              }
+              if (step===null || (current.totp_last_step!==null && step<=current.totp_last_step)) return false;
+              run('UPDATE owners SET totp_last_step=? WHERE id=1',step);
+            }
+          }
           run('DELETE FROM login_attempts WHERE scope=?',scope);
           run('DELETE FROM sessions WHERE expires<=? OR token=?',now,session?digest(session):'');
-          run('INSERT INTO sessions VALUES (?,?)',digest(value),now+28800000);
+          run('INSERT INTO sessions(token,expires,last_seen) VALUES (?,?,?)',digest(value),now+28800000,now);
+          run("INSERT INTO login_history(recorded,result) VALUES (?,'success')",new Date(now).toISOString());
+          return true;
         });
+        if (!authenticated) {
+          rejectSignIn();
+          fail('Sign-in details are incorrect.');
+        }
         const response=redirect(origin,'/admin');
         setCookie(response,sessionName,value,28800);
         return response;
@@ -124,35 +160,102 @@ export async function POST(req:NextRequest,{params}:Context) {
       if (action==='product') {
         const id=Number(form.get('id'));
         const name=clean(form,'name');
-        const price=Math.round(Number(form.get('price'))*100);
+        const fixedPrice=scaledDecimal(clean(form,'price'),2,100_000_000);
         const category=clean(form,'category');
         const status=clean(form,'status');
         const rows=String(form.get('variants')??'').trim().split(/\r?\n/).map(line=>line.split('|').map(value=>value.trim()));
-        if (!name || !bounded(price,100000000) || !price || !get('SELECT 1 FROM categories WHERE slug=?',category) ||
+        if (!name ||  !get('SELECT 1 FROM categories WHERE slug=?',category) ||
             !['draft','published','archived'].includes(status) || rows.length>40 ||
             rows.some(([size,stock,...rest])=>!size || size.length>60 || !/^\d+$/.test(stock||'') || !bounded(Number(stock),1000000) || rest.length) ||
             new Set(rows.map(([size])=>size.toLowerCase())).size!==rows.length) fail('Check the name, category, price, and variant lines.');
+        const parseOptional = (key:string, decimals:number, max:number) => {
+          const input=clean(form,key);
+          return input ? scaledDecimal(input,decimals,max) ?? fail('Check the product specifications and pricing fields.') : null;
+        };
+        const gross=parseOptional('grossWeight',3,1_000_000);
+        const net=parseOptional('netWeight',3,1_000_000);
+        const purity=parseOptional('purity',2,10000);
+        if (gross!==null && net!==null && net>gross) fail('Net silver weight cannot exceed gross weight.');
+        const hallmark=clean(form,'hallmark');
+        const minimum=Number(form.get('minimumStock') ?? 3);
+        if (!bounded(minimum,1_000_000)) fail('Enter a valid minimum stock quantity.');
+        const stockReason=clean(form,'stockReason') || (id?'Product stock edited':'Initial stock');
+        const rateBased=clean(form,'pricingMode')==='silver';
+        const makingMode=clean(form,'makingMode') || 'fixed';
+        if (!['fixed','percent','per-gram'].includes(makingMode)) fail('Choose a valid making charge method.');
+        const pricing=rateBased ? {
+          weight:net || fail('Enter the net silver weight.'),
+          purity:purity || fail('Enter the silver purity.'),
+          makingMode,
+          making:parseOptional('making',2,makingMode==='percent'?10000:100_000_000) ?? 0,
+          extra:parseOptional('extra',2,100_000_000) ?? 0,
+          discount:parseOptional('discount',2,100_000_000) ?? 0,
+          tax:parseOptional('tax',2,10000) ?? 0,
+        } : null;
+        const request = clean(form,'creationRequest');
+        if (!id && request && !/^[a-f0-9]{64}$/.test(request)) fail('Reload the form and try again.');
+        const requestHash = !id && request ? digest(request) : null;
         const images = id ? [] : await productImages(form);
         const coverAlt = clean(form,'imageAlt') || name;
         const product=transaction(() => {
+          const rate=pricing ? currentSilverRate() : 0;
+          const price = pricing ? rate && silverPrice(rate,pricing) : fixedPrice;
+          if (!price) fail('Set the daily silver rate and check the calculated price, or enter a valid fixed price.');
           let productId=id;
+          const oldStock=new Map<number,number>();
+          let previousPrice:number|undefined;
           if (id) {
-            if (!get('SELECT 1 FROM products WHERE id=?',id)) fail('Product not found.');
+            const existing=get('SELECT price FROM products WHERE id=?',id);
+            if (!existing) fail('Product not found.');
+            previousPrice=existing.price;
             if (clean(form,'revision')!==stockRevision(id)) fail('Stock changed while this form was open. Review the current quantities and save again.');
             run('UPDATE products SET name=?,category=?,price=?,description=?,status=?,featured=?,bestseller=? WHERE id=?',
               name,category,price,clean(form,'description',6000),status,+form.has('featured'),+form.has('bestseller'),id);
+            for (const variant of all('SELECT id,stock FROM variants WHERE product=?',id)) oldStock.set(variant.id,variant.stock);
             run('UPDATE variants SET stock=0,active=0 WHERE product=?',id);
           } else {
+            const previous = requestHash && get('SELECT id FROM products WHERE creation_request=?',requestHash);
+            if (previous) return previous.id;
             const base=slugify(name)||'jewellery';
             const slug=get('SELECT 1 FROM products WHERE slug=?',base)?base+'-'+token().slice(0,10):base;
-            productId=Number(run('INSERT INTO products(slug,name,category,price,description,status,featured,bestseller) VALUES (?,?,?,?,?,?,?,?)',
-              slug,name,category,price,clean(form,'description',6000),status,+form.has('featured'),+form.has('bestseller')).lastInsertRowid);
+            productId=Number(run('INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,creation_request) VALUES (?,?,?,?,?,?,?,?,?)',
+              slug,name,category,price,clean(form,'description',6000),status,+form.has('featured'),+form.has('bestseller'),requestHash).lastInsertRowid);
           }
+          run('UPDATE products SET pricing=?,gross_weight=?,net_weight=?,purity=?,hallmark=?,minimum_stock=? WHERE id=?',
+            pricing ? JSON.stringify(pricing) : null,gross,net,purity,hallmark,minimum,productId);
+          if (previousPrice!==undefined && previousPrice!==price)
+            run('INSERT INTO price_history(product,old_price,new_price,reason,updated) VALUES (?,?,?,?,?)',
+              productId,previousPrice,price,'Product edit',new Date().toISOString());
           for (const [size,stock] of rows) run('INSERT INTO variants(product,size,stock) VALUES (?,?,?) ON CONFLICT(product,size) DO UPDATE SET stock=excluded.stock,active=1',productId,size,Number(stock));
+          for (const variant of all('SELECT id,stock FROM variants WHERE product=?',productId))
+            recordStock(variant.id,oldStock.get(variant.id) ?? 0,variant.stock,stockReason);
           images.forEach((binary, index) => run('INSERT INTO photos(product,alt,position,cover,image) VALUES (?,?,?,?,?)',productId,coverAlt,index,+(index===0),binary));
           return productId;
         });
         return redirect(origin,!id && form.get('next')==='1' ? '/admin/products/new?saved=1' : '/admin/products/'+product);
+      }
+      if (action==='silver-rate') {
+        const rate=scaledDecimal(clean(form,'rate'),2,1_000_000) ?? fail('Enter a valid rate.');
+        if (!rate || !form.has('confirm')) fail('Review and confirm the new rate.');
+        transaction(() => {
+          const preview=ratePreview(rate);
+          if (preview.revision!==clean(form,'revision')) fail('Prices changed. Preview the rate again.');
+          const now=new Date().toISOString();
+          run('INSERT INTO silver_rates(rate,updated) VALUES (?,?)',rate,now);
+          for (const row of preview.rows) {
+            if (!row.next) fail('One or more products has an invalid calculated price.');
+            if (row.next===row.price) continue;
+            run('UPDATE products SET price=? WHERE id=?',row.next,row.id);
+            run('INSERT INTO price_history(product,old_price,new_price,reason,updated) VALUES (?,?,?,?,?)',
+              row.id,row.price,row.next,'Silver rate',now);
+          }
+        });
+        return redirect(origin,'/admin/pricing?saved=1');
+      }
+      if (action==='archive-samples') {
+        if (!form.has('confirm')) fail('Confirm sample catalogue archiving.');
+        transaction(() => run("UPDATE products SET status='archived' WHERE is_sample=1 AND status='published'"));
+        return redirect(origin,'/admin/products?archived=1');
       }
       if (action==='category') {
         const name=clean(form,'name',80);
@@ -198,11 +301,80 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (order.payment_method==='cod' && order.payment==='paid' && fulfilment!=='delivered')
             fail('This order is marked delivered and its cash collection is recorded.');
           if (order.fulfilment==='cancelled' && fulfilment!=='cancelled') fail('Cancelled orders cannot be reopened.');
-          if (fulfilment==='cancelled' && order.fulfilment!=='cancelled' && !['shipped','delivered'].includes(order.fulfilment)) {
-            for (const row of all('SELECT variant,quantity FROM order_items WHERE order_id=?',id))
-              run('UPDATE variants SET stock=stock+? WHERE id=? AND active=1',row.quantity,row.variant);
+          const terminal=order.fulfilment==='delivered';
+          if (terminal && fulfilment!=='delivered') fail('Use order adjustments for a delivered order.');
+          if (order.fulfilment==='shipped' && !['shipped','delivered'].includes(fulfilment))
+            fail('A shipped order cannot be moved to an earlier status.');
+          if (fulfilment==='cancelled' && order.fulfilment!=='cancelled') {
+            const lines=all(`SELECT i.variant,i.quantity-coalesce(sum(a.quantity),0) AS remaining
+              FROM order_items i LEFT JOIN order_adjustments a ON i.order_id=a.order_id AND i.line_key=a.line_key AND a.kind='cancel'
+              WHERE i.order_id=? GROUP BY i.line_key`,id);
+            for (const line of lines)
+              if (line.remaining) applyStock(line.variant,line.remaining,'Order cancelled',id);
           }
-          run('UPDATE orders SET fulfilment=?,courier=?,tracking=? WHERE id=?',fulfilment,clean(form,'courier'),clean(form,'tracking'),id);
+          run("UPDATE orders SET fulfilment=?,courier=?,tracking=?,delivered_at=CASE WHEN ?='delivered' THEN coalesce(delivered_at,?) ELSE delivered_at END WHERE id=?",
+            fulfilment,clean(form,'courier'),clean(form,'tracking'),fulfilment,new Date().toISOString(),id);
+        });
+      } else if (action==='order-adjustment') {
+        const id=Number(form.get('id'));
+        const lineKey=Number(form.get('line'));
+        const quantity=Number(form.get('quantity'));
+        const reason=clean(form,'reason');
+        const kind=clean(form,'kind');
+        const request=clean(form,'request');
+        if (!reason || !bounded(quantity,99) || !quantity || !['cancel','return','exchange'].includes(kind) ||
+            !/^[a-f0-9]{64}$/.test(request) || !form.has('confirm')) fail('Check and approve the order adjustment.');
+        const requestHash=digest(request);
+        transaction(() => {
+          const duplicate=get('SELECT order_id FROM order_adjustments WHERE request=?',requestHash);
+          if (duplicate) {
+            if (duplicate.order_id!==id) fail('Reload and review the order.');
+            return;
+          }
+          const order=get('SELECT * FROM orders WHERE id=?',id);
+          const line=get('SELECT * FROM order_items WHERE order_id=? AND line_key=?',id,lineKey);
+          if (!order || !line || order.fulfilment==='cancelled') fail('This order line cannot be adjusted.');
+          const adjusted=get('SELECT coalesce(sum(quantity),0) AS quantity FROM order_adjustments WHERE order_id=? AND line_key=?',id,lineKey).quantity;
+          if (quantity>line.quantity-adjusted) fail('The quantity exceeds the eligible quantity for this line.');
+          let replacement:number|null=null;
+          const restock=kind==='cancel' || form.has('restock');
+          if (kind==='cancel') {
+            if (order.payment==='paid' || !['pending','processing','packed'].includes(order.fulfilment)) fail('Cancel only unpaid items before shipment.');
+            const total=get('SELECT coalesce(sum(quantity),0) AS quantity FROM order_items WHERE order_id=?',id).quantity;
+            const cancelled=get("SELECT coalesce(sum(quantity),0) AS quantity FROM order_adjustments WHERE order_id=? AND kind='cancel'",id).quantity;
+            if (cancelled+quantity>=total) fail('Use the full cancellation action to cancel all items.');
+          } else {
+            const window=Number(settings().returnWindowDays);
+            const delivered=Date.parse(order.delivered_at);
+            if (order.fulfilment!=='delivered' || !Number.isFinite(delivered) || !window || Date.now()>delivered+window*86_400_000)
+              fail('The order is outside the configured delivery return window.');
+            if (order.mode==='live' && (order.payment!=='paid' || order.payment_method!=='cod'))
+              fail('Only a recorded cash-on-delivery payment can be adjusted in this workflow.');
+            if (kind==='exchange') {
+              const selected=Number(form.get('replacement'));
+              const match=get(`SELECT b.id FROM variants a JOIN variants b ON b.product=a.product
+                WHERE a.id=? AND b.id=? AND b.active=1`,line.variant,selected);
+              if (!match || !applyStock(match.id,-quantity,'Exchange replacement',id)) fail('Select an available replacement variant of the same product.');
+              replacement=match.id;
+            }
+          }
+          if (restock && !applyStock(line.variant,quantity,kind==='cancel'?'Partial cancellation':'Item received',id))
+            fail('The original inventory entry is unavailable.');
+          const amount=kind==='exchange' || order.mode==='demo' ? 0 : line.price*quantity;
+          run(`INSERT INTO order_adjustments(order_id,line_key,request,kind,quantity,amount,reason,received_stock,replacement,created)
+            VALUES (?,?,?,?,?,?,?,?,?,?)`,id,lineKey,requestHash,kind,quantity,amount,reason,+restock,replacement,new Date().toISOString());
+        });
+      } else if (action==='record-refund') {
+        const id=Number(form.get('id'));
+        const adjustment=Number(form.get('adjustment'));
+        const reference=clean(form,'reference');
+        if (!reference || !form.has('confirm')) fail('Confirm the cash refund and supply its reference.');
+        transaction(() => {
+          const row=get(`SELECT a.amount,a.refunded_at FROM order_adjustments a JOIN orders o ON o.id=a.order_id
+            WHERE a.order_id=? AND a.id=? AND a.kind='return' AND o.mode='live' AND o.payment_method='cod' AND o.payment='paid'`,id,adjustment);
+          if (!row || row.amount<=0) fail('There is no COD refund to record.');
+          if (!row.refunded_at) run('UPDATE order_adjustments SET refunded_at=?,refund_reference=? WHERE id=?',
+            new Date().toISOString(),reference,adjustment);
         });
       } else if (action==='cod-payment') {
         const id=Number(form.get('id'));
@@ -215,8 +387,10 @@ export async function POST(req:NextRequest,{params}:Context) {
           run("UPDATE orders SET payment='paid',paid_at=? WHERE id=?",new Date().toISOString(),id);
         });
       } else if (action==='settings') {
-        const fee=Number(form.get('shippingFee'));
-        if (!bounded(Math.round(fee*100),10000000)) fail('Enter a valid shipping fee.');
+        const fee=scaledDecimal(clean(form,'shippingFee') || '0',2,10_000_000);
+        const free=scaledDecimal(clean(form,'freeShippingThreshold') || '0',2,100_000_000);
+        const returnWindow=Number(clean(form,'returnWindowDays') || '0');
+        if (fee===null || free===null || !bounded(returnWindow,365)) fail('Check the shipping fee, free shipping threshold and return window.');
         const prefixes=deliveryPrefixes(clean(form,'shippingPins',8000)) ?? fail('Enter delivery PIN codes or prefixes separated by commas.');
         const instagram=clean(form,'instagram',500);
         const profile=instagram ? instagramLink(instagram) ?? fail('Enter a full HTTPS Instagram profile link.') : '';
@@ -289,12 +463,13 @@ export async function POST(req:NextRequest,{params}:Context) {
           return {...row,id:Number(id),quantity};
         });
         const secret=token();
-        const shipping=Math.round(Number(shopSettings.shippingFee)*100)||0;
+        const shipping=deliveryCharge(subtotal,shopSettings);
         const order=run('INSERT INTO orders(number,secret,request,mode,payment_method,placed,customer,subtotal,shipping) VALUES (?,?,?,?,?,?,?,?,?)',
           'VS-'+token().slice(0,12).toUpperCase(),secret,digest(request),orderMode,mode,new Date().toISOString(),JSON.stringify(customer),subtotal,shipping).lastInsertRowid;
-        for (const line of lines) {
+        for (const [index,line] of lines.entries()) {
           run('UPDATE variants SET stock=stock-? WHERE id=?',line.quantity,line.id);
-          run('INSERT INTO order_items VALUES (?,?,?,?,?,?)',order,line.id,line.name,line.size,line.quantity,line.price);
+          recordStock(line.id,line.stock,line.stock-line.quantity,'Checkout reservation',String(order));
+          run('INSERT INTO order_items(order_id,variant,name,size,quantity,price,line_key) VALUES (?,?,?,?,?,?,?)',order,line.id,line.name,line.size,line.quantity,line.price,index+1);
         }
         return secret;
       });
@@ -304,7 +479,7 @@ export async function POST(req:NextRequest,{params}:Context) {
     }
     return error('Unknown action.',404);
   } catch (cause) {
-    if (!(cause instanceof InputError)) { console.error(cause); return error('The request could not be saved.',500); }
+    if (!(cause instanceof InputError)) { console.error('Varsha request failed', { group, kind:cause instanceof Error ? cause.name : 'UnknownError' }); return error('The request could not be saved.',500); }
     return redirect(origin,back+(back.includes('?')?'&':'?')+'error='+encodeURIComponent(cause.message));
   }
 }

@@ -1,5 +1,9 @@
-﻿import { existsSync } from 'node:fs';
-import { migrate, get, run, transaction, slugify, passwordHash, snapshot } from '../lib/db.mjs';
+import { randomBytes } from 'node:crypto';
+import { encryptSecret, generateTotpSecret, matchedStep, recoveryHash } from '../lib/totp.mjs';
+import { existsSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { migrate, get, run, transaction, slugify, passwordHash, verify, snapshot } from '../lib/db.mjs';
 import { catalogue, defaults } from '../lib/catalogue.mjs';
 
 const [command, arg] = process.argv.slice(2);
@@ -16,7 +20,7 @@ if (command === 'seed') {
       run('INSERT OR IGNORE INTO categories VALUES (?,?)', slug, category);
       names.forEach((name,index) => {
         const existing = get('SELECT id,name FROM products WHERE slug=?',slugify(name));
-        const { lastInsertRowid } = alreadySeeded || existing ? {lastInsertRowid:existing?.id} : run('INSERT INTO products(slug,name,category,price,description,status,featured,bestseller) VALUES (?,?,?,?,?,?,?,?)',
+        const { lastInsertRowid } = alreadySeeded || existing ? {lastInsertRowid:existing?.id} : run('INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,is_sample) VALUES (?,?,?,?,?,?,?,?,1)',
           slugify(name),name,slug, (899+index*350)*100, name+'. Part of the Varsha Silver sample catalogue.', 'published', Number(index===0), Number(index===1));
         if (!alreadySeeded && !existing) for (const size of category === 'Rings' ? ['12','14','16'] : ['Standard'])
           run('INSERT INTO variants(product,size,stock) VALUES (?,?,?)',lastInsertRowid,size,8-index);
@@ -31,13 +35,58 @@ if (command === 'seed') {
   const email = arg?.trim().toLowerCase();
   const password = process.env.OWNER_PASSWORD;
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password || password.length < 14 || password.length > 128)
-    throw new Error('Supply an email and set OWNER_PASSWORD to 14–128 characters.');
+    throw new Error('Supply an email and set OWNER_PASSWORD to 14â€“128 characters.');
   transaction(() => {
-    run('INSERT INTO owners VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,password=excluded.password',email,passwordHash(password));
+    run('INSERT INTO owners(id,email,password) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,password=excluded.password',email,passwordHash(password));
     run('DELETE FROM sessions');
     run('DELETE FROM login_attempts');
   });
   console.log('Owner configured. Existing sessions have been revoked.');
+} else if (command === 'totp-secret') {
+  console.log('Keep this setup secret private. In your authenticator add a time-based entry for Varsha Silver:');
+  console.log(generateTotpSecret());
+} else if (command === 'totp-enable') {
+  const owner = get('SELECT password,totp_secret FROM owners WHERE id=1');
+  const password = process.env.OWNER_PASSWORD;
+  if (!owner || !password || password.length>128 || !verify(password,owner.password))
+    throw new Error('Supply the correct OWNER_PASSWORD for the current owner.');
+  if (owner.totp_secret) throw new Error('2FA is already enabled. Preserve your recovery codes.');
+  const secret=process.env.OWNER_TOTP_SECRET?.replace(/\s/g,'').toUpperCase() || '';
+  const code=process.env.OWNER_TOTP_CODE || '';
+  const step=matchedStep(secret,code);
+  if (step===null) throw new Error('Confirm the authenticator code before enabling two-factor authentication.');
+  const encrypted=encryptSecret(secret);
+  const codes=Array.from({length:10},()=>randomBytes(12).toString('hex'));
+  transaction(() => {
+    if (get('SELECT totp_secret FROM owners WHERE id=1')?.totp_secret) throw new Error('Two-factor authentication was already enabled.');
+    run('UPDATE owners SET totp_secret=?,totp_last_step=? WHERE id=1',encrypted,step);
+    run('DELETE FROM recovery_codes');
+    for (const code of codes) run('INSERT INTO recovery_codes(hash) VALUES (?)',recoveryHash(code));
+    run('DELETE FROM sessions');
+  });
+  console.log('Save these one-use recovery codes in a private password manager. They are displayed only once:');
+  for (const code of codes) console.log(code);
+} else if (command === 'backup-auto') {
+  const folder=resolve(arg || process.env.SHOP_BACKUP_DIR || '');
+  if (!(arg || process.env.SHOP_BACKUP_DIR) || !existsSync(folder) || !statSync(folder).isDirectory())
+    throw new Error('Supply a dedicated existing backup directory.');
+  const keep=Number(process.env.SHOP_BACKUP_RETENTION || 30);
+  if (!Number.isSafeInteger(keep) || keep<2 || keep>365) throw new Error('Backup retention must be between 2 and 365 snapshots.');
+  const name='varsha-scheduled-'+new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomBytes(4).toString('hex')+'.sqlite';
+  const staging=join(folder,name+'.pending');
+  const live=join(folder,name);
+  await snapshot(staging);
+  const copy=new DatabaseSync(staging,{readOnly:true});
+  try {
+    if (copy.prepare('PRAGMA integrity_check').get().integrity_check!=='ok' || copy.prepare('PRAGMA foreign_key_check').all().length)
+      throw new Error('Snapshot verification failed.');
+  } finally {
+    copy.close();
+  }
+  renameSync(staging,live);
+  const verified=readdirSync(folder).filter(file=>/^varsha-scheduled-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9]{8}\.sqlite$/.test(file)).sort().reverse();
+  for (const old of verified.slice(keep)) unlinkSync(join(folder,old));
+  console.log('Verified SQLite backup created.');
 } else if (command === 'backup') {
   if (!arg || existsSync(arg)) throw new Error('Supply a new backup path.');
   await snapshot(arg);

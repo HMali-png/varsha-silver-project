@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.VARSHA_PLAYWRIGHT || 'playwright-core');
+const fixture = process.env.VARSHA_HEIC_FIXTURE;
+const host = process.env.VARSHA_TEST_HOST || '127.0.0.1';
+const origin = 'http://' + host + ':3419';
+const folder = mkdtempSync(resolve('data/browser-test-'));
+const env = {
+  ...process.env,
+  SHOP_ORIGIN:origin,
+  SHOP_DB:join(folder,'shop.sqlite'),
+  SHOP_CHECKOUT_MODE:'disabled',
+  OWNER_PASSWORD:randomBytes(24).toString('hex'),
+};
+let server;
+let browser;
+try {
+  execFileSync(process.execPath,['scripts/shop.mjs','seed'],{env});
+  execFileSync(process.execPath,['scripts/shop.mjs','owner','owner@example.invalid'],{env});
+  server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H',host,'-p','3419'],{env,stdio:'ignore'});
+  for (let attempt=0; attempt<50; attempt++) {
+    if (server.exitCode!==null) throw new Error('Isolated shop stopped during startup.');
+    try { if ((await fetch(origin)).ok) break; } catch {}
+    if (attempt===49) throw new Error('Isolated shop did not start.');
+    await delay(200);
+  }
+
+  browser=await chromium.launch({executablePath:process.env.VARSHA_BROWSER,headless:true});
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const pageErrors=[];
+  page.on('pageerror', error=>pageErrors.push(error.message));
+  await page.goto(origin+'/admin');
+  await page.getByLabel('Email').fill('owner@example.invalid');
+  await page.getByLabel('Password').fill(env.OWNER_PASSWORD);
+  await page.getByRole('button',{name:'Sign in'}).click();
+  await page.waitForURL(origin+'/admin');
+  await page.goto(origin+'/admin/products/new');
+  await page.getByLabel('Product name',{exact:true}).fill('Browser camera flow fixture');
+  await page.getByLabel('Fixed price in INR').fill('1299.50');
+  await page.getByLabel('Variants and stock').fill('Standard | 4');
+  await page.getByLabel('Choose from gallery').setInputFiles(fixture ? [fixture,'public/catalogue/8.jpg'] : ['public/catalogue/8.jpg','public/catalogue/9.jpg']);
+  await page.getByRole('button',{name:'Rotate',exact:true}).nth(1).waitFor();
+  await page.getByRole('button',{name:'Rotate',exact:true}).first().click();
+  await page.getByRole('button',{name:'Rotate',exact:true}).first().locator('xpath=..').locator('button:enabled').first().waitFor();
+  await page.getByRole('button',{name:'Square crop',exact:true}).first().click();
+  await page.getByRole('button',{name:'Undo crop',exact:true}).waitFor();
+  await page.route('**/api/admin/product',route=>route.abort(),{times:1});
+  await page.getByRole('button',{name:'Create product'}).click();
+  await page.getByText('Connection lost. Check your connection and submit the form again.').waitFor();
+  assert.equal(await page.getByLabel('Product name',{exact:true}).inputValue(),'Browser camera flow fixture');
+  await page.getByRole('button',{name:'Create product'}).click();
+  await page.waitForURL(/\/admin\/products\/\d+$/);
+  const edit=page.url();
+  await page.getByRole('link',{name:'Preview product'}).click();
+  assert.equal(await page.locator('.photo-admin img').count(),2);
+  for (const image of await page.locator('.photo-admin img').all())
+    assert.ok(await image.evaluate(img=>img.decode().then(()=>img.naturalWidth>0)));
+  await page.goto(edit);
+  await page.locator('select[name=status]').selectOption('published');
+  await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/admin/product')&&response.status()===303),page.getByRole('button',{name:'Save product'}).click()]);
+  for (const width of [320,375,390,430,768,1024,1440,1920]) {
+    await page.setViewportSize({width,height:900});
+    for (const path of ['/admin/products/new','/admin/products','/products/browser-camera-flow-fixture']) {
+      await page.goto(origin+path);
+      if (path.startsWith('/products/')) await page.getByRole('heading',{name:'Browser camera flow fixture'}).waitFor();
+      const dimensions=await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
+      assert.ok(dimensions[1]<=dimensions[0]+1, 'Horizontal overflow at '+width+' on '+path+' ('+dimensions.join('/')+')');
+    }
+  }
+  assert.deepEqual(pageErrors,[]);
+  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + JPEG':'JPEG')+' batch, rotate, crop, retry, preview, publish, and 24 viewport checks passed.');
+} finally {
+  if (browser) await browser.close();
+  if (server && server.exitCode===null) {
+    const closed=once(server,'close');
+    server.kill();
+    await closed;
+  }
+  rmSync(folder,{recursive:true,force:true});
+}
