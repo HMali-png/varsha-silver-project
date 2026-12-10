@@ -1,0 +1,227 @@
+﻿import { cookies } from 'next/headers';
+import { notFound } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { all,get } from '../../lib/db.mjs';
+import { categories, instagramLink, money, phoneLink, photos, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
+import { Admin } from '../../lib/admin';
+import { checkoutMode, type CheckoutMode } from '../../lib/checkout';
+import { BagDrawer, CollectionFilters, MobileShopMenu, ProductGallery } from '../../lib/storefront-ui';
+import { Brand } from '../../lib/brand';
+import { Icon } from '../../lib/icon';
+
+export const dynamic='force-dynamic';
+type Query=Record<string,string|undefined>;
+type Product={id:number;name:string;slug:string;category:string;price:number;description:string;featured:number;bestseller:number};
+const published=():Product[]=>all("SELECT * FROM products WHERE status='published' ORDER BY id DESC");
+const hidden=(name:string,value:string|number)=><input type="hidden" name={name} value={value}/>;
+const productLink=(p:Product)=>'/products/'+p.slug;
+const categoryLink=(slug:string)=>'/collections/'+slug;
+const showroomMap='https://maps.app.goo.gl/ZM6L9GLeXd7Hrokj6';
+const footer=[['/about','About'],['/contact','Contact'],['/faq','FAQ'],['/policies/shipping','Shipping'],['/policies/returns','Returns'],['/policies/privacy','Privacy']];
+function Photo({product}:{product:Product}) {
+  const photo=photos(product.id)[0];
+  return photo?<img className="productimg" src={photoUrl(photo)} alt={photo.alt} width="550" height="500" loading="lazy"/>:<div className="no-photo">Photo coming soon</div>;
+}
+function Save({product,back,saved}:{product:Product;back:string;saved:Set<number>}) {
+  const selected=saved.has(product.id);
+  return <form method="post" action="/api/wishlist/toggle">{hidden('id',product.id)}{hidden('back',back)}<button className="quiet heart" title={selected?'Remove from wishlist':'Save to wishlist'} aria-label={(selected?'Remove ':'Save ')+product.name} aria-pressed={selected}><Icon name={selected?'heart-fill':'heart'}/></button></form>;
+}
+function Grid({items,back,saved}:{items:Product[];back:string;saved:Set<number>}) {
+  if (!items.length) return <p className="panel">No products found. <a href="/collections">Browse collections</a></p>;
+  return <div className="grid">{items.map(product=>{
+    const sizes=variants(product.id);
+    return <article className="card" key={product.id}>
+      <a href={productLink(product)}><Photo product={product}/></a><div className="save"><Save product={product} back={back} saved={saved}/></div>
+      <a className="product-name" href={productLink(product)}>{product.name}</a><p>{money(product.price)}</p>
+      {sizes.length===1&&sizes[0].size==='Standard'&&sizes[0].stock>0?<form action="/api/bag/add" method="post">{hidden('back',back)}{hidden('variant',sizes[0].id)}{hidden('quantity',1)}<button className="outline with-icon"><Icon name="cart-plus"/>Add to bag</button></form>:
+        <a className="button outline" href={productLink(product)}>{sizes.some(v=>v.stock>0)?'Choose size':'View product'}</a>}
+    </article>;
+  })}</div>;
+}
+function CategoryGrid({items}:{items:Product[]}) {
+  return <div className="category-grid">{categories().map(row=>{
+    const product=items.find(item=>item.category===row.slug);
+    return <a href={categoryLink(row.slug)} key={row.slug}>{product&&photos(product.id).length>0&&<Photo product={product}/>}<span>{row.name} ↗</span></a>;
+  })}</div>;
+}
+function Showroom({s}:{s:Record<string,string>}) {
+  return <section className="showroom"><div><h2>Visit our Nikol showroom</h2><p>{s.address}</p><p>{s.hours} · <a href={phoneLink(s.phone)}>{s.phone}</a></p></div><a className="button with-icon" href={showroomMap}><Icon name="geo-alt"/>Get directions</a></section>;
+}
+function Frame({children,bagPreview,mode,s,q}:{children:ReactNode;bagPreview:ReactNode;mode:CheckoutMode;s:Record<string,string>;q:Query}) {
+  const instagram=instagramLink(s.instagram);
+  const categoryLinks=categories().map(row=><a href={categoryLink(row.slug)} key={row.slug}>{row.name}</a>);
+  return <><div className="announcement">{mode==='demo'?'Preview catalogue · Demo checkout':mode==='cod'?'Cash on delivery available':'Browse the catalogue · Online orders are currently closed'}</div><header className="shophead"><div className="head-inner">
+    <Brand/>
+    <form action="/search" className="search"><input name="q" aria-label="Search jewellery" placeholder="Search jewellery" defaultValue={q.q}/><button className="with-icon"><Icon name="search"/>Search</button></form>
+    <div className="head-links"><a className="with-icon header-action" href="/wishlist" aria-label="Wishlist"><Icon name="heart"/><span className="header-action-text">Wishlist</span></a>{bagPreview}</div>
+  </div><nav aria-label="Shop navigation">
+    <details className="desktop-shop-nav"><summary>Shop by category</summary><div className="dropdown">{categoryLinks}<a href="/collections">All collections</a></div></details>
+    <a className="desktop-shop-nav" href="/new-arrivals">New arrivals</a><a className="desktop-shop-nav" href="/bestsellers">Bestsellers</a><a className="desktop-shop-nav" href="/contact">Showroom</a>
+    <MobileShopMenu>
+      <a href="/new-arrivals">New arrivals</a><a href="/bestsellers">Bestsellers</a><a href="/contact">Showroom</a>
+      <h3>Shop by category</h3>
+      <a href="/collections">All collections</a>{categoryLinks}
+    </MobileShopMenu>
+  </nav></header>
+  {q.error&&<p className="wrap error" role="alert">{q.error}</p>}{children}
+  <footer><div><Brand/><p>{s.address}</p><a href={phoneLink(s.phone)}>{s.phone}</a></div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{instagram&&<a className="with-icon" href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer></>;
+}
+export default async function Page({params,searchParams}:{params:Promise<{page?:string[]}>;searchParams:Promise<Record<string,string|string[]|undefined>>}) {
+  const path=(await params).page||[];
+  const q=Object.fromEntries(Object.entries(await searchParams).map(([key,value])=>[key,Array.isArray(value)?value[0]:value]));
+  const jar=await cookies();
+  if (path[0]==='admin') return <Admin path={path} q={q} session={jar.get(sessionName)?.value}/>;
+  const [route,slug]=path;
+  if (path.length>2) notFound();
+  const s=settings();
+  const mode=checkoutMode();
+  const items=published();
+  const saved=new Set((jar.get('varsha_saved')?.value||'').split(',').map(Number));
+  let bag:Record<string,number>={};
+  try {
+    const entries=Object.entries(JSON.parse(jar.get('varsha_bag')?.value||'{}'));
+    bag=Object.fromEntries(entries.filter(([id,n])=>/^[1-9]\d{0,12}$/.test(id)&&Number.isSafeInteger(n)&&Number(n)>0&&Number(n)<=99).slice(0,40)) as Record<string,number>;
+  } catch {}
+  const count=Object.values(bag).reduce((sum,value)=>sum+value,0);
+  const lines=Object.entries(bag).map(([id,quantity])=>{
+    const row=get('SELECT v.size,v.stock,v.active,p.name,p.slug,p.price,p.status FROM variants v JOIN products p ON p.id=v.product WHERE v.id=?',Number(id));
+    const available=Boolean(row?.active&&row.status==='published'&&row.stock>=quantity);
+    return {id,quantity,row,available};
+  });
+  const ready=lines.length>0&&lines.every(line=>line.available);
+  const subtotal=lines.reduce((total,{row,quantity})=>total+(row?.price||0)*quantity,0);
+  const shipping=Math.round(Number(s.shippingFee)*100)||0;
+  const bagPreview=<BagDrawer count={count}>
+    {!lines.length?<p>Your bag is empty. <a href="/collections">Browse collections</a></p>:<>
+      <ul className="bag-drawer-items">{lines.map(({id,quantity,row,available})=><li className="bag-drawer-line" key={id}>
+        <div>{row?.status==='published'?<a href={'/products/'+row.slug}>{row.name}</a>:row?.name||'Unavailable item'}
+          <p>{row?.size ? row.size+' · ' : ''}Quantity {quantity}</p>
+          {!available&&<p className="bag-drawer-unavailable">Quantity unavailable</p>}</div>
+        <strong>{money((row?.price||0)*quantity)}</strong>
+      </li>)}</ul>
+      <div className="bag-drawer-summary">
+        <p>Subtotal <strong>{money(subtotal)}</strong></p>
+        {mode!=='disabled'&&<>
+          <p>{mode==='demo'?'Demo shipping':'Shipping'} <strong>{money(shipping)}</strong></p>
+          <p className="price">Total <strong>{money(subtotal+shipping)}</strong></p>
+        </>}
+        <div className="inline"><a className="button outline" href="/cart">View bag</a>{ready&&mode!=='disabled'&&<a className="button" href="/checkout">Checkout</a>}</div>
+      </div>
+    </>}
+  </BagDrawer>;
+  const back='/'+path.join('/')+(Object.entries(q).some(([key,value])=>key!=='error'&&value)?'?'+new URLSearchParams(Object.entries(q).filter(([key,value])=>key!=='error'&&value).map(([key,value])=>[key,value!])).toString():'');
+  let content;
+  if (!route) {
+    const banner=s.bannerPhoto?'/api/banner':'/hero.png';
+    content=<><section className="hero"><div className="hero-copy"><p>THE VARSHA SILVER COLLECTION</p><h1>{s.banner}</h1><p>{s.bannerBody}</p><a className="button" href="/collections">Shop collections ↗</a></div><img src={banner} alt="Silver jewellery arranged on plum velvet" width="960" height="640" fetchPriority="high"/></section>
+      <main className="wrap"><div className="split"><h2>Shop by category</h2><a href="/collections">All collections →</a></div><CategoryGrid items={items}/>
+      {[[items.filter(p=>p.featured),'Featured jewellery','/collections'],[items.slice(0,4),'New arrivals','/new-arrivals'],[items.filter(p=>p.bestseller),'Bestsellers','/bestsellers']].map(([products,title,url])=>Array.isArray(products)&&products.length>0&&<section key={String(title)}><div className="split"><h2>{String(title)}</h2><a href={String(url)}>View all →</a></div><Grid items={products.slice(0,4)} saved={saved} back="/"/></section>)}
+      <Showroom s={s}/></main></>;
+  } else if (route==='collections'&&!slug) content=<main className="wrap"><h1>Collections</h1><CategoryGrid items={items}/></main>;
+  else if (['collections','bestsellers','new-arrivals','search','wishlist'].includes(route)) {
+    const category=categories().find(row=>row.slug===slug);
+    if (route==='collections'&&!category || route!=='collections'&&slug) notFound();
+    const title=category?.name||({'bestsellers':'Bestsellers','new-arrivals':'New arrivals',search:'Search jewellery',wishlist:'Wishlist'} as Record<string,string>)[route];
+    const words=(q.q||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    let list=items.filter(p=>{
+      if (category) return p.category===category.slug;
+      if (route==='bestsellers') return p.bestseller;
+      if (route==='wishlist') return saved.has(p.id);
+      if (route==='search') return words.every(word=>(p.name+' '+p.description+' '+p.category.replaceAll('-',' ')+' '+(categories().find(c=>c.slug===p.category)?.name||'')).toLowerCase().includes(word));
+      return true;
+    });
+    if (q.max) list=list.filter(p=>p.price<=Number(q.max)*100);
+    if (q.stock==='1') list=list.filter(p=>variants(p.id).some(v=>v.stock>0));
+    if (q.sort==='low') list.sort((a,b)=>a.price-b.price);
+    if (q.sort==='high') list.sort((a,b)=>b.price-a.price);
+    const active=[q.max?'Up to ₹'+q.max:'',q.stock==='1'?'In stock':'',q.sort==='low'?'Price low to high':q.sort==='high'?'Price high to low':''].filter(Boolean);
+    content=<main className="wrap"><p className="crumb"><a href="/">Home</a> / <a href="/collections">Collections</a>{category&&' / '+category.name}</p><h1>{title}</h1>
+    {route==='search'&&<p>{words.length?'Results for “'+q.q+'”':<>Try <a href="/search?q=payal">payal</a>, <a href="/search?q=kada">kada</a> or <a href="/search?q=ring">rings</a>.</>}</p>}
+    {route!=='wishlist'&&<CollectionFilters><form className="inline panel" method="get">
+      {q.q&&hidden('q',q.q)}<label>Maximum price (INR)<input name="max" type="number" min="1" defaultValue={q.max}/></label>
+      <label className="check"><input type="checkbox" name="stock" value="1" defaultChecked={q.stock==='1'}/>In stock</label>
+      <label>Sort<select name="sort" defaultValue={q.sort||''}><option value="">Newest</option><option value="low">Price low to high</option><option value="high">Price high to low</option></select></label><button>Apply</button>
+    </form></CollectionFilters>}
+    <p>{list.length} {list.length===1?'product':'products'} {active.map(value=><span className="tag" key={value}>{value}</span>)} {active.length>0&&<a href={'/'+path.join('/')+(q.q?'?q='+encodeURIComponent(q.q):'')}>Clear filters</a>}</p>
+    <Grid items={list} saved={saved} back={back}/></main>;
+  } else if (route==='products') {
+    const product=items.find(p=>p.slug===slug);
+    if (!product) notFound();
+    const sizes=variants(product.id);
+    const gallery=photos(product.id);
+    const category=categories().find(c=>c.slug===product.category);
+    const whatsapp=s.whatsapp.replace(/\D/g,'');
+    content=<main className="wrap"><p className="crumb"><a href="/">Home</a> / <a href={categoryLink(product.category)}>{category?.name}</a> / {product.name}</p>
+      <div className="product-detail"><div><ProductGallery images={gallery.map(photo=>({id:photo.id,src:photoUrl(photo),alt:photo.alt}))}/></div>
+        <div><h1>{product.name}</h1><p className="price">{money(product.price)}</p>
+        {sizes.some(row=>row.stock>0)?<form className="stack purchase" method="post" action="/api/bag/add">
+          {hidden('back',back)}{sizes.length===1&&sizes[0].size==='Standard'?hidden('variant',sizes[0].id):<label>Size<select name="variant" required defaultValue=""><option value="" disabled>Select a size</option>{sizes.map(row=><option key={row.id} value={row.id} disabled={!row.stock}>{row.size}{row.stock?'':' · Out of stock'}</option>)}</select></label>}
+          <label>Quantity<input name="quantity" type="number" min="1" max="99" defaultValue="1" required/></label><div className="inline"><button className="with-icon"><Icon name="cart-plus"/>Add to bag</button>{mode!=='disabled'&&<button className="outline" name="buy" value="1">Buy now</button>}</div>
+        </form>:<p className="tag">Out of stock</p>}
+        <Save product={product} back={back} saved={saved}/><p>{product.description}</p>
+        <details><summary>Jewellery care</summary><p>Store dry and separately. Wipe gently with a soft cloth after wearing.</p></details><p><a href="/contact">Ask the showroom</a>{whatsapp&&<> · <a href={'https://wa.me/'+whatsapp+'?text='+encodeURIComponent('I’d like to ask about '+product.name+' '+(process.env.SHOP_ORIGIN||'http://localhost:3000')+back)}>WhatsApp enquiry</a></>}</p></div>
+      </div><h2>Related jewellery</h2><Grid items={items.filter(p=>p.category===product.category&&p.id!==product.id).slice(0,4)} back={back} saved={saved}/></main>;
+  } else if (route==='checkout'&&mode==='disabled') {
+    content=<main className="wrap"><h1>Online checkout is unavailable</h1><p>Contact our showroom to ask about ordering.</p><div className="inline"><a className="button" href="/contact">Contact the showroom</a><a href="/cart">Return to bag</a></div></main>;
+  } else if (route==='cart'||route==='checkout') {
+    const request=token();
+    content=<main className="wrap"><h1>{route==='cart'?'Shopping bag':mode==='demo'?'Demo checkout':'Checkout'}</h1>
+      {!lines.length?<p>Your bag is empty. <a href="/collections">Browse collections</a></p>:<div className="checkout-grid"><section className="panel"><h2>Order summary</h2>
+      {lines.map(({id,quantity,row,available})=><article className="bagline" key={id}>
+        <div>{row?.status==='published'?<a href={'/products/'+row.slug}>{row.name}</a>:row?.name||'Unavailable item'}<p>{row?.size} · {quantity} × {money(row?.price||0)}</p>
+        {!available&&<p className="error">Quantity unavailable</p>}</div>
+        {route==='cart'&&<><form className="inline" action="/api/bag/set" method="post">{hidden('variant',id)}{hidden('back','/cart')}<label>Quantity<input type="number" name="quantity" min="1" max="99" defaultValue={quantity} required/></label><button className="outline">Update</button></form>
+        <form action="/api/bag/set" method="post">{hidden('variant',id)}{hidden('quantity',0)}{hidden('back','/cart')}<button className="quiet with-icon"><Icon name="trash"/>Remove</button></form></>}
+      </article>)}
+      <p>Subtotal <strong>{money(subtotal)}</strong></p>
+      {mode==='disabled'?<p>Online checkout is unavailable. <a href="/contact">Contact the showroom to order.</a></p>:<>
+        <p>{mode==='demo'?'Demo shipping':'Shipping'} <strong>{money(shipping)}</strong></p><p className="price">Total {money(subtotal+shipping)}</p>
+        {route==='cart'&&ready&&<a className="button" href="/checkout">Checkout</a>}
+      </>}{route==='checkout'&&<a href="/cart">Edit bag</a>}</section>
+      {route==='checkout'&&ready&&<form className="panel fields" action="/api/checkout/place" method="post">
+        {hidden('request',request)}{hidden('back','/checkout')}{hidden('mode',mode)}
+        <div className="wide"><h2>{mode==='demo'?'Test order':'Cash on delivery'}</h2>
+          <p>{mode==='demo'?'Use sample contact details. No payment will be collected.':'Payment is due when your order arrives.'}</p>
+        </div>
+        {Object.entries({name:'Full name',email:'Email',phone:'Mobile number',address:'Street address',city:'City',state:'State',pin:'PIN code'}).map(([key,label])=><label key={key}>{label}<input required name={key} type={key==='email'?'email':key==='phone'?'tel':'text'} inputMode={key==='pin'?'numeric':undefined} pattern={key==='pin'?'[1-9][0-9]{5}':undefined} maxLength={key==='pin'?6:300}/></label>)}
+        <div className="wide"><button>{mode==='demo'?'Place demo order':'Place cash on delivery order'}</button></div>
+      </form>}</div>}</main>;
+  } else if (route==='order-confirmation') {
+    const order=slug&&/^[a-f0-9]{64}$/.test(slug)&&get('SELECT id,number,subtotal,shipping,mode,payment_method,payment,fulfilment,courier,tracking FROM orders WHERE secret=?',slug);
+    if (!order) notFound();
+    const fulfilmentLabels: Record<string,string>={pending:'Order received',processing:'Processing',packed:'Packed',shipped:'Shipped',delivered:'Delivered',cancelled:'Cancelled'};
+    const isDemo=order.mode==='demo';
+    const isCod=order.payment_method==='cod';
+    const cancelled=order.fulfilment==='cancelled';
+    const paymentLabels: Record<string,string>={
+      paid:'Payment received',
+      refunded:'Payment refunded',
+      failed:'Payment unsuccessful',
+      pending:cancelled?(isCod?'No payment due':'Payment unconfirmed'):(isCod?'Due on delivery':'Awaiting payment confirmation')
+    };
+    content=<main className="wrap">
+      <h1>{cancelled?'Order cancelled':isDemo?'Demo order recorded':'Order received'}</h1>
+      <p>Order {order.number}. Save this link to check your order status.</p>
+      <section className="panel" aria-labelledby="order-status">
+        <h2 id="order-status">Order status</h2>
+        <p><strong>Fulfilment</strong> {fulfilmentLabels[order.fulfilment]||'Awaiting an update'}</p>
+        <p><strong>Payment</strong> {isDemo?'Demo · No payment was collected.':`${isCod?'Cash on delivery':'Online payment'} · ${paymentLabels[order.payment]||'Awaiting an update'}`}</p>
+        {!cancelled&&order.courier&&<p style={{overflowWrap:'anywhere'}}><strong>Courier</strong> {order.courier}</p>}
+        {!cancelled&&order.tracking&&<p style={{overflowWrap:'anywhere'}}><strong>Tracking number</strong> {order.tracking}</p>}
+        {cancelled&&<p><a href="/contact">Contact the showroom</a> if you have questions about this cancellation.</p>}
+      </section>
+      <section aria-labelledby="order-summary">
+        <h2 id="order-summary">Order summary</h2>
+        {all('SELECT name,size,quantity,price FROM order_items WHERE order_id=?',order.id).map((row,index)=><p key={index}>{row.name} · {row.size} · {row.quantity} × {money(row.price)}</p>)}
+        <p>Shipping {money(order.shipping)}</p><p className="price">Total {money(order.subtotal+order.shipping)}</p>
+      </section>
+      <a className="button" href="/collections">Continue shopping</a>
+    </main>;
+  } else if (route==='contact'&&!slug) content=<main className="wrap"><h1>Contact Varsha Silver</h1><Showroom s={s}/></main>;
+  else if (route==='about'&&!slug) content=<main className="wrap prose"><h1>About Varsha Silver</h1><p>Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse the collections online or visit the showroom to compare pieces and ask about fit and availability.</p><a href="/contact">Find the showroom</a></main>;
+  else if (route==='faq'&&!slug) content=<main className="wrap prose"><h1>Frequently asked questions</h1><h2>How do I choose a size?</h2><p>Choose from the sizes shown on the product page. Contact the showroom if you need help with fit.</p><h2>Can I place a real order online?</h2><p>{mode==='cod'?'Yes. Place your order online and pay on delivery.':mode==='demo'?'Online checkout is in demo mode. Call the showroom to ask about purchasing.':'Call the showroom to ask about purchasing.'}</p><h2>What are the showroom hours?</h2><p>{s.hours}</p></main>;
+  else if (route==='policies'&&slug&&['shipping','returns','privacy'].includes(slug||'')) content=<main className="wrap prose"><h1>{slug[0].toUpperCase()+slug.slice(1)}</h1><p>{s[slug]}</p><a href="/contact">Contact the showroom</a></main>;
+  else notFound();
+  return <Frame bagPreview={bagPreview} mode={mode} s={s} q={q}>{content}</Frame>;
+}
+

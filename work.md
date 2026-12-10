@@ -1,0 +1,29 @@
+# Varsha Silver progress
+
+## Implemented
+
+- Owner sign-in, sign-out, server-side authorization, and the Kolkata-time dashboard.
+- Catalogue, categories, variant stock, product publishing, archiving and previews backed by SQLite.
+- Cover-photo upload during product creation. Product details, stock variants and the first photo save together. The saved product editor manages gallery photos, position, alt text and the cover choice.
+- Storefront collections, search, wishlist, cart, and order confirmations.
+- Shopping bag drawer, in-page zoom for product photos, and mobile navigation and filter drawers.
+- Supplied logo and locally bundled Bootstrap Icons for common storefront and admin actions.
+- Checkout stock validation, order deduplication, price snapshots, and admin fulfilment with courier and tracking fields.
+- Customer order status and courier tracking on the private receipt. Admin can record cash collected after delivery for COD orders.
+- Deployment checkout modes. Production defaults to browsing. The owner can explicitly enable cash on delivery. Demo checkout remains available on a separate test database.
+- Store settings, including shipping fees and cash-on-delivery PIN coverage. Database migration and backup procedures and persistent media storage.
+
+## Verified
+
+- Production build, TypeScript check and both HTTP acceptance tests.
+- Product plus cover upload, rejection of corrupt images without creating a product, gallery cover changes, and image persistence across a server restart.
+- Published product visibility, wishlist changes, size-specific bag quantities, stock validation, order deduplication and order price snapshots.
+- Disabled production checkout leaves stock intact. Enabled cash on delivery rejects PINs outside the configured area and reserves stock once for an accepted order.
+
+## Before taking real orders
+
+- Replace the demo listings, stock and photos with the actual catalogue.
+- Confirm the serviceable area, delivery fee, return terms and privacy text.
+- Choose the payment method. Keep checkout disabled until the store can fulfil and collect payment for orders. If accepting cash on delivery, confirm how your courier reports collections. If accepting card or UPI, activate a merchant gateway account, integrate its test API and server-side payment verification, and test the payment and refund flows.
+- Set the public HTTPS origin and mount a persistent SQLite volume. Verify a backup and restore, then confirm sign-in, product publishing, checkout and fulfilment on that deployment.
+- Check the customer and owner workflows in desktop and mobile browsers.

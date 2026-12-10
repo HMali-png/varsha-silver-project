@@ -1,0 +1,209 @@
+﻿import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const origin = 'http://localhost:3417';
+
+test('owner uploads and publishes a ring, shoppers manage a bag, and checkout preserves stock and order history', { timeout: 120000 }, async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'varsha-shop-'));
+  const env = { ...process.env, SHOP_DB: join(folder,'shop.sqlite'), SHOP_ORIGIN: origin, SHOP_CHECKOUT_MODE:'demo', OWNER_PASSWORD: randomBytes(20).toString('hex') };
+  const cli=(...args)=>execFileSync(process.execPath,['scripts/shop.mjs',...args],{env});
+  cli('seed');
+  cli('owner','owner@example.invalid');
+  let server;
+  const owner=new Map();
+  const shopper=new Map();
+  const send=async(jar,path,fields)=>{
+    const headers={cookie:[...jar].map(([key,value])=>key+'='+value).join('; '),origin};
+    const response=await fetch(origin+path,{headers,method:fields?'POST':'GET',body:fields instanceof FormData?fields:fields?new URLSearchParams(fields):undefined,redirect:'manual',signal:AbortSignal.timeout(5000)});
+    for (const cookie of response.headers.getSetCookie()) {
+      const [key,value]=cookie.split(';')[0].split('=');
+      jar.set(key,value);
+    }
+    return response;
+  };
+  const body=async(jar,path)=>{
+    const response=await send(jar,path);
+    assert.equal(response.status,200,path);
+    return response.text();
+  };
+  const location=(response)=>new URL(response.headers.get('location'),origin).pathname;
+  const upload=(fields,bytes,name,type)=>{
+    const form=new FormData();
+    for (const [key,value] of Object.entries(fields)) form.append(key,value);
+    form.append('image',new Blob([bytes],{type}),name);
+    return form;
+  };
+  const start=async()=>{
+    server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p','3417'],{env,stdio:'ignore'});
+    for (let attempt=0;;attempt++) {
+      try { await body(shopper,'/'); break; }
+      catch(error) { if (attempt===80) throw error; await delay(250); }
+    }
+  };
+  const stop=async()=>{
+    if (!server || server.exitCode!==null || server.signalCode!==null) return;
+    const closed=new Promise(resolve=>server.once('close',resolve));
+    server.kill();
+    await closed;
+  };
+  try {
+    await start();
+    const loginPage=await send(owner,'/admin/login');
+    assert.equal(loginPage.status,200);
+    assert.equal(loginPage.headers.get('referrer-policy'),'same-origin');
+    assert.match(await loginPage.text(),/action="\/api\/admin\/login"/);
+    const credentials={email:'owner@example.invalid',password:env.OWNER_PASSWORD};
+    const ipv4='http://127.0.0.1:3417';
+    const aliasLogin=await fetch(ipv4+'/api/admin/login',{
+      method:'POST',headers:{origin:ipv4},body:new URLSearchParams(credentials),redirect:'manual'
+    });
+    assert.equal(aliasLogin.status,303);
+    assert.equal(new URL(aliasLogin.headers.get('location'),ipv4).href,ipv4+'/admin');
+    for (const sender of [ipv4,'http://localhost:3418','https://localhost:3417','null',undefined]) {
+      const rejected=await fetch(origin+'/api/admin/login',{
+        method:'POST',headers:sender?{origin:sender}:{},body:new URLSearchParams(credentials),redirect:'manual'
+      });
+      assert.equal(rejected.status,403);
+      assert.equal(rejected.headers.get('set-cookie'),null);
+    }
+    assert.equal(location(await send(owner,'/api/admin/login',credentials)),'/admin');
+    const editor=await body(owner,'/admin/products/new');
+    assert.match(editor,/enctype="multipart\/form-data"/i);
+    assert.match(editor,/name="image"/);
+    assert.match(editor,/name="imageAlt"/);
+    const product={name:'Acceptance Moon Ring',category:'rings',description:'A fixture for preview and checkout.',price:'1500',status:'draft',variants:'12 | 2\n14 | 2',back:'/admin/products/new'};
+    const ignored=await send(owner,'/api/admin/product',upload({...product,name:'Failed image fixture'},'invalid bytes','bad.png','image/png'));
+    assert.equal(location(ignored),product.back);
+    assert.match(new URL(ignored.headers.get('location'),origin).searchParams.get('error'),/image could not be read/);
+    assert.doesNotMatch(await body(owner,'/admin/products'),/Failed image fixture/);
+
+    const coverAlt='Acceptance ring on velvet';
+    const edit=location(await send(owner,'/api/admin/product',upload({...product,imageAlt:coverAlt},readFileSync('public/catalogue/8.jpg'),'ring.jpg','image/jpeg')));
+    const id=edit.split('/').at(-1);
+    assert.match(id,/^\d+$/);
+    assert.match(await body(owner,edit),/Acceptance ring on velvet/);
+    const preview=await body(owner,'/admin/preview/'+id);
+    assert.match(preview,/Acceptance ring on velvet/);
+    const photoPath=preview.match(/src="(\/api\/photo\/\d+)"/)[1];
+    const privateImage=await send(owner,photoPath);
+    assert.equal(privateImage.status,200);
+    assert.equal(privateImage.headers.get('content-type'),'image/webp');
+    const coverBytes=Buffer.from(await privateImage.arrayBuffer());
+    assert.ok(coverBytes.length>0);
+    assert.equal((await send(shopper,photoPath)).status,404);
+
+    const secondPhoto=upload({id,back:edit,alt:'Acceptance second angle',position:'1'},readFileSync('public/catalogue/9.jpg'),'side.jpg','image/jpeg');
+    assert.equal(location(await send(owner,'/api/admin/photo',secondPhoto)),edit);
+    const gallery=await body(owner,'/admin/preview/'+id);
+    const galleryUrls=[...gallery.matchAll(/<img[^>]+src="(\/api\/photo\/\d+)"/g)].map(match=>match[1]);
+    assert.equal(galleryUrls.length,2);
+    assert.equal(galleryUrls[0],photoPath);
+    const secondId=galleryUrls[1].split('/').at(-1);
+    await send(owner,'/api/admin/photo',{id,photo:secondId,back:edit,alt:'Acceptance side view',position:'0',cover:'on'});
+    const updated=await body(owner,'/admin/preview/'+id);
+    assert.equal(updated.match(/<img[^>]+src="(\/api\/photo\/\d+)"/)[1],galleryUrls[1]);
+    assert.match(updated,/Acceptance side view/);
+    await stop();
+    await start();
+    const restoredImage=await send(owner,photoPath);
+    assert.equal(restoredImage.status,200);
+    assert.deepEqual(Buffer.from(await restoredImage.arrayBuffer()),coverBytes);
+    assert.match(await body(owner,'/admin/preview/'+id),/Acceptance side view/);
+    product.id=id;
+    product.status='published';
+    product.back=edit;
+    const revision=async()=> (await body(owner,edit)).match(/name="revision" value="([a-f0-9]{64})"/)[1];
+    product.revision=await revision();
+    await send(owner,'/api/admin/product',product);
+    assert.equal((await send(shopper,photoPath)).status,200);
+    const collection=await body(shopper,'/collections/rings');
+    assert.match(collection,/Acceptance Moon Ring/);
+    assert.match(collection,/Acceptance side view/);
+    assert.match(await body(shopper,'/search?q=acceptance'),/Acceptance Moon Ring/);
+    const url='/products/acceptance-moon-ring';
+    const html=await body(shopper,url);
+    assert.match(html,/class="shop-dialog gallery-dialog"/);
+    assert.match(html,/View larger: Acceptance side view/);
+    const size12=html.match(/<option value="(\d+)">12<\/option>/)[1];
+    const size14=html.match(/<option value="(\d+)">14<\/option>/)[1];
+    await send(shopper,'/api/bag/add',{variant:size12,quantity:1,back:url});
+    await send(shopper,'/api/bag/add',{variant:size14,quantity:1,back:url});
+    const twoSizes=await body(shopper,'/cart');
+    assert.equal((twoSizes.match(/<article class="bagline">/g)||[]).length,2);
+    assert.match(twoSizes,/aria-label="Shopping bag, 2 items"/);
+    assert.equal((twoSizes.match(/<li class="bag-drawer-line">/g)||[]).length,2);
+    assert.match(twoSizes,/₹3,000/);
+    await send(shopper,'/api/bag/set',{variant:size14,quantity:2,back:'/cart'});
+    assert.match(await body(shopper,'/cart'),/₹4,500/);
+    await send(shopper,'/api/bag/set',{variant:size14,quantity:0,back:'/cart'});
+    assert.equal(((await body(shopper,'/cart')).match(/<article class="bagline">/g)||[]).length,1);
+
+    assert.match(await body(shopper,'/search?q=payal'),/Fine Bead Payal/);
+    const payal=await body(shopper,'/products/fine-bead-payal');
+    const savedId=payal.match(/action="\/api\/wishlist\/toggle"[^>]*><input type="hidden" name="id" value="(\d+)"/)[1];
+    await send(shopper,'/api/wishlist/toggle',{id:savedId,back:'/wishlist'});
+    assert.match(await body(shopper,'/wishlist'),/Fine Bead Payal/);
+    await send(shopper,'/api/wishlist/toggle',{id:savedId,back:'/wishlist'});
+    assert.doesNotMatch(await body(shopper,'/wishlist'),/Fine Bead Payal/);
+
+    product.variants='12 | 0\n14 | 2';
+    await send(owner,'/api/admin/product',product);
+    const blocked=await send(shopper,'/api/checkout/place',{mode:'demo',request:randomBytes(32).toString('hex'),name:'Demo Buyer',email:'buyer@example.invalid',phone:'9876543210',address:'Example road',city:'Ahmedabad',state:'Gujarat',pin:'380049'});
+    assert.match(blocked.headers.get('location'),/Stock%20changed/);
+    assert.match((await send(shopper,'/api/bag/add',{variant:size12,quantity:1,back:url})).headers.get('location'),/no%20longer%20available/);
+    await send(shopper,'/api/bag/set',{variant:size12,quantity:0,back:'/cart'});
+    await send(shopper,'/api/bag/add',{variant:size14,quantity:1,back:url});
+    const checkout=await body(shopper,'/checkout');
+    const form={mode:'demo',request:checkout.match(/name="request" value="([a-f0-9]{64})"/)[1],name:'Demo Buyer',email:'buyer@example.invalid',phone:'9876543210',address:'Example road',city:'Ahmedabad',state:'Gujarat',pin:'380049'};
+    const receipt=location(await send(shopper,'/api/checkout/place',form));
+    assert.match(receipt,/^\/order-confirmation\/[a-f0-9]{64}$/);
+    assert.equal(location(await send(shopper,'/api/checkout/place',form)),receipt);
+    const receiptPage=await send(shopper,receipt);
+    assert.equal(receiptPage.status,200);
+    assert.equal(receiptPage.headers.get('referrer-policy'),'no-referrer');
+    const confirmation=await receiptPage.text();
+    assert.match(confirmation,/₹1,500/);
+    assert.doesNotMatch(confirmation,/buyer@example.invalid/);
+    const number=confirmation.match(/VS-[0-9A-F]{12}/)[0];
+    const orders=await body(owner,'/admin/orders?number='+number+'&mode=demo');
+    const orderPath=orders.match(/href="(\/admin\/orders\/\d+)"/)[1];
+    assert.equal((orders.match(new RegExp('>'+number+'</a>','g'))||[]).length,1);
+    await send(owner,'/api/admin/order',{id:orderPath.split('/').at(-1),back:orderPath,fulfilment:'shipped',courier:'Demo Courier',tracking:'TEST123'});
+    product.price='2400';
+    product.variants='12 | 0\n14 | 1';
+    product.revision=await revision();
+    await send(owner,'/api/admin/product',product);
+    const order=await body(owner,orderPath);
+    assert.match(order,/₹1,500/);
+    assert.match(order,/TEST123/);
+    assert.match(order,/<option selected="">shipped/);
+    assert.match(await body(shopper,url),/₹2,400/);
+    const contact=await body(shopper,'/contact');
+    assert.match(contact,/href="https:\/\/maps\.app\.goo\.gl\/ZM6L9GLeXd7Hrokj6"/);
+    assert.doesNotMatch(contact,/class="shop-icon bi bi-instagram"/);
+    const config=await body(owner,'/admin/settings');
+    assert.match(config,/name="instagram"/);
+    const update={back:'/admin/settings',instagram:'https://www.instagram.com/varsha_fixture/'};
+    assert.equal(location(await send(owner,'/api/admin/settings',update)),update.back);
+    assert.match(await body(shopper,'/'),/href="https:\/\/www\.instagram\.com\/varsha_fixture\/"/);
+    const invalidProfile=await send(owner,'/api/admin/settings',{...update,instagram:'https://instagram.com.example.invalid/varsha'});
+    assert.match(new URL(invalidProfile.headers.get('location'),origin).searchParams.get('error'),/Instagram profile link/);
+    assert.match(await body(shopper,'/'),/href="https:\/\/www\.instagram\.com\/varsha_fixture\/"/);
+    await send(owner,'/api/admin/settings',{...update,instagram:''});
+    assert.doesNotMatch(await body(shopper,'/'),/class="shop-icon bi bi-instagram"/);
+    const stolen=new Map(owner);
+    await send(owner,'/api/admin/logout',{});
+    assert.equal(location(await send(stolen,orderPath)),'/admin/login');
+    assert.equal((await send(stolen,'/api/admin/product',product)).status,401);
+    assert.equal((await send(shopper,'/api/admin/orders')).status,401);
+  } finally {
+    await stop();
+    rmSync(folder,{recursive:true,force:true});
+  }
+});

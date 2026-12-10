@@ -1,0 +1,82 @@
+﻿# Varsha Silver
+
+A Next.js storefront and private owner panel for Varsha Silver in Nikol, Ahmedabad. The storefront reads published products, inventory and store settings from SQLite on each request. Development supports demo orders and production can accept cash on delivery when the owner enables it.
+
+## Run locally
+
+Use Node.js 24 or later. Run these commands from the project folder in PowerShell.
+
+```powershell
+npm ci
+Copy-Item .env.example .env
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+Open http://localhost:3000 for the store and http://localhost:3000/admin for the owner panel. If a preview frame shows “Request origin rejected,” open the admin URL directly in your browser and submit the form from that tab. The form must be served from the same address and port as its API. The catalogue seed is optional in a fresh production database and idempotent once it runs. It creates 40 sample products across ten collections and fills missing settings.
+
+The local SQLite database is `data/shop.sqlite` unless you set `SHOP_DB`. SQLite may also create `shop.sqlite-wal` and `shop.sqlite-shm` beside it while the application is running. Use the backup command below to make a consistent copy.
+
+## Set up the owner
+
+There is one owner account. Create it from the server or local terminal. Use a unique password of 14 to 128 characters. The prompt keeps the password out of the command line and shell history.
+
+```powershell
+$ownerCredential = Get-Credential -UserName owner@example.com -Message 'Enter the shop owner email and password'
+$env:OWNER_PASSWORD = $ownerCredential.GetNetworkCredential().Password
+try {
+    npm run owner:create -- $ownerCredential.UserName
+} finally {
+    Remove-Item Env:OWNER_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Variable ownerCredential
+}
+```
+
+Run the command again to rotate the password or change the email. It revokes existing sessions. Sign out to revoke the current session. The app stores salted scrypt password hashes and hashed, time-limited session tokens. Serve the owner panel through HTTPS on a deployed host and set `SHOP_ORIGIN` to the exact HTTPS origin to enable Secure cookies.
+
+## Update the shop
+
+- **Products** → open [Add product](http://localhost:3000/admin/products/new), enter the details and optionally attach a cover photo. Select Draft and click **Create product** to review the result in **Preview product**. Change the status to Published and save to make the product appear in its collection and search. Archive a product to take it off the storefront while preserving its order history.
+- **Product photos** → choose a JPEG, PNG or WebP file up to 6 MB. Enter alt text when creating the product, or leave it blank to use the product name. To add another angle, open the saved product and use **Product photos** → **Upload photo**. Lower position numbers come first after the cover. Use **Cover image** and **Save photo details** to change the cover. Convert other image formats before uploading.
+- **Variants** → put one size and stock quantity per line using `12 | 4` or `14 | 0`. Use `Standard | 4` for a product without sizes. Stock changes take effect at the next storefront request. A stale admin form must be reviewed before saving if checkout changed its stock.
+- **Orders** → filter by order number, Kolkata calendar dates, status and order mode. Open an order to update fulfilment and courier details. Checkout snapshots item names, sizes, prices and totals. Demo checkout reserves stock immediately. Cancelling an order before shipment returns that stock once.
+- **Settings** → change the homepage banner, contact details, hours, shipping fee and policies. Enter the WhatsApp number with country code. To limit cash-on-delivery coverage, enter exact PIN codes or prefixes separated by commas. For example, `380049, 382` covers PIN 380049 and PINs beginning with 382. Leave this field empty only if you serve every valid Indian PIN. The text wordmark is in the storefront and admin components.
+- The sample images and homepage hero are generated illustrations of example stock. The 40 catalogue images in `public/catalogue` are distinct and assigned during seeding. Replace sample listings and photos with inventory you sell.
+
+Set **Instagram profile link** in Admin → Settings to show the account in the storefront footer. Clear the field and save to hide it.
+
+The logo asset is `public/varsha-logo.webp` and its wordmark is in `lib/brand.tsx`. Bootstrap Icons are bundled locally.
+
+## Build and deploy
+
+```powershell
+npm run build
+npm run typecheck
+npm test
+npm start
+```
+
+Deploy as a long-running Node service with persistent disk storage. Set `SHOP_DB` to an absolute database path on the mounted data volume, for example `/var/lib/varsha/shop.sqlite`. Set `SHOP_ORIGIN` to the public HTTPS origin. Run `npm run db:migrate` on the mounted volume before starting the new release. The migration command can also initialise a blank database. If you skip sample seeding, create your categories and products in admin. Storefront settings have fallback defaults and can be saved through admin.
+
+Keep one application deployment writing to the SQLite database on the same machine and keep the database, WAL and shared-memory files in their writable persistent directory. Serve through an HTTPS reverse proxy. Restrict access to the data volume, backups and process environment. Set a request size limit at the proxy (7 MB is enough for supported uploads). Keep the database outside the public asset directory. Ephemeral or independently scaled serverless filesystems need different database and media storage.
+
+Admin uploads are normalised to WebP and stored in SQLite. The same backup includes products, variants, orders, uploaded photos, banner images and settings. Preserve `public/catalogue` and `public/hero.png` with the code when retaining sample images, which are packaged assets.
+
+### Backup and restore
+
+Run `npm run db:backup -- path/to/new-backup.sqlite` to take a consistent snapshot while the application is running. Supply a new filename in an existing, private directory. Keep encrypted, access-controlled copies outside the host and periodically verify a restore. For restoration, stop the application, preserve the existing database and sidecar files as a rollback set, and copy the backup into a clean persistent directory. Point `SHOP_DB` at the restored snapshot. Run the migration and owner setup commands to revoke restored sessions, then restart the app and check products, photos and recent orders.
+
+### Choose a checkout mode
+
+Set `SHOP_CHECKOUT_MODE` on your server and restart the application after changing it.
+
+- **`disabled`** is the production default. Visitors can browse and contact the showroom. Checkout creates no orders and leaves stock untouched.
+- **`demo`** is the development default. Use sample delivery details and a separate test database. Demo orders reduce the stock in that database and appear separately in admin.
+- **`cod`** enables real cash-on-delivery orders. Enable it only when the shop can fulfil them. Stock is reserved at checkout and payment starts pending. Add the courier and tracking number in admin so the customer can see them on their private confirmation link. After delivery and confirmation that the cash was received, mark cash collected in admin to record the payment.
+
+Before enabling orders, update the catalogue, shipping fee, serviceable area and policies. Test the full fulfilment flow on your deployed host with the payment mode you selected. See [work.md](work.md) for deployment items still open.
+
+### Online payment integration
+
+Card and UPI payments still need a provider integration. For Razorpay or a similar provider, create the provider order server-side using the local order total in paise. Keep merchant keys in a server-side secret store. Verify the signed webhook and compare the provider order ID, INR currency and captured amount before updating local payment status. Make processing idempotent and define reservation expiry, refunds and reconciliation. Use separate merchant test and live environments.

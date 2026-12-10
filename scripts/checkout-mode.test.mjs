@@ -1,0 +1,159 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as delay } from 'node:timers/promises';
+
+async function availablePort() {
+  const listener = createServer().listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const { port } = listener.address();
+  await new Promise(resolve => listener.close(resolve));
+  return String(port);
+}
+
+async function stop(server) {
+  if (!server || server.exitCode !== null || server.signalCode !== null) return;
+  const closed = once(server, 'close');
+  server.kill();
+  await closed;
+}
+
+test('production defaults to browsing and explicit cash on delivery records one pending live order', { timeout: 60000 }, async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'varsha-checkout-'));
+  const database = join(folder, 'shop.sqlite');
+  const port = await availablePort();
+  const origin = 'http://127.0.0.1:' + port;
+  const env = { ...process.env, SHOP_DB: database, SHOP_ORIGIN: origin, OWNER_PASSWORD: randomBytes(20).toString('hex') };
+  let app;
+  let db;
+  let cookie = '';
+  const send = (path, fields) => fetch(origin + path, {
+    headers: { cookie, origin },
+    method: fields ? 'POST' : 'GET',
+    body: fields ? new URLSearchParams(fields) : undefined,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(5000)
+  });
+  const start = async mode => {
+    app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', port], {
+      env: { ...env, SHOP_CHECKOUT_MODE: mode }, stdio: 'ignore'
+    });
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if (app.exitCode !== null) throw new Error('The test shop server exited before becoming ready.');
+      try {
+        const response = await send('/');
+        if (response.ok) return;
+      } catch {}
+      await delay(250);
+    }
+    throw new Error('The test shop server did not become ready.');
+  };
+  const delivery = {
+    name: 'Test Customer', email: 'customer@example.invalid', phone: '9876543210',
+    address: 'Example Road', city: 'Ahmedabad', state: 'Gujarat', pin: '380049'
+  };
+  try {
+    execFileSync(process.execPath, ['scripts/shop.mjs', 'seed'], { env });
+    execFileSync(process.execPath, ['scripts/shop.mjs', 'owner', 'owner@example.invalid'], { env });
+    db = new DatabaseSync(database);
+    db.prepare("UPDATE settings SET value=? WHERE key='shippingPins'").run('380, 382350');
+    const variant = db.prepare("SELECT v.id,v.stock FROM variants v JOIN products p ON p.id=v.product WHERE p.slug='moonstone-ring' AND v.size='12'").get();
+    const stock = () => db.prepare('SELECT stock FROM variants WHERE id=?').get(variant.id).stock;
+    const orders = () => db.prepare('SELECT mode,payment,fulfilment FROM orders').all().map(row=>({...row}));
+
+    await start('');
+    const bag = await send('/api/bag/add', { variant: variant.id, quantity: 1, back: '/cart' });
+    assert.equal(bag.status, 303);
+    cookie = bag.headers.get('set-cookie').split(';')[0];
+    const disabled = await send('/checkout');
+    assert.equal(disabled.status, 200);
+    const browse = await disabled.text();
+    assert.match(browse, /Online checkout is unavailable/);
+    assert.match(browse, /Contact the showroom/);
+    assert.doesNotMatch(browse, /action="\/api\/checkout\/place"/);
+    assert.equal((await send('/api/checkout/place', {
+      ...delivery, mode: 'cod', request: randomBytes(32).toString('hex')
+    })).status, 403);
+    assert.equal(stock(), variant.stock);
+    assert.deepEqual(orders(), []);
+
+    await stop(app);
+    await start('cod');
+    const checkout = await send('/checkout');
+    assert.equal(checkout.status, 200);
+    const html = await checkout.text();
+    assert.match(html, /Place cash on delivery order/);
+    assert.match(html, /name="mode" value="cod"/);
+    const request = html.match(/name="request" value="([a-f0-9]{64})"/)?.[1];
+    assert.ok(request);
+    const stale = await send('/api/checkout/place', { ...delivery, request, mode: 'demo' });
+    assert.equal(stale.status, 303);
+    assert.match(decodeURIComponent(stale.headers.get('location')), /Checkout has changed/);
+    assert.equal(stock(), variant.stock);
+    assert.deepEqual(orders(), []);
+
+    const fields = { ...delivery, request, mode: 'cod' };
+    const outsideArea = await send('/api/checkout/place',{ ...fields, pin:'400001' });
+    assert.equal(outsideArea.status,303);
+    assert.match(decodeURIComponent(outsideArea.headers.get('location')), /outside our delivery area/);
+    assert.equal(stock(),variant.stock);
+    assert.deepEqual(orders(),[]);
+
+    const order = await send('/api/checkout/place', fields);
+    assert.equal(order.status, 303);
+    const receiptPath = new URL(order.headers.get('location'), origin).pathname;
+    assert.match(receiptPath, /^\/order-confirmation\/[a-f0-9]{64}$/);
+    const retry = await send('/api/checkout/place', fields);
+    assert.equal(retry.headers.get('location'), order.headers.get('location'));
+    const confirmation = await send(receiptPath);
+    assert.equal(confirmation.status, 200);
+    const receipt = await confirmation.text();
+    assert.match(receipt, /Cash on delivery/);
+    assert.doesNotMatch(receipt, /Demo order recorded|customer@example\.invalid/);
+    assert.deepEqual(orders(), [{ mode: 'live', payment: 'pending', fulfilment: 'pending' }]);
+    assert.equal(stock(), variant.stock - 1);
+
+    const orderId = db.prepare('SELECT id FROM orders').get().id;
+    const adminPath = '/admin/orders/' + orderId;
+    const paymentFields = { id: orderId, back: adminPath };
+    assert.equal((await send('/api/admin/cod-payment',paymentFields)).status,401);
+    const login = await send('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
+    assert.equal(login.status,303);
+    cookie=login.headers.getSetCookie().find(value=>value.startsWith('varsha_owner=')).split(';')[0];
+    const premature = await send('/api/admin/cod-payment',paymentFields);
+    assert.ok(new URL(premature.headers.get('location'),origin).searchParams.has('error'));
+    assert.equal(orders()[0].payment,'pending');
+    const shipped = await send('/api/admin/order',{...paymentFields,fulfilment:'shipped',courier:'Test Courier',tracking:'VS-TRACK-001'});
+    assert.equal(new URL(shipped.headers.get('location'),origin).pathname,adminPath);
+    const tracking = await (await send(receiptPath)).text();
+    assert.match(tracking,/Shipped/);
+    assert.match(tracking,/Test Courier/);
+    assert.match(tracking,/VS-TRACK-001/);
+    assert.doesNotMatch(tracking,/customer@example\.invalid|Example Road/);
+
+    await send('/api/admin/order',{...paymentFields,fulfilment:'delivered',courier:'Test Courier',tracking:'VS-TRACK-001'});
+    const collected = await send('/api/admin/cod-payment',paymentFields);
+    assert.equal(collected.status,303);
+    assert.equal(new URL(collected.headers.get('location'),origin).search,'');
+    const paid = () => ({...db.prepare('SELECT payment,payment_method,paid_at FROM orders WHERE id=?').get(orderId)});
+    const first = paid();
+    assert.equal(first.payment,'paid');
+    assert.equal(first.payment_method,'cod');
+    assert.ok(Date.parse(first.paid_at));
+    await send('/api/admin/cod-payment',paymentFields);
+    assert.deepEqual(paid(),first);
+    assert.match(await (await send(receiptPath)).text(),/Payment received/);
+    assert.equal(stock(),variant.stock-1);
+  } finally {
+    await stop(app);
+    db?.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,30 @@
+{
+  "name": "varsha-silver",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "db:migrate": "node --env-file-if-exists=.env scripts/shop.mjs migrate",
+    "db:seed": "node --env-file-if-exists=.env scripts/shop.mjs seed",
+    "db:backup": "node --env-file-if-exists=.env scripts/shop.mjs backup",
+    "owner:create": "node --env-file-if-exists=.env scripts/shop.mjs owner",
+    "test": "node --test scripts/acceptance.test.mjs scripts/checkout-mode.test.mjs"
+  },
+  "dependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "bootstrap-icons": "^1.13.2",
+    "next": "^16.4.6",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "typescript": "^7.0.2"
+  }
+}
