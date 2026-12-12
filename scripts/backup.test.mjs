@@ -17,6 +17,9 @@ test('scheduled local snapshots restore correctly, enforce retention and skip a 
   execFileSync(process.execPath,['scripts/shop.mjs','seed'],{env});
   assert.throws(()=>scheduleBackups({...env,SHOP_BACKUP_DIR:'public'}),/private directory/);
   assert.throws(()=>scheduleBackups({...env,SHOP_CHECKOUT_MODE:'demo'}),/demo/);
+  for(const args of [['backup-auto','public'],['backup','public/blocked-test.sqlite']]){
+    assert.throws(()=>execFileSync(process.execPath,['scripts/shop.mjs',...args],{env,stdio:'pipe'}),/private directory/);
+  }
   await new Promise(done=>{
     let count=0;
     stop=scheduleBackups(env,{interval:75,poll:30,onSuccess:()=>{
@@ -25,6 +28,19 @@ test('scheduled local snapshots restore correctly, enforce retention and skip a 
   });
   const files=readdirSync(env.SHOP_BACKUP_DIR);
   assert.equal(files.length,2);
+  const missing=join(dir,'missing.sqlite');
+  const invalid=join(dir,'empty.sqlite');
+  new DatabaseSync(invalid).close();
+  for (const source of [missing,invalid]) {
+    assert.throws(()=>execFileSync(process.execPath,['scripts/shop.mjs','backup-auto'],{
+      env:{...env,SHOP_DB:source},stdio:'pipe'
+    }));
+    assert.deepEqual(readdirSync(env.SHOP_BACKUP_DIR),files);
+  }
+  assert(!readdirSync(dir).includes('missing.sqlite'));
+  const empty=new DatabaseSync(invalid,{readOnly:true});
+  try {assert.equal(empty.prepare('pragma user_version').get().user_version,0);}
+  finally {empty.close();}
   stop=scheduleBackups(env,{poll:25});
   await delay(350);
   stop();

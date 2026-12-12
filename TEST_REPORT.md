@@ -1,4 +1,8 @@
-﻿## 12 ડિસેમ્બર 2026 · હાલની નોંધ
+## b4933ec પછી
+
+npm ls અને lockfile સાથે 17 સીધી dependencies મેળ ખાતી મળી. lint, typecheck અને npm test માં જૂની DB અને MP4 સાથે 9/9 પાસ. 10 પાનાંની આંતરિક લિંક અને sitemapના બધા URL સ્થાનિક ટેસ્ટ પર 200. ખોટા checkout mode પર 403 અને સ્ટોક તથા ઓર્ડરમાં ફેરફાર શૂન્ય. અજાણી અથવા ખાલી DBથી બૅકઅપ નિષ્ફળ થયો અને જૂની કૉપીઓ જળવાઈ. schema 20 ની manual backup પછી મૂળ અને કૉપી બંને 20 જ રહ્યાં. બંને scheduled test restoresમાં અપલોડ કરેલા ફોટા અને thumbnailની બધી બાઇટ સરખી હતી. વાસ્તવિક DB ફક્ત વાંચીને 40 નમૂના, 0 ઓર્ડર, 40 public ફોટા ગણ્યા. backup-efa2f8e-1797061994894/public સાથે તમામ ફોટા સરખા મળ્યા.
+
+## 12 ડિસેમ્બર 2026 · હાલની નોંધ
 
 Lint, typecheck, build અને 7/7 મુખ્ય ટેસ્ટ પાસ. scripts/browser.test.mjs માં Edge પર 12 × 8 = 96 layout checks, HEIC, JPEG, MP4, offline retry અને privacy POST પાસ. Lighthouse સ્થાનિક હોમપેજ પર hero સુધારા પછી 93/100/100/66 મળ્યા. સ્થાનિક noindex ચાલુ છે. VARSHA_V20_SNAPSHOT ને data/backup-efa2f8e-1797061994894/snapshot.sqlite પર સેટ કરીને node --test scripts/migration.test.mjs ચલાવ્યું. 2/2 પાસ. આ variable વગર ફક્ત ખાલી DB ટેસ્ટ થાય છે. node scripts/checklist-audit.mjs માં 701 અનન્ય ID, લખાણ અને ક્રમ બંને જૂની આવૃત્તિ સાથે સરખાં મળ્યાં. આ સ્ક્રિપ્ટ પુરાવાની ગુણવત્તા નક્કી કરતી નથી.
 

@@ -8,8 +8,8 @@ const run=promisify(execFile);
 const day=24*60*60*1000;
 const stamp=/^varsha-scheduled-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z-[a-f0-9]{8}\.sqlite$/;
 
-function privateFolder(directory) {
-  mkdirSync(directory,{recursive:true,mode:0o700});
+export function privateFolder(directory,create=false) {
+  if(create) mkdirSync(directory,{recursive:true,mode:0o700});
   const path=realpathSync(directory);
   for (const name of ['public','.next','.git']) {
     const rel=relative(resolve(name),path);
@@ -21,7 +21,7 @@ function privateFolder(directory) {
 
 export function scheduleBackups(env,options={}) {
   if (env.SHOP_CHECKOUT_MODE?.trim()==='demo') throw Error('Use a separate test backup directory for demo fixtures.');
-  const path=privateFolder(env.SHOP_BACKUP_DIR||resolve('data','scheduled'));
+  const path=privateFolder(env.SHOP_BACKUP_DIR||resolve('data','scheduled'),true);
   let busy=false;
   let last=0;
   for (const file of readdirSync(path)) {

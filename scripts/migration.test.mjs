@@ -18,6 +18,15 @@ for(const source of [null,...(snapshot?[snapshot]:[])]) {
         await backup(original,file)
       }finally{original.close()}
     }
+    if(source){
+      const saved=join(folder,'manual.sqlite')
+      execFileSync(process.execPath,['scripts/shop.mjs','backup',saved],{env:{...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'disabled'}})
+      for(const path of [file,saved]){
+        const check=new DatabaseSync(path,{readOnly:true})
+        try{assert.equal(check.prepare('pragma user_version').get().user_version,20)}
+        finally{check.close()}
+      }
+    }
     let schema
     for(let pass=0;pass<2;pass++){
       execFileSync(process.execPath,['scripts/shop.mjs','migrate'],{env:{...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'disabled'}})

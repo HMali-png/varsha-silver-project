@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 89, Verified 427, Implemented but not verified 148, Externally blocked 36, Not implemented 1. N/A 0. 60.91%. Provisional review.
+Partially implemented 83, Verified 437, Implemented but not verified 144, Externally blocked 36, Not implemented 1. N/A 0. 62.34%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -12,9 +12,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 00.002 | Inspect the complete source code. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
 | 00.003 | Inspect the database schema and migrations. | Verified | lib/db.mjs migrate + scripts/migration.test.mjs | Schema and indexes inspected. Empty and v20 restores reached v22 twice with integrity and FK checks. |
 | 00.004 | Inspect frontend, backend, APIs and admin panel. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
-| 00.005 | Inspect dependencies and configuration. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.005 | Inspect dependencies and configuration. | Verified | package.json + package-lock.json + next.config.mjs + scripts/checkout-mode.test.mjs | npm ls and all direct installed versions matched lock. Invalid mode denied POST with 403, no orders or stock changes. |
 | 00.006 | Inspect all customer and admin workflows. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
-| 00.007 | Identify broken features. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.007 | Identify broken features. | Verified | scripts/shop.mjs snapshot + scripts/backup.test.mjs | Fixed automatic pre-backup migration and missing input validation. Missing and blank sources fail without rotating good copies. |
 | 00.008 | Identify incomplete functionality. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
 | 00.009 | Identify UI/UX problems. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
 | 00.010 | Identify mobile responsiveness issues. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
@@ -22,11 +22,11 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 00.012 | Identify database integrity issues. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | DB |
 | 00.013 | Identify security vulnerabilities. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
 | 00.014 | Identify incorrect calculations. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
-| 00.015 | Identify broken links. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.015 | Identify broken links. | Verified | scripts/checkout-mode.test.mjs links | Internal anchors on ten routes and all sitemap locations returned 200 on loopback fixture. External sites excluded. |
 | 00.016 | Identify duplicate or unnecessary code. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
-| 00.017 | Identify missing validation. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.017 | Identify missing validation. | Verified | scripts/shop.mjs snapshot + scripts/backup.test.mjs | Fixed automatic pre-backup migration and missing input validation. Missing and blank sources fail without rotating good copies. |
 | 00.018 | Identify production deployment problems. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
-| 00.019 | Check existing sample products, orders and images. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.019 | Check existing sample products, orders and images. | Verified | TEST_REPORT.md local inventory | Read-only totals 40 sample products, 0 orders, 40 source photos. All 40 public assets identical to separate backup. |
 | 00.020 | Feature name | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
 | 00.021 | Current status | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
 | 00.022 | Existing problems | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
@@ -38,7 +38,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 00.028 | Create a verified database and image backup before changes. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | DB |
 | 00.029 | Create a Git checkpoint. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Git d3c818d |
 | 00.030 | Do not delete existing working features or business data. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
-| 00.031 | Do not stop after generating the audit report. Continue implementing the fixes phase by phase. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.031 | Do not stop after generating the audit report. Continue implementing the fixes phase by phase. | Verified | Git history efa2f8e to b4933ec + TEST_REPORT.md | Implemented fixes after audit and tested checkout, reports, migration and backups. |
 
 ### મૂળ ફેઝ 1
 
@@ -248,7 +248,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.041 | Validate file signatures, file types, dimensions and file sizes on the server. | Verified | API image + productImages | A large, ignored and tooLarge. Invalid bytes, 7100×7100 and 6000001 bytes rejected. |
 | 05.042 | Prevent malicious file uploads. | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
 | 05.043 | Ensure uploaded photos remain available after server restart, backup restore and production deployment. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
-| 05.044 | Audit existing SQLite image storage and improve it if necessary without losing existing photos. | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
+| 05.044 | Audit existing SQLite image storage and improve it if necessary without losing existing photos. | Verified | scripts/acceptance.test.mjs mediaRows + BACKUP_RESTORE_GUIDE.md | Both restored snapshots matched all test BLOBs, thumbnails and photo fields. Separately compared 40 original static files. |
 
 ### મૂળ ફેઝ 6
 
@@ -556,7 +556,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 16.013 | Backup retention settings. | Verified | scripts/shop.mjs backup-auto + lib/db.mjs | A retained. Three snapshots retain exactly two files. Both readable with six photos, integrity and FK checks. Same demo path denied. |
 | 16.014 | Backup integrity verification. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.015 | Restore testing. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
-| 16.016 | Disaster recovery documentation. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.016 | Disaster recovery documentation. | Verified | BACKUP_RESTORE_GUIDE.md + scripts/migration.test.mjs | Rehearsed local copy, manual backup before migration and v22 restore checks. Off-host drill remains separate. |
 | 16.017 | Data export. | Verified | API GET owner catalogue and reports | A CSV, workbook, PDF, unauthorized rejection. C extracted worksheet amounts. |
 | 16.018 | Keep demo, testing and production databases separated. | Verified | scripts/shop.mjs backup-auto + lib/db.mjs | A retained. Three snapshots retain exactly two files. Both readable with six photos, integrity and FK checks. Same demo path denied. |
 | 16.019 | Use consistent backups that account for SQLite WAL mode if enabled. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
@@ -630,8 +630,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 19.003 | Production environment variables. | Externally blocked | DEPLOYMENT_GUIDE.md + next.config.mjs | Approved host required for verification |
 | 19.004 | Persistent SQLite storage. | Externally blocked | DEPLOYMENT_GUIDE.md + next.config.mjs | Approved host required for verification |
 | 19.005 | Persistent photo storage. | Externally blocked | DEPLOYMENT_GUIDE.md + next.config.mjs | Approved host required for verification |
-| 19.006 | Server restart behaviour. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
-| 19.007 | Backup location. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
+| 19.006 | Server restart behaviour. | Verified | scripts/acceptance.test.mjs stop/start and restoredImage | Restarted isolated Next server. Authenticated session and exact uploaded cover bytes survived. |
+| 19.007 | Backup location. | Verified | scripts/backup-schedule.mjs privateFolder + scripts/backup.test.mjs | Private local snapshot folder accepted. Watcher and both CLI commands refused public directory. |
 | 19.008 | Database migration commands. | Verified | package.json db:migrate + scripts/shop.mjs migrate | scripts/migration.test.mjs ran the CLI twice on empty and restored databases. |
 | 19.009 | Deployment configuration. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.010 | Health checks. | Verified | API GET health | A health. Status 200 and only status ok exposed. |

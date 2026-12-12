@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from 'node:util';
 import { strToU8, zipSync } from 'fflate';
 import { makeWorkbook, readWorkbook } from '../lib/workbook.ts';
 import sharp from 'sharp';
@@ -601,6 +602,11 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const changedList=await body(owner,'/admin/products');
     for (const item of keys) assert.ok(changedList.includes('value="'+item.replace('none','festival')+'"'));
     assert.match((await send(owner,bulkPath,bulk(keys.map(i=>i.replace('none','festival')),'none'))).headers.get('location'),/updated=1/);
+    const mediaRows=database=>database.prepare('SELECT id,product,position,cover,alt,image,thumbnail,source FROM photos ORDER BY id').all();
+    const sourceView=dbView();
+    let expectedMedia;
+    try { expectedMedia=mediaRows(sourceView); } finally {sourceView.close();}
+    assert.ok(expectedMedia.some(row=>row.image?.length && row.thumbnail?.length));
     const backupDir=join(folder,'verified-backups');
     mkdirSync(backupDir);
     for(let i=0;i<3;i++) execFileSync(process.execPath,['scripts/shop.mjs','backup-auto',backupDir],
@@ -610,6 +616,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     for (const file of retained) {
       const restored=new DatabaseSync(join(backupDir,file),{readOnly:true});
       try {
+        assert.ok(isDeepStrictEqual(mediaRows(restored),expectedMedia),'All media and photo metadata must survive restore');
         assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
         assert.equal(restored.prepare('PRAGMA foreign_key_check').all().length,0);
         assert.equal(restored.prepare('SELECT count(*) n FROM photos WHERE product=?').get(formatId).n,6);

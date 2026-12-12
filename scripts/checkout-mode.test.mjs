@@ -31,7 +31,7 @@ test('production defaults to browsing and explicit cash on delivery records one 
   const database = join(folder, 'shop.sqlite');
   const port = await availablePort();
   const origin = 'http://127.0.0.1:' + port;
-  const env = { ...process.env, SHOP_DB: database, SHOP_ORIGIN: origin, OWNER_PASSWORD: randomBytes(20).toString('hex') };
+  const env = { ...process.env, SHOP_DB: database, SHOP_CHECKOUT_MODE:'disabled', SHOP_DEMO_DB:join(folder,'demo.sqlite'), SHOP_ORIGIN: origin, OWNER_PASSWORD: randomBytes(20).toString('hex') };
   let app;
   let db;
   let cookie = '';
@@ -87,6 +87,14 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(stock(), variant.stock);
     assert.deepEqual(orders(), []);
 
+    await stop(app);
+    await start('invalid-mode');
+    assert.match(await (await send('/checkout')).text(), /Online checkout is unavailable/);
+    assert.equal((await send('/api/checkout/place', {
+      ...delivery, mode:'cod', request:randomBytes(32).toString('hex')
+    })).status,403);
+    assert.equal(stock(),variant.stock);
+    assert.deepEqual(orders(),[]);
     await stop(app);
     await start('cod');
     const sampleAttempt=await send('/api/checkout/place',{...delivery,mode:'cod',request:randomBytes(32).toString('hex')});
@@ -469,10 +477,15 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.ok(org.location.address);
     assert.ok(!('aggregateRating' in org.location));
     const titles=new Set();
+    const links=new Set();
     for (const path of ['/','/about','/contact','/faq','/collections','/collections/rings','/new-arrivals','/bestsellers','/products/moonstone-ring','/edits/wedding']) {
       const res=await send(path);
       assert.equal(res.status,200,path);
       const doc=await res.text();
+      for(const [,href] of doc.matchAll(/<a\b[^>]*?\shref="([^"]+)"/g)){
+        const target=new URL(href.replaceAll('&amp;','&'),origin);
+        if(target.origin===origin) links.add(target.pathname+target.search);
+      }
       const title=doc.match(/<title>([^<]+)<\/title>/)?.[1];
       assert.ok(title&&!titles.has(title),path);
       titles.add(title);
@@ -483,6 +496,17 @@ test('production defaults to browsing and explicit cash on delivery records one 
       assert.ok(!/<img(?![^>]* alt=)/.test(doc),path);
     }
     const sitemap=await (await send('/sitemap.xml')).text();
+    for(const [,loc] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)){
+      const url=new URL(loc);
+      assert.equal(url.origin,'https://shop.example.org');
+      links.add(url.pathname+url.search);
+    }
+    assert.ok(links.size>=40);
+    for(const path of links){
+      const response=await send(path);
+      assert.equal(response.status,200,path);
+      await response.arrayBuffer();
+    }
     assert.ok(sitemap.includes('https://shop.example.org/products/moonstone-ring'));
     assert.ok(sitemap.includes('https://shop.example.org/edits/wedding'));
     assert.doesNotMatch(sitemap,/\/admin|\/orders|\/checkout|\/cart/);
