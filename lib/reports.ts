@@ -1,7 +1,7 @@
 import { all, get } from './db.mjs';
 import { localDay } from './shop';
 
-function validDay(value?: string): string | undefined {
+export function validDay(value?: string): string | undefined {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
   const date=new Date(value+'T00:00:00.000Z');
   if (Number.isNaN(date.valueOf()) || date.toISOString().slice(0,10)!==value) return;
@@ -25,7 +25,8 @@ export function salesReport(from?: string, to?: string) {
     FROM orders WHERE mode='live' AND payment='paid' AND fulfilment<>'cancelled' AND paid_at>=? AND paid_at<?`,startTime,endTime);
   // Cohort by payment date. Returns affect units even before cash is refunded.
   const items=all(`WITH lines AS (
-    SELECT oi.order_id,oi.line_key,oi.variant,oi.name,oi.price,oi.quantity,
+    SELECT oi.order_id,oi.line_key,oi.variant,oi.name,oi.price,oi.quantity,oi.unit_cost,oi.tax_basis_points,
+      count(*) FILTER (WHERE a.kind='exchange') AS exchanges,
       coalesce(sum(a.quantity) FILTER (WHERE a.kind='cancel'),0) AS cancelled,
       coalesce(sum(a.quantity) FILTER (WHERE a.kind='return'),0) AS returned
     FROM order_items oi JOIN orders o ON o.id=oi.order_id
@@ -36,9 +37,17 @@ export function salesReport(from?: string, to?: string) {
   SELECT coalesce(p.sku,'Unknown') AS sku,coalesce(p.category,'Unknown') AS category,
     coalesce(p.name,l.name) AS name,sum(l.quantity-l.cancelled) AS sold,sum(l.returned) AS returned,
     sum(l.quantity-l.cancelled-l.returned) AS units,
-    sum((l.quantity-l.cancelled-l.returned)*l.price) AS net
+    sum((l.quantity-l.cancelled-l.returned)*l.price) AS net,
+    sum((l.quantity-l.cancelled-l.returned)*coalesce(l.unit_cost,0)) AS costs,
+    sum(CASE WHEN (l.unit_cost IS NULL OR l.tax_basis_points IS NOT 0 OR l.exchanges>0)
+      AND l.quantity>l.cancelled+l.returned THEN 1 ELSE 0 END) AS unresolved
     FROM lines l LEFT JOIN variants v ON v.id=l.variant LEFT JOIN products p ON p.id=v.product
     GROUP BY p.id,coalesce(p.name,l.name) ORDER BY units DESC,name,sku`,startTime,endTime);
+  // Historical costs cannot be inferred from today's catalogue.
+  const earnings=items.reduce((total,i)=>total+i.net-i.costs,0);
+  const gross=items.some(i=>i.unresolved) || !Number.isSafeInteger(earnings) ? null : earnings;
+  const expense=get('SELECT amount,recorded FROM report_expenses WHERE start_day=? AND end_day=?',start,end);
+  const net=gross===null||!expense ? null : gross+paid.shipping-expense.amount;
   const best=items.filter(item=>item.units>0).slice(0,20);
   const categories=new Map<string,{units:number,returned:number,net:number}>();
   for (const item of items) {
@@ -57,5 +66,5 @@ export function salesReport(from?: string, to?: string) {
     WHERE v.active=1 AND p.status='published' AND p.is_sample=0`);
   const refunds=get("SELECT coalesce(sum(a.amount),0) AS amount FROM order_adjustments a JOIN orders o ON o.id=a.order_id WHERE o.mode='live' AND a.refunded_at>=? AND a.refunded_at<?",startTime,endTime);
   const purchases=get('SELECT count(*) AS receipts, coalesce(sum(quantity),0) AS units, coalesce(sum(quantity*unit_cost),0) AS cost FROM stock_purchases WHERE recorded>=? AND recorded<?',startTime,endTime);
-  return {start,end,sales,paid,best,items,categories,startTime,endTime,stock,refunds,purchases};
+  return {gross,expense,net,start,end,sales,paid,best,items,categories,startTime,endTime,stock,refunds,purchases};
 }

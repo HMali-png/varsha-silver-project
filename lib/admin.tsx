@@ -225,7 +225,20 @@ function Reports({q}:{q:Query}) {
       <section><h2>Payments collected</h2><div className="metrics">
         <div><strong>{money(paid.merchandise)}</strong>Merchandise</div><div><strong>{money(paid.shipping)}</strong>Delivery fees</div>
         <div><strong>{money(paid.merchandise+paid.shipping)}</strong>Total received</div><div><strong>{money(refunds.amount)}</strong>Cash refunds recorded</div>
-      </div><p>Profit data is unavailable until product costs and expenses are recorded.</p>
+      </div><h3>Profit for paid orders</h3>
+        <p>Gross merchandise profit excludes shipping. Net profit adds shipping receipts and subtracts confirmed expenses. Both use payment dates and returns recorded to date.</p>
+        <p>Gross merchandise profit: {report.gross===null?'Unavailable — missing historical cost, tax or exchange review required':money(report.gross)}</p>
+        <p>Net profit: {report.net===null?'Unavailable until costs and expenses are complete':money(report.net)}</p>
+        <form className="panel stack" method="post" action="/api/admin/report-expenses">
+          {hidden('/admin/reports')}{/* Exact periods must never be summed across overlapping reports. */}
+          <input type="hidden" name="from" value={report.start}/><input type="hidden" name="to" value={report.end}/>
+          <input type="hidden" name="previous" value={report.expense?.recorded??''}/>
+          <label>Other expenses in INR for {report.start} through {report.end}
+            <input name="amount" type="number" min="0" max="1000000000" step=".01" required defaultValue={report.expense?report.expense.amount/100:''}/></label>
+          <p>Only this exact date range uses this total. Include shipping costs. Exclude stock costs and refunds already deducted above.</p>
+          <label className="check"><input type="checkbox" name="confirm" required/>I confirm the full expense total for this period.</label>
+          <button>Save expense total</button>
+        </form>
       <p>Excel includes stock movements and sales by SKU and current category. Net units and merchandise use payment dates and deduct cancellations and returns recorded to date. Exchanges retain the original sale.</p>
       {report.best.length>0&&<><h3>Best-selling items</h3><ul>{report.best.map(row=><li key={row.sku+row.name}>{row.name} · {row.sku} ({row.units} units)</li>)}</ul></>}
       </section>
@@ -273,7 +286,14 @@ function Orders({id,q}:{id?:string,q:Query}) {
     const cod=order.mode==='live' && order.payment_method==='cod';
     const paidCod=cod && order.payment==='paid';
     const paymentStatus=order.payment_method==='demo'?'No payment collected':order.payment;
-    return <><div className="print-order"><a className="print-hide" href="/admin/orders">← Orders</a><h1>{order.number}</h1><PrintOrder label="Print order"/><a className="button outline print-hide" href={'/api/receipt/'+order.secret}>Download receipt PDF</a>
+    return <><div className="print-order"><a className="print-hide" href="/admin/orders">← Orders</a><h1>{order.number}</h1>
+      <details className="print-hide"><summary>Private owner notes</summary>
+        {all('SELECT body,recorded FROM order_notes WHERE order_id=? ORDER BY id DESC',order.id).map(row=><p key={row.recorded}>{formatDate(row.recorded)} · {row.body}</p>)}
+        <form className="panel stack" action="/api/admin/order-note" method="post">
+          {hidden('/admin/orders/'+order.id,order.id)}<input name="request" type="hidden" value={token()}/>
+          <label>Private note<textarea name="note" maxLength={1000} required/></label><button>Add note</button>
+        </form>
+      </details><PrintOrder label="Print order"/><a className="button outline print-hide" href={'/api/receipt/'+order.secret}>Download receipt PDF</a>
       <p><span className="tag">{order.mode==='demo'?'Demo order':'Live order'}</span> · {formatDate(order.placed)}</p>
       <div className="fields"><section className="panel"><h2>{order.delivery_method==='pickup'?'Showroom pickup':'Delivery details'}</h2><p>{customer.name}<br/>{order.delivery_method!=='pickup'&&<>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/></>}{customer.email}<br/>{customer.phone}</p></section>
       <section className="panel"><h2>Purchased items</h2>{items.map((row,index)=><p key={index}>{row.name} · {row.size} · {row.quantity} × {money(row.price)}</p>)}

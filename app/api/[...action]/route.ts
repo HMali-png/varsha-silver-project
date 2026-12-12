@@ -1,7 +1,7 @@
 import { publicSpecFields, type ProductSpecs } from '../../../lib/product-specs';
 import { byteRange, isProductMp4 } from '../../../lib/product-video';
 import { makeWorkbook, readWorkbook } from '../../../lib/workbook';
-import { salesReport } from '../../../lib/reports';
+import { salesReport,validDay } from '../../../lib/reports';
 import { receiptPdf, salesReportPdf } from '../../../lib/receipt-pdf';
 import { catalogueColumns, encodeCsv, readCatalogueCsv } from '../../../lib/catalogue-csv';
 import { curatedCollections } from '../../../lib/catalogue.mjs';
@@ -147,7 +147,10 @@ export async function GET(req:NextRequest,{params}:Context) {
         {name:'Orders and payments',rows:[
           ['From',start],['Through',end],['Currency','INR'],['Orders',sales.orders],['Open fulfilments',sales.pending],
           ['Delivered',sales.delivered],['Cancelled',sales.cancelled],['Pending COD amount',sales.outstanding/100],
-          ['Merchandise receipts',paid.merchandise/100],['Delivery fees received',paid.shipping/100],['Cash refunds recorded',refunds.amount/100]
+          ['Merchandise receipts',paid.merchandise/100],['Delivery fees received',paid.shipping/100],['Cash refunds recorded',refunds.amount/100],
+          ['Gross merchandise profit',report.gross===null?'Incomplete':report.gross/100],
+          ['Expenses for exact period',report.expense?report.expense.amount/100:'Not confirmed'],
+          ['Net profit incl. shipping',report.net===null?'Incomplete':report.net/100]
         ]},
         {name:'Inventory',rows:[
           ['Units available',stock.units],['Variants low in stock',stock.low],['Out-of-stock variants',stock.empty],
@@ -555,6 +558,32 @@ export async function POST(req:NextRequest,{params}:Context) {
         });
         return redirect(origin,'/admin/products/'+id+'?price=1');
       }
+      if (action==='order-note') {
+        const id=Number(form.get('id'));
+        const body=clean(form,'note',1000);
+        const key=clean(form,'request');
+        if (!body || !/^[a-f0-9]{64}$/.test(key) || !get('SELECT 1 FROM orders WHERE id=?',id)) fail('Check order and note.');
+        transaction(()=>{
+          const saved=run('INSERT INTO order_notes(order_id,body,recorded,request) VALUES (?,?,?,?) ON CONFLICT(request) DO NOTHING',id,body,new Date().toISOString(),key);
+          if (saved.changes) recordOwnerActivity('Add private note','order',id);
+        });
+        return redirect(origin,'/admin/orders/'+id);
+      }
+      if (action==='report-expenses') {
+        const from=clean(form,'from'),to=clean(form,'to');
+        const amount=scaledDecimal(clean(form,'amount'),2,100_000_000_000);
+        if (!validDay(from)||!validDay(to)||from>to||amount===null||!form.has('confirm'))
+          fail('Choose a valid date range and confirm the total expenses.');
+        transaction(()=>{
+          const current=get('SELECT recorded FROM report_expenses WHERE start_day=? AND end_day=?',from,to);
+          if ((current?.recorded??'')!==clean(form,'previous')) fail('Expenses changed. Refresh the report.');
+          run(`INSERT INTO report_expenses(start_day,end_day,amount,recorded) VALUES (?,?,?,?)
+            ON CONFLICT(start_day,end_day) DO UPDATE SET amount=excluded.amount,recorded=excluded.recorded`,
+            from,to,amount,new Date().toISOString());
+          recordOwnerActivity('Set expenses '+from+' to '+to,'reports',1);
+        });
+        return redirect(origin,'/admin/reports?from='+from+'&to='+to);
+      }
       if (action==='bulk-collection') {
         const selected=form.getAll('item');
         const target=clean(form,'collection');
@@ -860,7 +889,7 @@ export async function POST(req:NextRequest,{params}:Context) {
         if (!entries.length) fail('Your bag is empty.');
         let subtotal=0;
         const lines=entries.map(([id,quantity])=>{
-          const row=get("SELECT v.stock,v.size,p.name,p.price FROM variants v JOIN products p ON p.id=v.product WHERE v.id=? AND v.active=1 AND p.status='published'",Number(id));
+          const row=get("SELECT v.stock,v.size,p.name,p.price,p.purchase_cost,p.pricing FROM variants v JOIN products p ON p.id=v.product WHERE v.id=? AND v.active=1 AND p.status='published'",Number(id));
           if (!row || row.stock<quantity) return fail('Stock changed. Update your bag before checking out.');
           subtotal+=row.price*quantity;
           return {...row,id:Number(id),quantity};
@@ -872,7 +901,8 @@ export async function POST(req:NextRequest,{params}:Context) {
         for (const [index,line] of lines.entries()) {
           run('UPDATE variants SET stock=stock-? WHERE id=?',line.quantity,line.id);
           recordStock(line.id,line.stock,line.stock-line.quantity,'Checkout reservation',String(order));
-          run('INSERT INTO order_items(order_id,variant,name,size,quantity,price,line_key) VALUES (?,?,?,?,?,?,?)',order,line.id,line.name,line.size,line.quantity,line.price,index+1);
+          run('INSERT INTO order_items(order_id,variant,name,size,quantity,price,line_key,unit_cost,tax_basis_points) VALUES (?,?,?,?,?,?,?,?,?)',
+            order,line.id,line.name,line.size,line.quantity,line.price,index+1,line.purchase_cost,line.pricing?JSON.parse(line.pricing).tax:0);
         }
         return secret;
       });

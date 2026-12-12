@@ -87,6 +87,11 @@ export function salesReportPdf(report:ReturnType<typeof salesReport>) {
     ['Pending COD',currency(sales.outstanding)],['Merchandise receipts',currency(paid.merchandise)],
     ['Shipping fees received',currency(paid.shipping)],['Cash refunds recorded',currency(refunds.amount)]
   ]);
+  section('Profit for paid orders',[
+    ['Gross merchandise profit',report.gross===null?'Incomplete':currency(report.gross)],
+    ['Expenses for exact period',report.expense?currency(report.expense.amount):'Not confirmed'],
+    ['Net profit including shipping',report.net===null?'Incomplete':currency(report.net)]
+  ]);
   section('Inventory',[
     ['Units available',stock.units],['Low-stock variants',stock.low],['Out-of-stock variants',stock.empty],
     ['Inventory valuation',stock.unknown?'Incomplete - some stock has no recorded cost':currency(stock.valuation)]

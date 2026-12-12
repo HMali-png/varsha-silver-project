@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 119, Implemented but not verified 300, Verified 230, Not implemented 21, Externally blocked 31. N/A 0. 32.81%. Provisional review.
+Partially implemented 119, Implemented but not verified 298, Verified 236, Not implemented 17, Externally blocked 31. N/A 0. 33.67%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -325,7 +325,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 08.017 | Courier details. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.018 | Tracking number. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.019 | Private order tracking link. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
-| 08.020 | Order notes. | Not implemented | lib/admin.tsx Orders + API POST | No dedicated implementation found. Implement and test |
+| 08.020 | Order notes. | Verified | lib/admin.tsx Orders + API POST order-note | C note. Deny shopper, deduplicate retries, escape HTML and omit from receipt. |
 | 08.021 | Payment status. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
 | 08.022 | Order history. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
 | 08.023 | Invoice or receipt generation. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B HTTP: private customer receipt and historical prices |
@@ -479,9 +479,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 14.014 | Payment method report. | Partially implemented | lib/reports.ts salesReport + API GET | Incomplete coverage. Trace missing cases and test |
 | 14.015 | COD pending collection. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.016 | Revenue report. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.017 | Expense report. | Not implemented | lib/reports.ts salesReport + API GET | No dedicated implementation found. Implement and test |
-| 14.018 | Gross profit report. | Not implemented | lib/reports.ts salesReport + API GET | No dedicated implementation found. Implement and test |
-| 14.019 | Net profit report where complete cost and expense data is available. | Not implemented | lib/reports.ts salesReport + API GET | No dedicated implementation found. Implement and test |
+| 14.017 | Expense report. | Verified | API POST report-expenses + lib/reports.ts salesReport | C expensePath. Owner confirms one total for exact date range, stale replacement rejected. |
+| 14.018 | Gross profit report. | Verified | lib/reports.ts salesReport + API checkout | C readEarnings. Sold price minus recorded unit cost, unchanged by later edits. |
+| 14.019 | Net profit report where complete cost and expense data is available. | Verified | lib/reports.ts salesReport + API GET | C readEarnings. Shipping included, confirmed expenses deducted, returns and missing inputs tested. |
 | 14.020 | Inventory valuation. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads · C/A HTTP: valuation uses recorded purchase cost and available real stock |
 | 14.021 | Return and refund report. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C checkRefund. Returned units and IST opening and closing midnight checked in Excel. |
 | 14.022 | Customer purchase history. | Partially implemented | lib/reports.ts salesReport + API GET | Incomplete coverage. Trace missing cases and test |
@@ -492,7 +492,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 14.027 | Use Asia/Kolkata timezone. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.028 | Use Indian currency formatting. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.029 | Verify calculations. | Partially implemented | lib/reports.ts salesReport + API GET | Incomplete coverage. Trace missing cases and test |
-| 14.030 | Do not represent incomplete cost data as accurate profit. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
+| 14.030 | Do not represent incomplete cost data as accurate profit. | Verified | lib/reports.ts salesReport | C readEarnings. Missing snapshot withholds gross and net. No expense confirmation withholds net. |
 | 14.031 | Protect confidential reports from unauthorized users. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
 
 ### મૂળ ફેઝ 15
@@ -548,7 +548,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 16.005 | Database transactions. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.006 | Indexes. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
 | 16.007 | Query performance. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
-| 16.008 | Safe database migrations. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.008 | Safe database migrations. | Verified | lib/db.mjs migrate | DB restored v20 to v21. All existing columns compared in both directions, integrity OK and zero FK failures. |
 | 16.009 | Automatic scheduled backups. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
 | 16.010 | Manual backup. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.011 | Product image backup. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
