@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 95, Implemented but not verified 171, Verified 398, Externally blocked 36, Not implemented 1. N/A 0. 56.78%. Provisional review.
+Partially implemented 93, Implemented but not verified 154, Verified 417, Externally blocked 36, Not implemented 1. N/A 0. 59.49%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -145,7 +145,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 02.049 | Variant management | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.050 | Product activity history | Verified | API POST category + ProductEditor | A categoryForm Gujarati category add, duplicate rejection, rename, URL stability. Damage action visible on product. |
 | 02.051 | Never display confidential purchase cost or profit information on the customer website. | Verified | Page, Grid, API GET | A confidential. No cost, rack, barcode or supplier markers in HTML preview, search, category, product or receipt. |
-| 02.052 | Do not automatically assign purity, hallmark or certification claims without owner-provided information. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.052 | Do not automatically assign purity, hallmark or certification claims without owner-provided information. | Verified | API POST product + db.mjs | A dbPhotos asserts no purity, weight or hallmark without explicit values. A certificate visibility. |
 
 ### મૂળ ફેઝ 3
 
@@ -167,7 +167,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 03.014 | Silver rate update history. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
 | 03.015 | Automatic recalculation preview. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
 | 03.016 | Owner confirmation before bulk price updates. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.017 | Product-specific pricing overrides. | Implemented but not verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | Acceptance test pending |
+| 03.017 | Product-specific pricing overrides. | Verified | API POST quick-price | A quick-price edit and silver-rate update leave previous receipt unchanged. |
 | 03.018 | Accurate server-side price calculations. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
 | 03.019 | Appropriate currency rounding using integer paise or precise decimal arithmetic. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
 | 03.020 | Do not assume a particular tax registration status. | Partially implemented | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | Incomplete coverage. Trace missing cases and test |
@@ -310,7 +310,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 08.002 | Order confirmation. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.003 | Order status. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.004 | Pending orders. | Verified | API POST place | C orders() shows pending COD on creation. |
-| 08.005 | Confirmed orders. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
+| 08.005 | Confirmed orders. | Verified | API POST order + Orders | C confirmed state through processing and packed, history checked in order and backward transition rejected. |
 | 08.006 | Processing orders. | Verified | API POST order | C fulfilment loop processing persisted. |
 | 08.007 | Packed orders. | Verified | API POST order | C packed saved and reverse transition rejected. |
 | 08.008 | Shipped orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
@@ -327,7 +327,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 08.019 | Private order tracking link. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.020 | Order notes. | Verified | lib/admin.tsx Orders + API POST order-note | C note. Deny shopper, deduplicate retries, escape HTML and omit from receipt. |
 | 08.021 | Payment status. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
-| 08.022 | Order history. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
+| 08.022 | Order history. | Verified | API POST order + Orders | C confirmed state through processing and packed, history checked in order and backward transition rejected. |
 | 08.023 | Invoice or receipt generation. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B HTTP: private customer receipt and historical prices |
 | 08.024 | PDF download. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B HTTP: private PDF download, 404 for unknown token, visual checks on bilingual fixture |
 | 08.025 | Order printing. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B Edge: print button invokes browser and print layout hides site chrome |
@@ -372,8 +372,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
 | 10.001 | Delivery PIN code availability. | Verified | API POST place + deliveryPrefixes | C outsideArea, local, invalidBilling and delivery fixture. |
-| 10.002 | Configurable shipping charges. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
-| 10.003 | Free shipping threshold. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
+| 10.002 | Configurable shipping charges. | Verified | lib/checkout.ts deliveryCharge + Page | C withFee / withoutFee. Changed fee and threshold using temporary DB and rendered checkout. |
+| 10.003 | Free shipping threshold. | Verified | lib/checkout.ts deliveryCharge + Page | C withFee / withoutFee. Changed fee and threshold using temporary DB and rendered checkout. |
 | 10.004 | COD eligibility by PIN code. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
 | 10.005 | Estimated delivery information. | Partially implemented | lib/checkout.ts deliveryCharge + API POST | Incomplete coverage. Trace missing cases and test |
 | 10.006 | Courier management. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
@@ -391,8 +391,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 11.001 | Fix all incorrect localhost links in WhatsApp messages. | Partially implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Incomplete coverage. Trace missing cases and test |
-| 11.002 | Implement proper public website URL configuration using SHOP_ORIGIN or an equivalent validated environment setting. | Implemented but not verified | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Acceptance test pending |
+| 11.001 | Fix all incorrect localhost links in WhatsApp messages. | Verified | Page productEnquiry + publicOrigin | A no localhost URLs. C configured public product URL and private receipt exclusion. |
+| 11.002 | Implement proper public website URL configuration using SHOP_ORIGIN or an equivalent validated environment setting. | Verified | Page productEnquiry + publicOrigin | A no localhost URLs. C configured public product URL and private receipt exclusion. |
 | 11.003 | Product inquiry. | Verified | Page productEnquiry, whatsappUrl + Settings | A transparent. Enquiry URL with item text. |
 | 11.004 | Product sharing. | Verified | Page productEnquiry, whatsappUrl + Settings | C productHtml. Public HTTPS product link enabled, hidden locally. |
 | 11.005 | Customer support. | Verified | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | A contact · A HTTP: showroom contact provides owner-configured WhatsApp support |
@@ -436,26 +436,26 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 13.001 | Unique page titles. | Implemented but not verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | Acceptance test pending |
-| 13.002 | Meta descriptions. | Implemented but not verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | Acceptance test pending |
+| 13.001 | Unique page titles. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
+| 13.002 | Meta descriptions. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
 | 13.003 | Product metadata. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
 | 13.004 | Open Graph metadata. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
-| 13.005 | Social sharing images. | Implemented but not verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | Acceptance test pending |
+| 13.005 | Social sharing images. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
 | 13.006 | Canonical URLs. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
 | 13.007 | SEO-friendly product URLs. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
-| 13.008 | Category URLs. | Implemented but not verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | Acceptance test pending |
+| 13.008 | Category URLs. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
 | 13.009 | XML sitemap. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
 | 13.010 | robots.txt. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
 | 13.011 | Product structured data. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
 | 13.012 | Organization structured data. | Verified | Page JsonLd | C schemas. Parsed homepage Organization with synthetic origin. |
 | 13.013 | Local business structured data. | Verified | Page JsonLd | C org.location. JewelryStore with address and no invented rating. |
 | 13.014 | Breadcrumb structured data. | Verified | Page JsonLd | C breadcrumbs. Verified three positions and product URL. |
-| 13.015 | Image alt text. | Implemented but not verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | Acceptance test pending |
-| 13.016 | Proper heading hierarchy. | Partially implemented | Page generateMetadata + app/sitemap.ts + app/robots.ts | Incomplete coverage. Trace missing cases and test |
+| 13.015 | Image alt text. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
+| 13.016 | Proper heading hierarchy. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
 | 13.017 | Search-friendly content. | Partially implemented | Page generateMetadata + app/sitemap.ts + app/robots.ts | Incomplete coverage. Trace missing cases and test |
 | 13.018 | Google Search Console readiness. | Externally blocked | Page generateMetadata + app/sitemap.ts + app/robots.ts | Public verified host required for verification |
 | 13.019 | Google Merchant Center readiness where applicable. | Externally blocked | Page generateMetadata + app/sitemap.ts + app/robots.ts | Public verified host required for verification |
-| 13.020 | Prevent admin pages, login pages, private orders and sensitive URLs from being indexed. | Implemented but not verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | Acceptance test pending |
+| 13.020 | Prevent admin pages, login pages, private orders and sensitive URLs from being indexed. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
 | 13.021 | Do not include fabricated ratings or unverified certification information in structured data. | Implemented but not verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | Acceptance test pending |
 | 13.022 | Verify SEO output after deployment. | Externally blocked | Page generateMetadata + app/sitemap.ts + app/robots.ts | Public verified host required for verification |
 
@@ -637,7 +637,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 19.010 | Health checks. | Verified | API GET health | A health. Status 200 and only status ok exposed. |
 | 19.011 | Error monitoring. | Verified | instrumentation.ts + lib/report-failure.mjs | U reportFailure fixed categories, unknown values dropped. Local server log only. No hosted alerts. |
 | 19.012 | Production logging. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
-| 19.013 | Custom public URLs. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
+| 19.013 | Custom public URLs. | Verified | lib/public-origin.ts publicOrigin | C ten HTTPS canonical targets using local requests with synthetic origin. |
 | 19.014 | Admin authentication. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.015 | Payment environment configuration. | Externally blocked | DEPLOYMENT_GUIDE.md + next.config.mjs | Approved host required for verification |
 | 19.016 | Demo mode restrictions. | Verified | lib/db.mjs demo guard | A rejects identical demo and business paths. C default disabled. |
@@ -650,9 +650,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 20.001 | Clearly distinguish sample and real products. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 20.001 | Clearly distinguish sample and real products. | Verified | Page published + API POST archive-samples, bag and checkout | A archive requires owner and confirmation, preserved counts. C sampleAttempt denies sample order from old bag and leaves stock unchanged. |
 | 20.002 | Never mix demo orders with actual business orders. | Verified | lib/admin.tsx ProductEditor + API POST | A import/demo + C |
-| 20.003 | Allow owner-controlled bulk archiving of sample products. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Add dedicated boundary and rejection assertions |
+| 20.003 | Allow owner-controlled bulk archiving of sample products. | Verified | Page published + API POST archive-samples, bag and checkout | A archive requires owner and confirmation, preserved counts. C sampleAttempt denies sample order from old bag and leaves stock unchanged. |
 | 20.004 | Preserve existing data until approval. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 | 20.005 | Do not generate fake product photos for real products. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 | 20.006 | Do not invent actual product prices, weights, purity or stock. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
@@ -661,7 +661,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 20.009 | Allow Excel import. | Verified | lib/admin.tsx ProductEditor + API POST | A import/demo + C · A/C HTTP: dedicated workbook template imports one draft per row and rejects formulas |
 | 20.010 | Allow bulk photo management. | Verified | ProductEditor + ProductPhotoPicker | B upload, edit, publish, A creationRequest and six-file fixture. |
 | 20.011 | Provide product completeness indicators. | Verified | lib/admin.tsx Admin products | A catalogue. Missing photo and completed photo/description/variant labels rendered. |
-| 20.012 | Do not permanently delete existing sample products without owner approval. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 20.012 | Do not permanently delete existing sample products without owner approval. | Verified | Page published + API POST archive-samples, bag and checkout | A archive requires owner and confirmation, preserved counts. C sampleAttempt denies sample order from old bag and leaves stock unchanged. |
 
 ### મૂળ ફેઝ 21
 

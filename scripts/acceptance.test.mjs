@@ -611,6 +611,18 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     }
     assert.throws(()=>execFileSync(process.execPath,['scripts/shop.mjs','migrate'],
       {env:{...env,SHOP_DEMO_DB:env.SHOP_DB},stdio:'pipe'}));
+    const archive={back:'/admin/products',confirm:'1'};
+    assert.equal((await send(shopper,'/api/admin/archive-samples',archive)).status,401);
+    const beforeArchive=dbView();
+    const sampleCount=beforeArchive.prepare('SELECT count(*) n FROM products WHERE is_sample=1').get().n;
+    beforeArchive.close();
+    assert.ok(sampleCount>0);
+    assert.match((await send(owner,'/api/admin/archive-samples',{back:archive.back})).headers.get('location'),/error=/);
+    await send(owner,'/api/admin/archive-samples',archive);
+    const archived=dbView();
+    assert.equal(archived.prepare("SELECT count(*) n FROM products WHERE is_sample=1 AND status='archived'").get().n,sampleCount);
+    assert.equal(archived.prepare('SELECT status FROM products WHERE id=?').get(id).status,'published');
+    archived.close();
     const stolen=new Map(owner);
     await send(owner,'/api/admin/logout',{});
     assert.equal(location(await send(stolen,orderPath)),'/admin/login');

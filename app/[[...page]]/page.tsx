@@ -21,7 +21,7 @@ import { Icon } from '../../lib/icon';
 export const dynamic='force-dynamic';
 type Query=Record<string,string|undefined>;
 type Product={id:number;name:string;slug:string;category:string;price:number;description:string;featured:number;bestseller:number;is_sample:number;pricing:string|null;specifications:string;collection:keyof typeof curatedCollections|null;sku:string;gross_weight:number|null;net_weight:number|null;purity:number|null;hallmark:string};
-const published=():Product[]=>all("SELECT * FROM products WHERE status='published' ORDER BY id DESC");
+const published=():Product[]=>all("SELECT * FROM products WHERE status='published' AND (?=0 OR is_sample=0) ORDER BY id DESC",Number(checkoutMode()==='cod'));
 const hidden=(name:string,value:string|number)=><input type="hidden" name={name} value={value}/>;
 const productLink=(p:Product)=>'/products/'+p.slug;
 const categoryLink=(slug:string)=>'/collections/'+slug;
@@ -53,7 +53,7 @@ function Grid({items,back,saved}:{items:Product[];back:string;saved:Set<number>}
     const sizes=variants(product.id);
     return <article className="card" key={product.id}>
       <a href={productLink(product)}><Photo product={product}/></a><div className="save"><Save product={product} back={back} saved={saved}/></div>
-      <a className="product-name" href={productLink(product)}>{product.name}</a><p>{money(product.price)}</p>
+      <a className="product-name" href={productLink(product)}>{product.name}</a>{Boolean(product.is_sample)&&<small className="tag">Sample catalogue</small>}<p>{money(product.price)}</p>
       {sizes.length===1&&sizes[0].size==='Standard'&&sizes[0].stock>0?<form action="/api/bag/add" method="post">{hidden('back',back)}{hidden('variant',sizes[0].id)}{hidden('quantity',1)}<button className="outline with-icon"><Icon name="cart-plus"/>Add to bag</button></form>:
         <a className="button outline" href={productLink(product)}>{sizes.some(v=>v.stock>0)?'Choose size':'View product'}</a>}
     </article>;
@@ -134,6 +134,7 @@ export async function generateMetadata({params}:{params:Promise<{page?:string[]}
     indexable=!route || Boolean(name);
     if (!route) description='Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse collections, new arrivals and showroom details.';
   }
+  if (name && !description) description=name+' at Varsha Silver, Nikol, Ahmedabad. Browse our silver jewellery or contact the showroom.';
   const title=name ? name+' | Varsha Silver' : 'Varsha Silver | Silver Jewellery in Nikol, Ahmedabad';
   const canonical=site && indexable ? new URL('/'+path.map(encodeURIComponent).join('/'),site).href : undefined;
   return {
@@ -164,9 +165,9 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   const count=Object.values(bag).reduce((sum,value)=>sum+value,0);
   const offer=mode==='disabled'?0:promotion(s,jar.get('varsha_offer')?.value);
   const lines=Object.entries(bag).map(([id,quantity])=>{
-    const row=get('SELECT v.size,v.stock,v.active,p.name,p.slug,p.price,p.pricing,p.status FROM variants v JOIN products p ON p.id=v.product WHERE v.id=?',Number(id));
+    const row=get('SELECT v.size,v.stock,v.active,p.name,p.slug,p.price,p.pricing,p.is_sample,p.status FROM variants v JOIN products p ON p.id=v.product WHERE v.id=?',Number(id));
     if (row) row.price=offerPrice(row.price,Boolean(row.pricing),offer);
-    const available=Boolean(row?.active&&row.status==='published'&&row.stock>=quantity);
+    const available=Boolean(row?.active&&row.status==='published'&&row.stock>=quantity&&!(mode==='cod'&&row.is_sample));
     return {id,quantity,row,available};
   });
   const ready=lines.length>0&&lines.every(line=>line.available);
@@ -294,7 +295,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         ]
       }}/>}<p className="crumb"><a href="/">Home</a> / <a href={categoryLink(product.category)}>{category?.name}</a> / {product.name}</p>
       <div className="product-detail"><div><ProductGallery images={gallery.map(photo=>({id:photo.id,src:photoUrl(photo),thumb:photoThumb(photo),alt:photo.alt}))}/>{video&&<video className="product-video" controls playsInline preload="none" aria-label={product.name+' video'} src={'/api/video/'+product.id}/>}</div>
-        <div><h1>{product.name}</h1><p className="price">{money(product.price)}</p>
+        <div><h1>{product.name}</h1>{Boolean(product.is_sample)&&<p className="tag">Sample item · not available for live orders</p>}<p className="price">{money(product.price)}</p>
         {breakdown?.final===product.price&&<details><summary>Price breakdown</summary><dl>
           <dt>Silver value</dt><dd>{money(breakdown.silver)}</dd><dt>Making charges</dt><dd>{money(breakdown.making)}</dd>
           {breakdown.extra>0&&<><dt>Additional charges</dt><dd>{money(breakdown.extra)}</dd></>}
@@ -370,7 +371,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   } else if (route==='order-confirmation') {
     const order=slug&&/^[a-f0-9]{64}$/.test(slug)&&get('SELECT id,number,subtotal,shipping,mode,payment_method,payment,fulfilment,courier,tracking,delivery_method FROM orders WHERE secret=?',slug);
     if (!order) notFound();
-    const fulfilmentLabels: Record<string,string>={pending:'Order received',processing:'Processing',packed:'Packed',shipped:'Shipped',delivered:'Delivered',cancelled:'Cancelled'};
+    const fulfilmentLabels: Record<string,string>={pending:'Order received',confirmed:'Confirmed',processing:'Processing',packed:'Packed',shipped:'Shipped',delivered:'Delivered',cancelled:'Cancelled'};
     const orderSupport=whatsappUrl(s,(s.orderMessage||'Can you confirm the status of my order?')+' '+order.number+'.');
     const isDemo=order.mode==='demo';
     const isCod=order.payment_method==='cod';

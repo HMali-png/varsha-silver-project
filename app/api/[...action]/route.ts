@@ -701,7 +701,7 @@ export async function POST(req:NextRequest,{params}:Context) {
         });
       } else if (action==='order') {
         const fulfilment=clean(form,'fulfilment');
-        if (!['processing','packed','shipped','delivered','cancelled'].includes(fulfilment)) fail('Choose a fulfilment status.');
+        if (!['confirmed','processing','packed','shipped','delivered','cancelled'].includes(fulfilment)) fail('Choose a fulfilment status.');
         transaction(() => {
           const id=Number(form.get('id'));
           const order=get('SELECT * FROM orders WHERE id=?',id);
@@ -711,6 +711,8 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (order.fulfilment==='cancelled' && fulfilment!=='cancelled') fail('Cancelled orders cannot be reopened.');
           if (order.delivery_method==='pickup' && fulfilment==='shipped')
             fail('Showroom pickup cannot be shipped.');
+          if (fulfilment==='confirmed' && !['pending','confirmed'].includes(order.fulfilment))
+            fail('An order in progress cannot return to confirmed.');
           if (order.fulfilment==='packed' && fulfilment==='processing')
             fail('A packed order cannot move back to processing.');
           const terminal=order.fulfilment==='delivered';
@@ -726,7 +728,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           }
           run("UPDATE orders SET fulfilment=?,courier=?,tracking=?,delivered_at=CASE WHEN ?='delivered' THEN coalesce(delivered_at,?) ELSE delivered_at END WHERE id=?",
             fulfilment,clean(form,'courier'),clean(form,'tracking'),fulfilment,new Date().toISOString(),id);
-          recordOwnerActivity('Update fulfilment','order',id);
+          recordOwnerActivity('Update fulfilment: '+fulfilment,'order',id);
         });
       } else if (action==='order-adjustment') {
         const id=Number(form.get('id'));
@@ -752,7 +754,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           let replacement:number|null=null;
           const restock=kind==='cancel' || form.has('restock');
           if (kind==='cancel') {
-            if (order.payment==='paid' || !['pending','processing','packed'].includes(order.fulfilment)) fail('Cancel only unpaid items before shipment.');
+            if (order.payment==='paid' || !['pending','confirmed','processing','packed'].includes(order.fulfilment)) fail('Cancel only unpaid items before shipment.');
             const total=get('SELECT coalesce(sum(quantity),0) AS quantity FROM order_items WHERE order_id=?',id).quantity;
             const cancelled=get("SELECT coalesce(sum(quantity),0) AS quantity FROM order_adjustments WHERE order_id=? AND kind='cancel'",id).quantity;
             if (cancelled+quantity>=total) fail('Use the full cancellation action to cancel all items.');
@@ -852,8 +854,9 @@ export async function POST(req:NextRequest,{params}:Context) {
       const bag=readBag(req);
       const id=String(Number(form.get('variant')));
       const quantity=Number(form.get('quantity'));
-      const current=get("SELECT variants.stock FROM variants JOIN products ON products.id=variants.product WHERE variants.id=? AND variants.active=1 AND products.status='published'",Number(id));
+      const current=get("SELECT variants.stock,products.is_sample FROM variants JOIN products ON products.id=variants.product WHERE variants.id=? AND variants.active=1 AND products.status='published'",Number(id));
       const next=action==='set'?quantity:(bag[id]||0)+quantity;
+      if (next>0 && current?.is_sample && checkoutMode()==='cod') fail('Sample items cannot be ordered.');
       if (!bounded(quantity,99) || !bounded(next,99) || (next>0 && (!current || current.stock<next))) fail('That quantity is no longer available.');
       if (next===0) delete bag[id];
       else bag[id]=next;
@@ -937,7 +940,8 @@ export async function POST(req:NextRequest,{params}:Context) {
         if (!entries.length) fail('Your bag is empty.');
         let subtotal=0;
         const lines=entries.map(([id,quantity])=>{
-          const row=get("SELECT v.stock,v.size,p.name,p.price,p.purchase_cost,p.pricing FROM variants v JOIN products p ON p.id=v.product WHERE v.id=? AND v.active=1 AND p.status='published'",Number(id));
+          const row=get("SELECT v.stock,v.size,p.name,p.price,p.purchase_cost,p.pricing,p.is_sample FROM variants v JOIN products p ON p.id=v.product WHERE v.id=? AND v.active=1 AND p.status='published'",Number(id));
+          if (row?.is_sample && orderMode==='live') fail('Sample items cannot be ordered.');
           if (!row || row.stock<quantity) return fail('Stock changed. Update your bag before checking out.');
           row.price=offerPrice(row.price,Boolean(row.pricing),offer);
           subtotal+=row.price*quantity;

@@ -24,7 +24,7 @@ export function salesReport(from?: string, to?: string) {
   const endTime=new Date(new Date(end+'T00:00:00+05:30').valueOf()+86_400_000).toISOString();
   const sales=get(`SELECT
     count(*) AS orders,
-    count(*) FILTER (WHERE fulfilment IN ('pending','processing','packed','shipped')) AS pending,
+    count(*) FILTER (WHERE fulfilment IN ('pending','confirmed','processing','packed','shipped')) AS pending,
     count(*) FILTER (WHERE fulfilment='delivered') AS delivered,
     count(*) FILTER (WHERE fulfilment='cancelled') AS cancelled,
     coalesce(sum(subtotal+shipping-coalesce((SELECT sum(amount) FROM order_adjustments a WHERE a.order_id=orders.id AND a.kind='cancel'),0)) FILTER (WHERE payment_method='cod' AND payment='pending' AND fulfilment<>'cancelled'),0) AS outstanding

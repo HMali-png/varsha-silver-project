@@ -74,6 +74,7 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const bag = await send('/api/bag/add', { variant: variant.id, quantity: 1, back: '/cart' });
     assert.equal(bag.status, 303);
     cookie = bag.headers.get('set-cookie').split(';')[0];
+    assert.match(await (await send('/products/moonstone-ring')).text(),/Sample item/);
     const disabled = await send('/checkout');
     assert.equal(disabled.status, 200);
     const browse = await disabled.text();
@@ -88,6 +89,13 @@ test('production defaults to browsing and explicit cash on delivery records one 
 
     await stop(app);
     await start('cod');
+    const sampleAttempt=await send('/api/checkout/place',{...delivery,mode:'cod',request:randomBytes(32).toString('hex')});
+    assert.match(decodeURIComponent(sampleAttempt.headers.get('location')),/Sample items/);
+    assert.equal(stock(),variant.stock);
+    assert.deepEqual(orders(),[]);
+    assert.equal((await send('/products/moonstone-ring')).status,404);
+    assert.match(decodeURIComponent((await send('/api/bag/add',{variant:variant.id,quantity:'1'})).headers.get('location')),/Sample items/);
+    db.prepare("UPDATE products SET is_sample=0 WHERE slug='moonstone-ring'").run();
     const checkout = await send('/checkout');
     assert.equal(checkout.status, 200);
     const html = await checkout.text();
@@ -95,6 +103,14 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.match(html, /name="mode" value="cod"/);
     const request = html.match(/name="request" value="([a-f0-9]{64})"/)?.[1];
     assert.ok(request);
+    db.prepare("UPDATE settings SET value='75.25' WHERE key='shippingFee'").run();
+    db.prepare("UPDATE settings SET value='100000' WHERE key='freeShippingThreshold'").run();
+    const withFee=await (await send('/checkout')).text();
+    assert.ok(withFee.includes('75.25'));
+    db.prepare("UPDATE settings SET value='1' WHERE key='freeShippingThreshold'").run();
+    const withoutFee=await (await send('/checkout')).text();
+    assert.ok(!withoutFee.includes('75.25'));
+    db.prepare("UPDATE settings SET value='0' WHERE key IN ('shippingFee','freeShippingThreshold')").run();
     const stale = await send('/api/checkout/place', { ...delivery, request, mode: 'demo' });
     assert.equal(stale.status, 303);
     assert.match(decodeURIComponent(stale.headers.get('location')), /Checkout has changed/);
@@ -168,7 +184,7 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(orders()[0].payment,'pending');
     const reserved=async()=> (await (await send('/admin/inventory')).text()).replaceAll('<!-- -->','');
     assert.match(await reserved(),/Reserved stock \(1 units\)/);
-    for(const fulfilment of ['processing','packed']) {
+    for(const fulfilment of ['confirmed','processing','packed']) {
       const response=await send('/api/admin/order',{...paymentFields,fulfilment});
       assert.equal(new URL(response.headers.get('location'),origin).search,'');
       assert.equal(orders()[0].fulfilment,fulfilment);
@@ -181,6 +197,9 @@ test('production defaults to browsing and explicit cash on delivery records one 
     for (const [key,value] of [['whatsapp','919999999999'],['orderMessage','Check order progress']])
       db.prepare('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,value);
     assert.match(await reserved(),/Reserved stock \(0 units\)/);
+    const timeline=await (await send(adminPath)).text();
+    assert.ok(timeline.indexOf('Update fulfilment: confirmed')>0);
+    assert.ok(timeline.indexOf('Update fulfilment: packed')>timeline.indexOf('Update fulfilment: confirmed'));
     const tracking = await (await send(receiptPath)).text();
     assert.match(tracking,/Shipped/);
     const orderLink=tracking.match(/href="(https:\/\/wa\.me\/919999999999\?text=[^"]+)"/)[1];
@@ -204,7 +223,7 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.deepEqual(paid(),first);
     assert.match(await (await send(receiptPath)).text(),/Payment received/);
     assert.equal(db.prepare("SELECT count(*) n FROM owner_activity WHERE action='Record COD collection'").get().n,1);
-    assert.ok(db.prepare("SELECT count(*) n FROM owner_activity WHERE action='Update fulfilment'").get().n>=2);
+    assert.ok(db.prepare("SELECT count(*) n FROM owner_activity WHERE action LIKE 'Update fulfilment:%'").get().n>=2);
     const unit=db.prepare('SELECT price,unit_cost FROM order_items WHERE order_id=?').get(orderId);
     assert.equal(unit.unit_cost,12345);
     db.prepare("UPDATE products SET purchase_cost=90000 WHERE slug='moonstone-ring'").run();
@@ -449,11 +468,25 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(org.location['@type'],'JewelryStore');
     assert.ok(org.location.address);
     assert.ok(!('aggregateRating' in org.location));
+    const titles=new Set();
+    for (const path of ['/','/about','/contact','/faq','/collections','/collections/rings','/new-arrivals','/bestsellers','/products/moonstone-ring','/edits/wedding']) {
+      const res=await send(path);
+      assert.equal(res.status,200,path);
+      const doc=await res.text();
+      const title=doc.match(/<title>([^<]+)<\/title>/)?.[1];
+      assert.ok(title&&!titles.has(title),path);
+      titles.add(title);
+      assert.match(doc,/<meta name="description" content="[^"]+"/);
+      assert.ok(doc.includes('rel="canonical" href="https://shop.example.org'+path+'"'),path);
+      assert.match(doc,/property="og:image" content="https:\/\/shop.example.org\//);
+      assert.equal((doc.match(/<h1[ >]/g)||[]).length,1,path);
+      assert.ok(!/<img(?![^>]* alt=)/.test(doc),path);
+    }
     const sitemap=await (await send('/sitemap.xml')).text();
     assert.ok(sitemap.includes('https://shop.example.org/products/moonstone-ring'));
     assert.ok(sitemap.includes('https://shop.example.org/edits/wedding'));
     assert.doesNotMatch(sitemap,/\/admin|\/orders|\/checkout|\/cart/);
-    for (const path of ['/admin','/cart','/checkout']) {
+    for (const path of ['/admin','/admin/login','/cart','/checkout',receiptPath]) {
       const html=await (await send(path)).text();
       assert.ok(html.includes('noindex'),path);
       assert.ok(!html.includes('rel="canonical"'),path);

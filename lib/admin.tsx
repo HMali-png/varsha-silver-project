@@ -13,7 +13,7 @@ import { ProductPhotoPicker } from './product-photo-picker';
 import { AdminConnection,AdminMenu } from './admin-connection';
 
 type Query = Record<string,string|undefined>;
-const statuses = ['pending','processing','packed','shipped','delivered','cancelled'];
+const statuses = ['pending','confirmed','processing','packed','shipped','delivered','cancelled'];
 const paymentMethods: Record<string,string> = {demo:'Demo',cod:'Cash on delivery',online:'Online payment'};
 const hidden = (back:string,id?:number) => <><input type="hidden" name="back" value={back}/>{id && <input type="hidden" name="id" value={id}/>}</>;
 const formatDate = (value:string) => new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
@@ -22,17 +22,23 @@ function AdminAppLinks() {
 }
 function Dashboard() {
   const today=localDay();
-  const orders=all('SELECT mode,placed,payment,paid_at,fulfilment,subtotal,shipping FROM orders');
+  const start=new Date(today+'T00:00:00+05:30').toISOString();
+  const end=new Date(Date.parse(start)+86400000).toISOString();
+  const totals=all(`SELECT mode,
+    count(*) FILTER (WHERE placed>=? AND placed<?) AS daily,
+    count(*) FILTER (WHERE fulfilment IN ('pending','confirmed','processing','packed','shipped')) AS pending,
+    coalesce(sum(subtotal+shipping-coalesce((SELECT sum(a.amount) FROM order_adjustments a
+      WHERE a.order_id=o.id AND a.kind='cancel'),0)) FILTER
+      (WHERE payment='paid' AND fulfilment<>'cancelled' AND paid_at>=? AND paid_at<?),0) AS paid
+    FROM orders o GROUP BY mode`,start,end,start,end);
   const low=all("SELECT variants.size,variants.stock,products.name,products.id FROM variants JOIN products ON products.id=variants.product WHERE products.status='published' AND variants.active=1 AND variants.stock<=products.minimum_stock ORDER BY variants.stock,products.name");
   return <><h1>Dashboard</h1><p>{today} · Asia/Kolkata</p>
     {['live','demo'].map(mode=>{
-      const group=orders.filter(row=>row.mode===mode);
-      const daily=group.filter(row=>localDay(new Date(row.placed))===today);
-      const paidToday=group.filter(row=>row.payment==='paid' && row.paid_at && localDay(new Date(row.paid_at))===today);
+      const totalsForMode=totals.find(row=>row.mode===mode);
       return <section key={mode}><h2>{mode==='live'?'Live sales':'Demo orders'}</h2><div className="metrics">
-        <div><strong>{daily.length}</strong>Orders today</div>
-        <div><strong>{money(paidToday.reduce((total,row)=>total+row.subtotal+row.shipping,0))}</strong>Paid sales today</div>
-        <div><strong>{group.filter(row=>['pending','processing','packed','shipped'].includes(row.fulfilment)).length}</strong>Pending fulfilments</div>
+        <div><strong>{totalsForMode?.daily??0}</strong>Orders today</div>
+        <div><strong>{money(totalsForMode?.paid??0)}</strong>Paid sales today</div>
+        <div><strong>{totalsForMode?.pending??0}</strong>Pending fulfilments</div>
       </div></section>;
     })}
     <section><h2>Low-stock variants <small>{low.length}</small></h2>{low.length ? <ul>{low.map(row=><li key={row.id+':'+row.size}><a href={'/admin/products/'+row.id}>{row.name}</a> · {row.size} · {row.stock===0?'Out of stock':row.stock+' left'}</li>)}</ul>:<p>No variants are at or below their minimum stock.</p>}</section>
@@ -193,7 +199,7 @@ function Inventory({q}:{q:Query}) {
     SELECT sum(a.quantity) FROM order_adjustments a WHERE a.order_id=i.order_id AND a.line_key=i.line_key AND a.kind='cancel'
   ),0)) AS units FROM order_items i JOIN orders o ON o.id=i.order_id
     JOIN variants v ON v.id=i.variant JOIN products p ON p.id=v.product
-    WHERE o.mode='live' AND o.fulfilment IN ('pending','processing','packed')
+    WHERE o.mode='live' AND o.fulfilment IN ('pending','confirmed','processing','packed')
     GROUP BY v.id HAVING units>0 ORDER BY p.sku,v.size`);
   return <><h1>Inventory receipts</h1>
     <details><summary>Reserved stock ({reserved.reduce((sum,row)=>sum+row.units,0)} units)</summary>
@@ -302,7 +308,7 @@ function Orders({id,q}:{id?:string,q:Query}) {
     const adjustments=orderAdjustments(order.id);
     const cancelled=adjustments.filter(row=>row.kind==='cancel').reduce((sum,row)=>sum+row.amount,0);
     const due=order.subtotal+order.shipping-cancelled;
-    const beforeShipment=['pending','processing','packed'].includes(order.fulfilment);
+    const beforeShipment=['pending','confirmed','processing','packed'].includes(order.fulfilment);
     const delivered=order.fulfilment==='delivered';
     const cod=order.mode==='live' && order.payment_method==='cod';
     const paidCod=cod && order.payment==='paid';
@@ -316,6 +322,11 @@ function Orders({id,q}:{id?:string,q:Query}) {
           ORDER BY placed DESC,id DESC`,customer.email,customer.phone).map(item=>
           <li key={item.id}><a href={'/admin/orders/'+item.id}>{item.number}</a> · {formatDate(item.placed)} · {item.fulfilment}</li>)}</ul>
       </details>}
+      <details className="print-hide"><summary>Order history</summary>
+        <p>{formatDate(order.placed)} · Order received</p>
+        {all("SELECT id,action,recorded FROM owner_activity WHERE entity='order' AND object_id=? ORDER BY id",order.id)
+          .map(entry=><p key={entry.id}>{formatDate(entry.recorded)} · {entry.action}</p>)}
+      </details>
       <details className="print-hide"><summary>Private owner notes</summary>
         {all('SELECT body,recorded FROM order_notes WHERE order_id=? ORDER BY id DESC',order.id).map(row=><p key={row.recorded}>{formatDate(row.recorded)} · {row.body}</p>)}
         <form className="panel stack" action="/api/admin/order-note" method="post">
