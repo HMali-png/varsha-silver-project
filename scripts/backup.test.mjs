@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {mkdtempSync,rmSync,readdirSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {DatabaseSync} from 'node:sqlite';
+import {setTimeout as delay} from 'node:timers/promises';
+import {scheduleBackups} from './backup-schedule.mjs';
+
+test('scheduled local snapshots restore correctly, enforce retention and skip a recent snapshot', {timeout:30000},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'varsha-rotation-'));
+  const env={...process.env,SHOP_DB:join(dir,'shop.sqlite'),SHOP_CHECKOUT_MODE:'disabled',
+    SHOP_BACKUP_DIR:join(dir,'private'),SHOP_BACKUP_RETENTION:'2'};
+  let stop;
+  t.after(()=>{stop?.();rmSync(dir,{recursive:true,force:true});});
+  execFileSync(process.execPath,['scripts/shop.mjs','seed'],{env});
+  assert.throws(()=>scheduleBackups({...env,SHOP_BACKUP_DIR:'public'}),/private directory/);
+  assert.throws(()=>scheduleBackups({...env,SHOP_CHECKOUT_MODE:'demo'}),/demo/);
+  await new Promise(done=>{
+    let count=0;
+    stop=scheduleBackups(env,{interval:75,poll:30,onSuccess:()=>{
+      if (++count===3){stop();done();}
+    }});
+  });
+  const files=readdirSync(env.SHOP_BACKUP_DIR);
+  assert.equal(files.length,2);
+  stop=scheduleBackups(env,{poll:25});
+  await delay(350);
+  stop();
+  assert.deepEqual(readdirSync(env.SHOP_BACKUP_DIR),files);
+  for (const file of files){
+    const db=new DatabaseSync(join(env.SHOP_BACKUP_DIR,file),{readOnly:true});
+    try{
+      assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+      assert.equal(db.prepare('SELECT count(*) n FROM products').get().n,40);
+      assert.equal(db.prepare('PRAGMA user_version').get().user_version,22);
+      for(const [sql,index] of [
+        ["SELECT amount FROM order_adjustments WHERE order_id=1 AND line_key=1 AND kind='return'",'adjustments_by_line'],
+        ["SELECT number FROM orders WHERE mode='live' AND payment='paid' AND paid_at>'2025'",'orders_by_payment_date'],
+        ["SELECT delta FROM stock_movements WHERE recorded>'2025' ORDER BY recorded,id",'movements_by_date'],
+        ["SELECT action FROM owner_activity WHERE entity='product' AND object_id=1 ORDER BY id",'owner_activity_by_object']
+      ]) assert.ok(db.prepare('EXPLAIN QUERY PLAN '+sql).all().some(row=>row.detail.includes(index)),index);
+      assert.equal(db.prepare('SELECT count(*) n FROM photos').get().n,40);
+    } finally {db.close();}
+  }
+});

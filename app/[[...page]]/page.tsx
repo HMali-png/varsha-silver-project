@@ -1,3 +1,4 @@
+import {storeLabels} from '../../lib/store-labels';
 import Image from 'next/image';
 import { publicSpecFields, readSpecs } from '../../lib/product-specs';
 import { RecentlyViewed } from '../../lib/recently-viewed';
@@ -73,29 +74,33 @@ function Showroom({s}:{s:Record<string,string>}) {
   const support=whatsappUrl(s,'Hello Varsha Silver, I have a question about the showroom.');
   return <section className="showroom"><div><h2>Visit our Nikol showroom</h2><p>{s.address}</p><p>{s.hours} · <a href={phoneLink(s.phone)}>{s.phone}</a></p>{support&&<p><a href={support}>WhatsApp the showroom</a></p>}</div><a className="button with-icon" href={showroomMap}><Icon name="geo-alt"/>Get directions</a></section>;
 }
-function Frame({children,bagPreview,mode,s,q}:{children:ReactNode;bagPreview:ReactNode;mode:CheckoutMode;s:Record<string,string>;q:Query}) {
+function Frame({children,bagPreview,mode,s,q,language,back}:{language:'gu'|'en';back:string;children:ReactNode;bagPreview:ReactNode;mode:CheckoutMode;s:Record<string,string>;q:Query}) {
   const instagram=instagramLink(s.instagram);
+  const text=storeLabels[language];
   const categoryLinks=categories().map(row=><a href={categoryLink(row.slug)} key={row.slug}>{row.name}</a>);
-  return <><div className="announcement">{mode==='demo'?'Preview catalogue · Demo checkout':mode==='cod'?'Cash on delivery available':'Browse the catalogue · Online orders are currently closed'}</div><header className="shophead"><div className="head-inner">
+  return <><div className="announcement"><span lang={language}>{mode==='demo'?text.demo:mode==='cod'?text.cod:text.browse}</span>
+      {back&&<form method="post" action="/api/language/change">{hidden('back',back)}
+        <button name="language" value={language==='gu'?'en':'gu'} lang={language==='gu'?'en':'gu'}>{language==='gu'?'English':'ગુજરાતી'}</button>
+      </form>}</div><header className="shophead"><div className="head-inner">
     <Brand/>
-    <form action="/search" className="search"><input name="q" aria-label="Search jewellery" placeholder="Search jewellery" defaultValue={q.q}/><button className="with-icon"><Icon name="search"/>Search</button></form>
-    <div className="head-links"><a className="with-icon header-action" href="/wishlist" aria-label="Wishlist"><Icon name="heart"/><span className="header-action-text">Wishlist</span></a>{bagPreview}</div>
-  </div><nav aria-label="Shop navigation">
-    <details className="desktop-shop-nav"><summary>Shop by category</summary><div className="dropdown">{categoryLinks}<a href="/collections">All collections</a></div></details>
-    <a className="desktop-shop-nav" href="/new-arrivals">New arrivals</a><a className="desktop-shop-nav" href="/bestsellers">Bestsellers</a><a className="desktop-shop-nav" href="/contact">Showroom</a>
+    <form action="/search" className="search"><input name="q" aria-label={text.searchLabel} placeholder={text.searchLabel} defaultValue={q.q}/><button className="with-icon"><Icon name="search"/>{text.search}</button></form>
+    <div className="head-links"><a className="with-icon header-action" href="/wishlist" aria-label="Wishlist"><Icon name="heart"/><span className="header-action-text">{text.wishlist}</span></a>{bagPreview}</div>
+  </div><nav aria-label="Shop navigation" lang={language}>
+    <details className="desktop-shop-nav"><summary>{text.categories}</summary><div className="dropdown">{categoryLinks}<a href="/collections">{text.all}</a></div></details>
+    <a className="desktop-shop-nav" href="/new-arrivals">{text.arrivals}</a><a className="desktop-shop-nav" href="/bestsellers">{text.best}</a><a className="desktop-shop-nav" href="/contact">{text.showroom}</a>
     <MobileShopMenu>
-      <a href="/new-arrivals">New arrivals</a><a href="/bestsellers">Bestsellers</a><a href="/contact">Showroom</a>
-      <h3>Shop by category</h3>
-      <a href="/collections">All collections</a>{categoryLinks}
+      <a href="/new-arrivals">{text.arrivals}</a><a href="/bestsellers">{text.best}</a><a href="/contact">{text.showroom}</a>
+      <h3>{text.categories}</h3>
+      <a href="/collections">{text.all}</a>{categoryLinks}
     </MobileShopMenu>
   </nav></header>
   {q.error&&<p className="wrap error" role="alert">{q.error}</p>}{children}
   <footer><div><Brand/><p>{s.address}</p><a href={phoneLink(s.phone)}>{s.phone}</a></div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{Object.entries(optionalPolicies).map(([key,label])=>s[key]?.trim()&&<a key={key} href={'/policies/'+key}>{label}</a>)}{instagram&&<a className="with-icon"  href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer>
-    <nav className="shop-bottom" aria-label="Mobile shortcuts">
-      <a href="/"><Icon name="house"/>Home</a>
-      <a href="/collections"><Icon name="grid"/>Shop</a>
-      <a href="/wishlist"><Icon name="heart"/>Wishlist</a>
-      <a href="/cart"><Icon name="cart"/>Bag</a>
+    <nav className="shop-bottom" aria-label="Mobile shortcuts" lang={language}>
+      <a href="/"><Icon name="house"/>{text.home}</a>
+      <a href="/collections"><Icon name="grid"/>{text.shop}</a>
+      <a href="/wishlist"><Icon name="heart"/>{text.wishlist}</a>
+      <a href="/cart"><Icon name="cart"/>{text.bag}</a>
     </nav></>;
 }
 export async function generateMetadata({params}:{params:Promise<{page?:string[]}>}):Promise<Metadata> {
@@ -150,6 +155,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   const path=(await params).page||[];
   const q=Object.fromEntries(Object.entries(await searchParams).map(([key,value])=>[key,Array.isArray(value)?value[0]:value]));
   const jar=await cookies();
+  const language=jar.get('varsha_language')?.value==='gu'?'gu':'en';
+  const text=storeLabels[language];
   if (path[0]==='admin') return <Admin path={path} q={q} session={jar.get(sessionName)?.value}/>;
   const [route,slug]=path;
   if (path.length>2) notFound();
@@ -196,20 +203,20 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   if (!route) {
     const banner=s.bannerPhoto?'/api/banner':'/hero.png';
     const sections=[
-      {id:'featured',title:'Featured jewellery',url:'/collections',products:items.filter(p=>p.featured)},
-      {id:'new',title:'New arrivals',url:'/new-arrivals',products:items},
-      {id:'best',title:'Bestsellers',url:'/bestsellers',products:items.filter(p=>p.bestseller)}
+      {id:'featured',title:text.featured,url:'/collections',products:items.filter(p=>p.featured)},
+      {id:'new',title:text.arrivals,url:'/new-arrivals',products:items},
+      {id:'best',title:text.best,url:'/bestsellers',products:items.filter(p=>p.bestseller)}
     ].sort((a,b)=>Number(b.id===s.homeOrder)-Number(a.id===s.homeOrder));
-    content=<>{s.announcement&&<aside className="panel" aria-label="Announcement">{s.announcement}</aside>}<section className="hero"><div className="hero-copy"><p>THE VARSHA SILVER COLLECTION</p><h1>{s.banner}</h1><p>{s.bannerBody}</p><a className="button" href="/collections">Shop collections ↗</a></div><Image src={banner} unoptimized={Boolean(s.bannerPhoto)} alt={s.bannerPhoto?"Varsha Silver collection":"Silver jewellery arranged on plum velvet"} width={1536} height={1024} sizes="(max-width: 800px) 100vw, 58vw" loading="eager" fetchPriority="high"/></section>
-      <main className="wrap"><div className="split"><h2>Shop by category</h2><a href="/collections">All collections →</a></div><CategoryGrid items={items}/>
+    content=<>{s.announcement&&<aside className="panel" aria-label="Announcement">{s.announcement}</aside>}<section className="hero"><div className="hero-copy"><p>THE VARSHA SILVER COLLECTION</p><h1>{s.banner}</h1><p>{s.bannerBody}</p><a className="button" href="/collections">{text.explore} ↗</a></div><Image src={banner} unoptimized={Boolean(s.bannerPhoto)} alt={s.bannerPhoto?"Varsha Silver collection":"Silver jewellery arranged on plum velvet"} width={1536} height={1024} sizes="(max-width: 800px) 100vw, 58vw" loading="eager" fetchPriority="high"/></section>
+      <main className="wrap"><div className="split"><h2>{text.categories}</h2><a href="/collections">All collections →</a></div><CategoryGrid items={items}/>
       {sections.map(({id,title,url,products})=>products.length>0&&<section key={id}>
         <div className="split"><h2>{title}</h2><a href={url}>View all →</a></div>
         <Grid items={products.slice(0,4)} saved={saved} back="/"/>
       </section>)}
       <Showroom s={s}/></main></>;
-  } else if (route==='collections'&&!slug) content=<main className="wrap"><h1>Collections</h1>
+  } else if (route==='collections'&&!slug) content=<main className="wrap"><h1>{text.collections}</h1>
     <CategoryGrid items={items}/>
-    <section><h2>Shop by occasion</h2><div className="category-grid">
+    <section><h2>{text.occasion}</h2><div className="category-grid">
       {Object.entries(curatedCollections).map(([key,label])=>{
         const group=items.filter(p=>p.collection===key);
         if (!group.length) return null;
@@ -221,7 +228,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const category=categories().find(row=>row.slug===slug);
     const edit=route==='edits'&&slug&&Object.hasOwn(curatedCollections,slug) ? slug as keyof typeof curatedCollections : null;
     if ((route==='collections'&&!category)||(route==='edits'&&!edit)||(route!=='collections'&&route!=='edits'&&slug)) notFound();
-    const title=category?.name||(edit&&curatedCollections[edit])||({'bestsellers':'Bestsellers','new-arrivals':'New arrivals',search:'Search jewellery',wishlist:'Wishlist'} as Record<string,string>)[route];
+    const title=category?.name||(edit&&curatedCollections[edit])||({bestsellers:text.best,'new-arrivals':text.arrivals,search:text.searchLabel,wishlist:text.wishlist} as Record<string,string>)[route];
     const words=(q.q||'').toLowerCase().trim().split(/\s+/).filter(Boolean);
     let list=items.filter(p=>{
       if (category) return p.category===category.slug;
@@ -325,7 +332,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           {whatsapp&&<a href={whatsapp} rel="noreferrer">WhatsApp enquiry</a>}
           {custom&&<a href={custom} rel="noreferrer">Custom order enquiry</a>}
           {share&&<a href={share} rel="noreferrer">Share on WhatsApp</a>}</p></div>
-      </div><h2>Related jewellery</h2><Grid items={items.filter(p=>p.category===product.category&&p.id!==product.id).slice(0,4)} back={back} saved={saved}/> {recommended.length>0&&<section><h2>Recommended for you</h2>
+      </div><h2>{text.related}</h2><Grid items={items.filter(p=>p.category===product.category&&p.id!==product.id).slice(0,4)} back={back} saved={saved}/> {recommended.length>0&&<section><h2>{text.recommended}</h2>
         <Grid items={recommended} back={back} saved={saved}/></section>}
       <RecentlyViewed slug={product.slug} name={product.name}/></main>;
   } else if (route==='checkout'&&mode==='disabled') {
@@ -406,13 +413,13 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         {!isDemo&&slug&&<PrivacyRequest receipt={slug}/>}
       <div className="inline print-hide"><a className="button" href="/collections">Continue shopping</a>{orderSupport&&!isDemo&&<a href={orderSupport} rel="noreferrer">Ask about this order on WhatsApp</a>}</div>
     </main>;
-  } else if (route==='contact'&&!slug) content=<main className="wrap"><h1>Contact Varsha Silver</h1><Showroom s={s}/></main>;
+  } else if (route==='contact'&&!slug) content=<main className="wrap"><h1>{text.contact}</h1><Showroom s={s}/></main>;
   else if (route==='about'&&!slug) content=<main className="wrap prose"><h1>About Varsha Silver</h1><p>Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse the collections online or visit the showroom to compare pieces and ask about fit and availability.</p><a href="/contact">Find the showroom</a></main>;
   else if (route==='faq'&&!slug) content=<main className="wrap prose"><h1>Frequently asked questions</h1><h2>How do I choose a size?</h2><p>Choose from the sizes shown on the product page. Contact the showroom if you need help with fit.</p><h2>Can I place a real order online?</h2><p>{mode==='cod'?'Yes. Place your order online and pay on delivery.':mode==='demo'?'Online checkout is in demo mode. Call the showroom to ask about purchasing.':'Call the showroom to ask about purchasing.'}</p><h2>What are the showroom hours?</h2><p>{s.hours}</p></main>;
   else if (route==='policies'&&slug&&policyTitle(slug,s)) content=<main className="wrap prose"><h1>{policyTitle(slug,s)}</h1><p style={{whiteSpace:'pre-line'}}>{s[slug]}</p><a href="/contact">Contact the showroom</a></main>;
   else notFound();
   const home=!route ? publicOrigin() : null;
-  return <Frame bagPreview={bagPreview} mode={mode} s={s} q={q}>
+  return <Frame language={language} back={route==='order-confirmation'?'':back} bagPreview={bagPreview} mode={mode} s={s} q={q}>
     {home&&<JsonLd data={{
       '@context':'https://schema.org','@type':'Organization','@id':home.href+'#organization',
       name:'Varsha Silver',url:home.href,

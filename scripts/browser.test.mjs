@@ -163,6 +163,13 @@ try {
   await page.locator('.mobile-shop-menu summary').click();
   await page.locator('dialog.navigation-drawer[open]').waitFor({timeout:5000});
   await page.keyboard.press('Escape');
+  await page.goto(origin+'/');
+  await page.getByRole('button',{name:'ગુજરાતી'}).click();
+  await page.getByRole('button',{name:'English'}).waitFor({timeout:5000});
+  await page.getByRole('navigation',{name:'Mobile shortcuts'}).getByRole('link',{name:'ખરીદી'}).click();
+  await page.getByRole('heading',{name:'કલેક્શન',exact:true}).waitFor({timeout:5000});
+  await page.getByRole('button',{name:'English'}).click();
+  await page.getByRole('heading',{name:'Collections',exact:true}).waitFor({timeout:5000});
   await page.goto(origin+'/products/moonstone-ring');
   const history=page.getByRole('heading',{name:'Recently viewed'});
   await history.waitFor();

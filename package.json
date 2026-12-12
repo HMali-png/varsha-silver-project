@@ -13,9 +13,10 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/shop.mjs migrate",
     "db:seed": "node --env-file-if-exists=.env scripts/shop.mjs seed",
     "db:backup": "node --env-file-if-exists=.env scripts/shop.mjs backup",
+    "db:backup:watch": "node --env-file-if-exists=.env scripts/backup-schedule.mjs",
     "db:backup:auto": "node --env-file-if-exists=.env scripts/shop.mjs backup-auto",
     "owner:create": "node --env-file-if-exists=.env scripts/shop.mjs owner",
-    "test": "node --test scripts/acceptance.test.mjs scripts/checkout-mode.test.mjs scripts/pricing.test.mjs scripts/mock-ledger.test.mjs",
+    "test": "node --test scripts/acceptance.test.mjs scripts/checkout-mode.test.mjs scripts/pricing.test.mjs scripts/mock-ledger.test.mjs scripts/backup.test.mjs",
     "lint": "eslint app lib scripts *.mjs"
   },
   "dependencies": {

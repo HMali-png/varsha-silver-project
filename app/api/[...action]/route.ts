@@ -841,6 +841,13 @@ export async function POST(req:NextRequest,{params}:Context) {
       } else return error('Unknown action.',404);
       return redirect(origin,back);
     }
+    if (group==='language' && action==='change') {
+      const lang=clean(form,'language');
+      if (lang!=='en' && lang!=='gu') return error('Unknown language.',400);
+      const response=redirect(origin,back);
+      setCookie(response,'varsha_language',lang,2592000);
+      return response;
+    }
     if (group==='coupon' && action==='apply') {
       back='/cart';
       const code=clean(form,'code').toUpperCase();

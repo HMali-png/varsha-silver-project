@@ -110,6 +110,13 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(protectedHeaders.headers.get('x-frame-options'),'DENY');
     assert.equal(protectedHeaders.headers.get('x-content-type-options'),'nosniff');
     assert.match(protectedHeaders.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+    const localized=new Map();
+    await send(localized,'/api/language/change',{language:'gu',back:'/'});
+    const gu=await body(localized,'/');
+    assert.match(gu,/કલેક્શન જુઓ/);
+    assert.match(gu,/ઓર્ડર હાલમાં બંધ છે|ટેસ્ટ ઓર્ડર/);
+    await send(localized,'/api/language/change',{language:'en',back:'/'});
+    assert.match(await body(localized,'/'),/Shop collections/);
     const policyNames=['terms','exchange','refund','cancellation','payment'];
     for(const key of policyNames) assert.equal((await send(shopper,'/policies/'+key)).status,404);
     const policies=Object.fromEntries(policyNames.map(key=>[key,'Fixture <test> '+key]));

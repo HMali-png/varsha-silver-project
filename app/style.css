@@ -126,3 +126,6 @@ footer .brand .brand-metal, .adminshell .brand .brand-metal { color: #e6bdcd; }
   .adminshell aside nav a {display:flex;align-items:center;min-height:44px}
   .adminmain :is(input:not([type=checkbox]):not([type=hidden]),select,textarea) {min-height:44px;max-width:100%;min-width:0}
 }
+
+.announcement form {display:inline-block;margin-left:.8rem}
+.announcement button {padding:.2rem .55rem;background:transparent;color:inherit;border:1px solid currentColor;font:inherit;letter-spacing:normal}

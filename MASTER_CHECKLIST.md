@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 93, Implemented but not verified 154, Verified 417, Externally blocked 36, Not implemented 1. N/A 0. 59.49%. Provisional review.
+Partially implemented 89, Implemented but not verified 151, Verified 424, Externally blocked 36, Not implemented 1. N/A 0. 60.49%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -86,7 +86,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 01.040 | Google Maps integration | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A showroomMap expected maps.app.goo.gl link. |
 | 01.041 | Instagram integration | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A Instagram profile link and invalid input. |
 | 01.042 | WhatsApp integration | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A transparent + C orderLink. WhatsApp hrefs checked without sending. |
-| 01.043 | Support English and Gujarati where practical, with properly managed translations. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
+| 01.043 | Support English and Gujarati where practical, with properly managed translations. | Verified | lib/store-labels.ts + Page Frame + API POST language | B English to Gujarati to English switch on home and collections. A Gujarati shop status. Only primary labels, no claim of complete translation. |
 | 01.044 | Ensure every button and navigation link works correctly. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
 | 01.045 | Do not copy copyrighted assets from other jewellery websites. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
 
@@ -541,15 +541,15 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 16.001 | Audit the existing SQLite database. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.001 | Audit the existing SQLite database. | Verified | lib/db.mjs migrate + DB | A unique SKU and duplicate creation, C unique order request and receipt access. Restored integrity and FK passed. |
 | 16.002 | Database integrity. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.003 | Foreign key constraints. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
-| 16.004 | Unique constraints. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.004 | Unique constraints. | Verified | lib/db.mjs migrate + DB | A unique SKU and duplicate creation, C unique order request and receipt access. Restored integrity and FK passed. |
 | 16.005 | Database transactions. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
-| 16.006 | Indexes. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.006 | Indexes. | Verified | lib/db.mjs migrate + scripts/backup-schedule.mjs | scripts/backup.test.mjs. EXPLAIN uses four selected indexes. Three scheduled snapshots retained two, restart skipped a recent copy. Watcher requires running process. |
 | 16.007 | Query performance. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
-| 16.008 | Safe database migrations. | Verified | lib/db.mjs migrate | DB restored v20 to v21. All existing columns compared in both directions, integrity OK and zero FK failures. |
-| 16.009 | Automatic scheduled backups. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
+| 16.008 | Safe database migrations. | Verified | lib/db.mjs migrate | DB v20 restore through v22. Existing table values match in both directions. integrity_check ok, FK 0. |
+| 16.009 | Automatic scheduled backups. | Verified | lib/db.mjs migrate + scripts/backup-schedule.mjs | scripts/backup.test.mjs. EXPLAIN uses four selected indexes. Three scheduled snapshots retained two, restart skipped a recent copy. Watcher requires running process. |
 | 16.010 | Manual backup. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.011 | Product image backup. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.012 | Backup history. | Verified | scripts/shop.mjs backup-auto + lib/db.mjs | A retained. Three snapshots retain exactly two files. Both readable with six photos, integrity and FK checks. Same demo path denied. |
@@ -557,7 +557,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 16.014 | Backup integrity verification. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.015 | Restore testing. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.016 | Disaster recovery documentation. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
-| 16.017 | Data export. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
+| 16.017 | Data export. | Verified | API GET owner catalogue and reports | A CSV, workbook, PDF, unauthorized rejection. C extracted worksheet amounts. |
 | 16.018 | Keep demo, testing and production databases separated. | Verified | scripts/shop.mjs backup-auto + lib/db.mjs | A retained. Three snapshots retain exactly two files. Both readable with six photos, integrity and FK checks. Same demo path denied. |
 | 16.019 | Use consistent backups that account for SQLite WAL mode if enabled. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.020 | Never delete or overwrite the live database during tests. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
@@ -599,7 +599,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 18.002 | Optimized images. | Verified | Page Image + API thumbnailOf | A homepage, B images and Lighthouse default banner transfer 3132902 to 78006 bytes. |
 | 18.003 | Lazy loading. | Verified | Page Photo | A homepage checks lazy loading markup on product imagery. |
 | 18.004 | Efficient image thumbnails. | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
-| 18.005 | Efficient database queries. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 18.005 | Efficient database queries. | Verified | lib/db.mjs migrate v22 | scripts/backup.test.mjs query plans for line adjustments, payments, stock movements and owner history. |
 | 18.006 | Reduced unnecessary JavaScript. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
 | 18.007 | Optimized fonts. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
 | 18.008 | Appropriate caching. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
