@@ -233,6 +233,16 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.ok(methodSheet.includes('>cod<')&&methodSheet.includes('<v>'+((unit.price+shipping)/100)+'</v>'));
     const reports=await (await send('/admin/reports')).text();
     assert.match(reports,/Total received/);
+    const orderMetrics=async()=>{
+      const response=await send('/api/admin/reports.xlsx'+period);
+      const xml=strFromU8(unzipSync(new Uint8Array(await response.arrayBuffer()))['xl/worksheets/sheet1.xml']);
+      return Object.fromEntries([...xml.matchAll(/<t xml:space="preserve">([^<]+)<\/t><\/is><\/c><c r="B\d+"><v>([\d.-]+)<\/v>/g)].map(m=>[m[1],Number(m[2])]));
+    };
+    const counts=await orderMetrics();
+    assert.equal(counts.Orders,1);
+    assert.equal(counts.Delivered,1);
+    assert.equal(counts['Open fulfilments'],0);
+    assert.equal(counts['Pending COD amount'],0);
     const periods=[...reports.matchAll(/href="(\/admin\/reports\?from=\d{4}-\d\d-\d\d&amp;to=\d{4}-\d\d-\d\d)">(Today|This week|This month|This year)<\/a>/g)];
     assert.equal(periods.length,4);
     for (const [,href,label] of periods) {
@@ -358,6 +368,9 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.ok(JSON.parse(discountedOrder.customer).marketingAt);
     assert.equal((await send('/api/privacy/request',{receipt:partialPath.split('/').at(-1),kind:'optout'})).status,303);
     assert.equal(JSON.parse(db.prepare('SELECT customer FROM orders WHERE id=?').get(partialId).customer).marketingAt,undefined);
+    const openCounts=await orderMetrics();
+    assert.equal(openCounts['Open fulfilments'],1);
+    assert.equal(openCounts['Pending COD amount'],expectedUnit*2/100);
     const partialLine=db.prepare('SELECT line_key FROM order_items WHERE order_id=?').get(partialId).line_key;
     const partial={id:partialId,back:'/admin/orders/'+partialId,line:partialLine,quantity:'1',kind:'cancel',
       reason:'Isolated cancellation test',request:randomBytes(32).toString('hex'),confirm:'1'};
@@ -370,6 +383,7 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(stock(),variant.stock);
 
     assert.match(await reserved(),/Reserved stock \(0 units\)/);
+    assert.equal((await orderMetrics()).Cancelled,1);
     const automatic=await send('/api/admin/settings',{back:'/admin/settings',offerCode:'',offerPercent:'15'});
     assert.equal(new URL(automatic.headers.get('location'),origin).search,'');
     const offerBag=await send('/api/bag/set',{variant:variant.id,quantity:1,back:'/cart'});

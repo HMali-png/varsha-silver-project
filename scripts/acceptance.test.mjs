@@ -120,6 +120,14 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     }
     await send(owner,'/api/admin/settings',{back:'/admin/settings',...Object.fromEntries(policyNames.map(key=>[key,'']))});
     assert.equal((await send(shopper,'/policies/terms')).status,404);
+    const categoryForm={name:'ચાંદીની વીંટી',back:'/admin/categories'};
+    assert.equal((await send(shopper,'/api/admin/category',categoryForm)).status,401);
+    assert.equal(new URL((await send(owner,'/api/admin/category',categoryForm)).headers.get('location'),origin).search,'');
+    const categoryAdmin=await body(owner,'/admin/categories');
+    const slug=categoryAdmin.match(/value="(category-[a-f0-9]{12})"/)[1];
+    assert.match((await send(owner,'/api/admin/category',categoryForm)).headers.get('location'),/error=/);
+    await send(owner,'/api/admin/category',{...categoryForm,name:'Updated silver rings',slug});
+    assert.match(await body(shopper,'/collections/'+slug),/Updated silver rings/);
     const homepage=await body(shopper,'/');
     assert.match(homepage,/loading="lazy"/);
     assert.match(homepage,/Featured jewellery/);
@@ -161,6 +169,15 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const dashboard=await body(owner,'/admin');
     assert.match(dashboard,/Low-stock variants/);
     const dbView=()=>new DatabaseSync(env.SHOP_DEMO_DB,{readOnly:true});
+    const rotated=await sharp('public/catalogue/7.jpg').resize(640,320).withMetadata({orientation:6}).jpeg().toBuffer();
+    const orientationPath=location(await send(owner,'/api/admin/product',upload({...product,name:'Orientation fixture'},rotated,'portrait.jpg','image/jpeg')));
+    const orientationDB=dbView();
+    try {
+      const image=orientationDB.prepare('SELECT image FROM photos WHERE product=?').get(Number(orientationPath.split('/').at(-1))).image;
+      const meta=await sharp(image).metadata();
+      assert.deepEqual([meta.width,meta.height],[320,640]);
+      assert.equal(meta.exif,undefined);
+    } finally {orientationDB.close();}
     const formatPhotos=upload({...product,name:'Format test fixture'},
       await sharp('public/catalogue/1.jpg').resize(2200,1100).png().toBuffer(),'front.png','image/png');
     formatPhotos.append('image',new Blob([await sharp('public/catalogue/2.jpg').webp().toBuffer()],{type:'image/webp'}),'side.webp');
@@ -533,6 +550,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const changed=await body(owner,'/admin/pricing?rate=201');
     assert.equal(location(await send(owner,'/api/admin/silver-rate',{rate:'201',confirm:'1',revision:revisionFor(changed)})),'/admin/pricing');
     assert.match(await body(shopper,receipt),/\u20b91,500/);
+    assert.match(await body(owner,edit),/Record damaged stock/);
     const activities=await body(owner,'/admin/security');
     assert.match(activities,/Receive supplier stock/);
     for (const action of ['Update silver rate','Create supplier','Remove product photo','Update shop settings'])

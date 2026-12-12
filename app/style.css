@@ -118,3 +118,11 @@ footer .brand .brand-metal, .adminshell .brand .brand-metal { color: #e6bdcd; }
   footer:has(+ .shop-bottom) {margin-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
   html:has(.shop-bottom) {scroll-padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
 }
+
+.admin-toggle {display:none}
+@media screen and (max-width:760px) {
+  .adminshell .admin-toggle {display:block;min-height:44px;border:1px solid currentColor}
+  .adminshell .admin-toggle[aria-expanded=false]+nav {display:none}
+  .adminshell aside nav a {display:flex;align-items:center;min-height:44px}
+  .adminmain :is(input:not([type=checkbox]):not([type=hidden]),select,textarea) {min-height:44px;max-width:100%;min-width:0}
+}

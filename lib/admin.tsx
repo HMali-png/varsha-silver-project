@@ -10,7 +10,7 @@ import { categories, localDay, money, orderAdjustments, owner, sessionRemaining,
 import { Brand } from './brand';
 import { Icon } from './icon';
 import { ProductPhotoPicker } from './product-photo-picker';
-import { AdminConnection } from './admin-connection';
+import { AdminConnection,AdminMenu } from './admin-connection';
 
 type Query = Record<string,string|undefined>;
 const statuses = ['pending','processing','packed','shipped','delivered','cancelled'];
@@ -130,6 +130,11 @@ function ProductEditor({keyValue}:{keyValue:string}) {
       </form>}
     </section>}
     {movements.length>0&&<details><summary>Recent stock movements</summary><ul>{movements.map((row,index)=><li key={index}>{formatDate(row.recorded)} · {row.size} · {row.delta>0?'+':''}{row.delta} · {row.quantity} remaining · {row.reason}</li>)}</ul></details>}
+    {product&&<details><summary>Product activity</summary>
+      <ul>{all(`SELECT id,action,recorded FROM owner_activity
+        WHERE (entity='product' AND object_id=?) OR (entity='variant' AND object_id IN (SELECT id FROM variants WHERE product=?))
+        ORDER BY id DESC LIMIT 50`,product.id,product.id).map(row=><li key={row.id}>{formatDate(row.recorded)} · {row.action}</li>)}</ul>
+    </details>}
     {priceHistory.length>0&&<details><summary>Recent price history</summary><ul>{priceHistory.map((row,index)=><li key={index}>{formatDate(row.updated)} · {money(row.old_price)} → {money(row.new_price)} · {row.reason}</li>)}</ul></details>}
     {product&&<section><h2>Certificate photo</h2>
       <form className="panel fields" method="post" action="/api/admin/product-certificate" encType="multipart/form-data">
@@ -517,7 +522,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     if (!row) notFound();
     content=<><a href={'/admin/products/'+row.id}>← Edit product</a><h1>{row.name}</h1><p>{money(row.price)} · {row.status}</p><p>{row.description}</p><p>{variants(row.id).map(v=>v.size+' ('+v.stock+' available)').join(' · ')}</p><div className="photo-admin">{photos(row.id).map(photo=><img key={photo.id} src={photoUrl(photo)} alt={photo.alt} width="250" height="220"/>)}</div></>;
   } else notFound();
-  return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['suppliers','Suppliers'],['inventory','Inventory'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security'],['privacy','Privacy requests']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
+  return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><AdminMenu><nav id="owner-menu" aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['suppliers','Suppliers'],['inventory','Inventory'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security'],['privacy','Privacy requests']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav></AdminMenu>
     <a href="/">View storefront ↗</a><form action="/api/admin/logout" method="post"><button className="with-icon"><Icon name="box-arrow-right"/>Sign out</button></form></aside>
     <main className="adminmain"><AdminConnection remaining={sessionRemaining(session)}/>{q.error && <p className="error" role="alert">{q.error}</p>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
 }

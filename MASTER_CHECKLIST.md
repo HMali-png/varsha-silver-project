@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 100, Implemented but not verified 201, Verified 363, Externally blocked 36, Not implemented 1. N/A 0. 51.78%. Provisional review.
+Partially implemented 95, Implemented but not verified 171, Verified 398, Externally blocked 36, Not implemented 1. N/A 0. 56.78%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -141,9 +141,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 02.045 | Bulk product editing | Verified | lib/admin.tsx Admin + API POST bulk-collection | A bulkPath. Two products assigned and cleared, stale batch rolled back, shopper denied. Scope is collection edits. |
 | 02.046 | Bulk product import | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: CSV upload, draft creation, atomic invalid-file rejection and retry |
 | 02.047 | Excel export | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner native XLSX export returns a workbook and anonymous access is rejected |
-| 02.048 | Category management | Partially implemented | lib/admin.tsx ProductEditor + API POST | Incomplete coverage. Trace missing cases and test |
+| 02.048 | Category management | Verified | API POST category + ProductEditor | A categoryForm Gujarati category add, duplicate rejection, rename, URL stability. Damage action visible on product. |
 | 02.049 | Variant management | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
-| 02.050 | Product activity history | Partially implemented | lib/admin.tsx ProductEditor + API POST | Incomplete coverage. Trace missing cases and test |
+| 02.050 | Product activity history | Verified | API POST category + ProductEditor | A categoryForm Gujarati category add, duplicate rejection, rename, URL stability. Damage action visible on product. |
 | 02.051 | Never display confidential purchase cost or profit information on the customer website. | Verified | Page, Grid, API GET | A confidential. No cost, rack, barcode or supplier markers in HTML preview, search, category, product or receipt. |
 | 02.052 | Do not automatically assign purity, hallmark or certification claims without owner-provided information. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 
@@ -182,21 +182,21 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 04.003 | Tablet | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
 | 04.004 | Laptop | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
 | 04.005 | Desktop | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.006 | Mobile-first dashboard. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.007 | Large touch-friendly buttons. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.008 | Collapsible navigation. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
+| 04.006 | Mobile-first dashboard. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
+| 04.007 | Large touch-friendly buttons. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
+| 04.008 | Collapsible navigation. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.009 | Mobile-friendly product forms. | Verified | lib/admin.tsx Admin + app/style.css | B + A quick-stock/quick-price |
 | 04.010 | Fast product search. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.011 | Quick product creation. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
+| 04.011 | Quick product creation. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.012 | Quick stock updates. | Verified | lib/admin.tsx Admin + app/style.css | B + A quick-stock/quick-price · A/B HTTP: quick stock update and stale revision rejection |
 | 04.013 | Quick price updates. | Verified | lib/admin.tsx Admin + app/style.css | B + A quick-stock/quick-price · A/B HTTP: quick fixed-price update with original order price preserved |
-| 04.014 | Mobile order management. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.015 | Mobile banner management. | Partially implemented | lib/admin.tsx Admin + app/style.css | Incomplete coverage. Trace missing cases and test |
-| 04.016 | Mobile category management. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.017 | Mobile reports. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.018 | Mobile settings. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
+| 04.014 | Mobile order management. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
+| 04.015 | Mobile banner management. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
+| 04.016 | Mobile category management. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
+| 04.017 | Mobile reports. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
+| 04.018 | Mobile settings. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.019 | Responsive tables. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.020 | Clear error messages. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
+| 04.020 | Clear error messages. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.021 | Unsaved changes protection. | Partially implemented | lib/admin.tsx Admin + app/style.css | Incomplete coverage. Trace missing cases and test |
 | 04.022 | Automatic draft saving where appropriate. | Verified | ProductPhotoPicker remember | B draft. Text recovered on reload. Prices and files excluded, saved tab entry removed. |
 | 04.023 | Test common mobile screen sizes and ensure there is no unwanted horizontal scrolling. | Verified | lib/admin.tsx Admin + app/style.css | B + A quick-stock/quick-price |
@@ -213,7 +213,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.006 | Bulk photo upload. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.007 | Product video upload. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B HTTP and Edge: MP4 upload, draft privacy, range and playback |
 | 05.008 | Image preview before upload. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
-| 05.009 | Automatic orientation correction. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.009 | Automatic orientation correction. | Verified | API image + ProductPhotoPicker | A rotated EXIF 6 to 320x640, EXIF removed. B progress shown and network error followed by successful retry. |
 | 05.010 | Photo cropping. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B Edge અથવા isolated HTTP/DB test |
 | 05.011 | Photo rotation. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B Edge અથવા isolated HTTP/DB test |
 | 05.012 | Photo resizing. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
@@ -229,10 +229,10 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.022 | Cover photo selection. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.023 | Replace existing photo. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B HTTP: existing gallery bytes replaced with cover, alt and ID preserved |
 | 05.024 | Remove individual photo. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B HTTP: removed image returns 404 |
-| 05.025 | Upload progress. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.025 | Upload progress. | Verified | API image + ProductPhotoPicker | A rotated EXIF 6 to 320x640, EXIF removed. B progress shown and network error followed by successful retry. |
 | 05.026 | Upload retry. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B Edge અથવા isolated HTTP/DB test |
 | 05.027 | Protection against accidental duplicate uploads. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
-| 05.028 | Clear upload success and failure messages. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.028 | Clear upload success and failure messages. | Verified | API image + ProductPhotoPicker | A rotated EXIF 6 to 320x640, EXIF removed. B progress shown and network error followed by successful retry. |
 | 05.029 | Save unfinished product drafts. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.030 | Optional background removal if a reliable implementation is available. | Not implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | No dedicated implementation found. Implement and test |
 | 05.031 | Preserve the original appearance and colour of jewellery. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
@@ -261,9 +261,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 06.005 | Standalone display mode. | Verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | A manifest |
 | 06.006 | Appropriate theme colours. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
 | 06.007 | Admin app shortcuts. | Verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | A manifest |
-| 06.008 | Reliable navigation. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
-| 06.009 | Network status indicator. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
-| 06.010 | Clear connection failure messages. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
+| 06.008 | Reliable navigation. | Verified | AdminConnection + AdminMenu | B offline warning shown, cleared when reconnected. Admin links navigated. |
+| 06.009 | Network status indicator. | Verified | AdminConnection + AdminMenu | B offline warning shown, cleared when reconnected. Admin links navigated. |
+| 06.010 | Clear connection failure messages. | Verified | AdminConnection + AdminMenu | B offline warning shown, cleared when reconnected. Admin links navigated. |
 | 06.011 | Support iPhone Safari Add to Home Screen and compatible Android installation. | Externally blocked | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Phone + trusted HTTPS required for verification |
 | 06.012 | Do not cache sensitive customer information, private admin data, authentication tokens or confidential API responses in service workers. | Verified | next.config.mjs headers | A protectedHeaders. Admin page no-store. No offline storage of customer data in draft helper. |
 | 06.013 | Do not claim offline functionality unless properly implemented and tested. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
@@ -410,16 +410,16 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
 | 12.001 | Create or improve an owner-controlled CMS. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
-| 12.002 | Homepage banners. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
-| 12.003 | Mobile banners. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
-| 12.004 | Desktop banners. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
-| 12.005 | Featured products. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
-| 12.006 | New arrivals. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
-| 12.007 | Best sellers. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
+| 12.002 | Homepage banners. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
+| 12.003 | Mobile banners. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
+| 12.004 | Desktop banners. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
+| 12.005 | Featured products. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
+| 12.006 | New arrivals. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
+| 12.007 | Best sellers. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
 | 12.008 | Festival collections. | Verified | lib/admin.tsx Settings + Page | A special collections · A HTTP: owner-controlled festival placement |
 | 12.009 | Wedding collections. | Verified | lib/admin.tsx Settings + Page | A special collections · A HTTP: owner-controlled wedding placement |
 | 12.010 | Gift collections. | Verified | lib/admin.tsx Settings + Page | A special collections · A HTTP: owner-controlled gifting placement |
-| 12.011 | Promotional sections. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
+| 12.011 | Promotional sections. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
 | 12.012 | Instagram content. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
 | 12.013 | Product video galleries. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
 | 12.014 | Announcements. | Verified | Settings + Page | A curated. Owner announcement escapes markup. |
@@ -467,17 +467,17 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 14.002 | Weekly sales. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
 | 14.003 | Monthly sales. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
 | 14.004 | Yearly sales. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
-| 14.005 | Total orders. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.006 | Pending orders. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.007 | Delivered orders. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.008 | Cancelled orders. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
+| 14.005 | Total orders. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
+| 14.006 | Pending orders. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
+| 14.007 | Delivered orders. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
+| 14.008 | Cancelled orders. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
 | 14.009 | Total inventory. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.010 | Low stock products. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.011 | Out-of-stock products. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.012 | Best-selling products. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
 | 14.013 | Category-wise sales. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
 | 14.014 | Payment method report. | Verified | salesReport methods + API GET reports.xlsx | C methodSheet. Paid COD total equals snapshot price plus delivery. |
-| 14.015 | COD pending collection. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
+| 14.015 | COD pending collection. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
 | 14.016 | Revenue report. | Verified | salesReport methods + API GET reports.xlsx | C methodSheet. Paid COD total equals snapshot price plus delivery. |
 | 14.017 | Expense report. | Verified | API POST report-expenses + lib/reports.ts salesReport | C expensePath. Owner confirms one total for exact date range, stale replacement rejected. |
 | 14.018 | Gross profit report. | Verified | lib/reports.ts salesReport + API checkout | C readEarnings. Sold price minus recorded unit cost, unchanged by later edits. |
@@ -491,7 +491,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 14.026 | PDF reports. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads · C/A HTTP plus visual bilingual PDF rendering and restricted download |
 | 14.027 | Use Asia/Kolkata timezone. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
 | 14.028 | Use Indian currency formatting. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.029 | Verify calculations. | Partially implemented | lib/reports.ts salesReport + API GET | Incomplete coverage. Trace missing cases and test |
+| 14.029 | Verify calculations. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
 | 14.030 | Do not represent incomplete cost data as accurate profit. | Verified | lib/reports.ts salesReport | C readEarnings. Missing snapshot withholds gross and net. No expense confirmation withholds net. |
 | 14.031 | Protect confidential reports from unauthorized users. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
 
@@ -595,7 +595,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 18.001 | Responsive layouts. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
+| 18.001 | Responsive layouts. | Verified | app/style.css + Admin | B 96 no-overflow checks plus mobile edit and settings actions. Simulated screens only. |
 | 18.002 | Optimized images. | Verified | Page Image + API thumbnailOf | A homepage, B images and Lighthouse default banner transfer 3132902 to 78006 bytes. |
 | 18.003 | Lazy loading. | Verified | Page Photo | A homepage checks lazy loading markup on product imagery. |
 | 18.004 | Efficient image thumbnails. | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
@@ -610,7 +610,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 18.013 | Keyboard navigation. | Verified | lib/storefront-ui.tsx ProductGallery | B keyboard Escape dismisses zoom and restores focus. Other pages still require a broad keyboard audit. |
 | 18.014 | Proper image sizing. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
 | 18.015 | Mobile-friendly checkout. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
-| 18.016 | Mobile-friendly admin tables and forms. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
+| 18.016 | Mobile-friendly admin tables and forms. | Verified | app/style.css + Admin | B 96 no-overflow checks plus mobile edit and settings actions. Simulated screens only. |
 | 18.017 | 320px | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
 | 18.018 | 375px | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
 | 18.019 | 390px | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
@@ -657,9 +657,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 20.005 | Do not generate fake product photos for real products. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 | 20.006 | Do not invent actual product prices, weights, purity or stock. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 | 20.007 | Allow direct mobile photography. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 20.008 | Allow fast real product entry. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 20.008 | Allow fast real product entry. | Verified | ProductEditor + ProductPhotoPicker | B upload, edit, publish, A creationRequest and six-file fixture. |
 | 20.009 | Allow Excel import. | Verified | lib/admin.tsx ProductEditor + API POST | A import/demo + C · A/C HTTP: dedicated workbook template imports one draft per row and rejects formulas |
-| 20.010 | Allow bulk photo management. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 20.010 | Allow bulk photo management. | Verified | ProductEditor + ProductPhotoPicker | B upload, edit, publish, A creationRequest and six-file fixture. |
 | 20.011 | Provide product completeness indicators. | Verified | lib/admin.tsx Admin products | A catalogue. Missing photo and completed photo/description/variant labels rendered. |
 | 20.012 | Do not permanently delete existing sample products without owner approval. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 

@@ -617,11 +617,16 @@ export async function POST(req:NextRequest,{params}:Context) {
       }
       if (action==='category') {
         const name=clean(form,'name',80);
-        const slug=slugify(name);
+        const slug=slugify(name)||(/\p{L}/u.test(name)?'category-'+digest(name).slice(0,12):'');
         const old=clean(form,'slug');
         if (!slug || get('SELECT 1 FROM categories WHERE name=? AND slug<>?',name,old) || (!old && get('SELECT 1 FROM categories WHERE slug=?',slug))) fail('Enter a unique category name.');
-        if (old) run('UPDATE categories SET name=? WHERE slug=?',name,old);
-        else run('INSERT INTO categories VALUES (?,?)',slug,name);
+        transaction(()=>{
+          const current=old?get('SELECT rowid AS id FROM categories WHERE slug=?',old):null;
+          if (old&&!current) fail('Category no longer exists.');
+          if (old) run('UPDATE categories SET name=? WHERE slug=?',name,old);
+          const id=current?.id??Number(run('INSERT INTO categories VALUES (?,?)',slug,name).lastInsertRowid);
+          recordOwnerActivity(old?'Rename category':'Create category','category',id);
+        });
       } else if (action==='product-certificate') {
         const id=Number(form.get('id'));
         if (!get('SELECT 1 FROM products WHERE id=?',id)) fail('Product not found.');

@@ -56,6 +56,38 @@ try {
   await page.getByLabel('Password').fill(env.OWNER_PASSWORD);
   await page.getByRole('button',{name:'Sign in'}).click();
   await page.waitForURL(origin+'/admin');
+  const menu=page.getByRole('button',{name:'Admin menu'});
+  await menu.waitFor({timeout:5000});
+  await menu.click();
+  const nav=page.getByRole('navigation',{name:'Admin navigation'});
+  assert.ok(await nav.isVisible());
+  assert.ok(await nav.locator('a').evaluateAll(links=>links.every(link=>link.getBoundingClientRect().height>=44)));
+  await page.getByRole('button',{name:'Close menu'}).click();
+  assert.ok(!await nav.isVisible());
+  await page.context().setOffline(true);
+  await page.getByText('You are offline. Reconnect before saving changes.').waitFor({timeout:5000});
+  await page.context().setOffline(false);
+  await page.getByText('You are offline. Reconnect before saving changes.').waitFor({state:'hidden'});
+  await page.goto(origin+'/admin/categories');
+  await page.getByLabel('New category').fill('Mobile fixture category');
+  await page.getByRole('button',{name:'Add category'}).click();
+  await page.locator('input[value="Mobile fixture category"]').waitFor({timeout:5000});
+  await page.goto(origin+'/admin/settings');
+  await page.getByLabel('Banner heading').fill('Mobile banner fixture');
+  await page.getByLabel('Banner photo').setInputFiles('public/catalogue/1.jpg');
+  await page.getByRole('button',{name:'Save settings'}).click();
+  await page.waitForLoadState('networkidle');
+  await page.goto(origin+'/');
+  await page.getByRole('heading',{name:'Mobile banner fixture'}).waitFor({timeout:5000});
+  assert.ok(await page.locator('.hero img').evaluate(img=>img.decode().then(()=>img.src.endsWith('/api/banner')&&img.naturalWidth>0)));
+  await page.goto(origin+'/admin/reports');
+  await page.getByRole('link',{name:'This week'}).click();
+  await page.waitForURL(/reports\?from=/,{timeout:5000});
+  await page.goto(origin+'/admin/orders/1');
+  await page.locator('select[name=fulfilment]').selectOption('processing');
+  await page.getByRole('button',{name:'Update order'}).click();
+  await page.waitForLoadState('networkidle');
+  assert.equal(await page.locator('select[name=fulfilment]').inputValue(),'processing');
   await page.goto(origin+'/admin/products/new');
   await page.waitForLoadState('networkidle');
   await page.getByLabel('Product name',{exact:true}).fill('Browser camera flow fixture');
@@ -73,8 +105,12 @@ try {
   await page.getByRole('button',{name:'Rotate',exact:true}).first().locator('xpath=..').locator('button:enabled').first().waitFor();
   await page.getByRole('button',{name:'Square crop',exact:true}).first().click();
   await page.getByRole('button',{name:'Undo crop',exact:true}).waitFor();
-  await page.route('**/api/admin/product',route=>route.abort(),{times:1});
+  await page.route('**/api/admin/product',async route=>{
+    await delay(350);
+    await route.abort();
+  },{times:1});
   await page.getByRole('button',{name:'Create product'}).click();
+  await page.locator('progress').waitFor({timeout:3000});
   await page.getByText('Connection lost. Check your connection and submit the form again.').waitFor();
   assert.equal(await page.getByLabel('Product name',{exact:true}).inputValue(),'Browser camera flow fixture');
   await page.getByRole('button',{name:'Create product'}).click();
@@ -95,7 +131,7 @@ try {
   await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/admin/product')&&response.status()===303),page.getByRole('button',{name:'Save product'}).click()]);
   for (const width of [320,375,390,430,768,1024,1440,1920]) {
     await page.setViewportSize({width,height:900});
-    for (const path of ['/admin/products/new','/admin/products','/products/browser-camera-flow-fixture']) {
+    for (const path of ['/admin/products/new','/admin/products','/products/browser-camera-flow-fixture','/admin','/admin/settings','/admin/reports','/admin/orders','/admin/categories','/admin/inventory','/admin/security','/','/collections']) {
       await page.goto(origin+path);
       if (path.startsWith('/products/')) await page.getByRole('heading',{name:'Browser camera flow fixture'}).waitFor();
       const dimensions=await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
@@ -161,7 +197,7 @@ try {
   await page.locator('.adminmain').waitFor({timeout:2500});
   await page.waitForURL(origin+'/admin/login',{timeout:8000});
   assert.deepEqual(pageErrors,[]);
-  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + JPEG':'JPEG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, '+(process.env.VARSHA_MP4_FIXTURE?'MP4 playback, ':'')+'and 24 viewport checks passed.');
+  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + JPEG':'JPEG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, '+(process.env.VARSHA_MP4_FIXTURE?'MP4 playback, ':'')+'and 96 viewport checks passed.');
 } finally {
   if (browser) await browser.close();
   if (server && server.exitCode===null) {

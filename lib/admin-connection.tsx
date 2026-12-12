@@ -32,3 +32,14 @@ export function AdminConnection({remaining}:{remaining:number}) {
   },[]);
   return offline ? <p className="error" role="status">You are offline. Reconnect before saving changes.</p> : null;
 }
+
+export function AdminMenu({children}:{children:React.ReactNode}) {
+  const [open,setOpen]=useState(true);
+  useEffect(()=>setOpen(!window.matchMedia('(max-width:760px)').matches),[]);
+  return <>
+    <button type="button" className="admin-toggle" aria-expanded={open} aria-controls="owner-menu" onClick={()=>setOpen(!open)}>
+      {open?'Close menu':'Admin menu'}
+    </button>
+    {children}
+  </>;
+}
