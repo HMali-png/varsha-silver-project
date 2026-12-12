@@ -161,6 +161,8 @@ test('production defaults to browsing and explicit cash on delivery records one 
     await send('/api/admin/cod-payment',paymentFields);
     assert.deepEqual(paid(),first);
     assert.match(await (await send(receiptPath)).text(),/Payment received/);
+    assert.equal(db.prepare("SELECT count(*) n FROM owner_activity WHERE action='Record COD collection'").get().n,1);
+    assert.ok(db.prepare("SELECT count(*) n FROM owner_activity WHERE action='Update fulfilment'").get().n>=2);
     const reports=await (await send('/admin/reports')).text();
     assert.match(reports,/Total received/);
     assert.match(reports,/Payments collected/);

@@ -239,6 +239,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       assert.match(decodeURIComponent(invalidVideo.headers.get('location')),/valid MP4/);
       const video=readFileSync(process.env.VARSHA_MP4_FIXTURE);
       assert.equal(location(await send(owner,'/api/admin/product-video',videoForm(video))),edit);
+      assert.match(await body(owner,'/admin/security'),/Upload product video/);
       assert.equal((await send(shopper,'/api/video/'+id)).status,404);
       const range=await fetch(origin+'/api/video/'+id,{headers:{range:'bytes=1-12',cookie:[...owner].map(([key,value])=>key+'='+value).join('; ')}});
       assert.equal(range.status,206);
@@ -403,8 +404,13 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const received=await body(owner,'/admin/inventory');
     assert.equal((received.split('<article').slice(1).join('<article').split('</article>')[0].match(/SUPPLY-TEST-001/g)||[]).length,1);
     assert.match(await body(owner,edit),/Supplier purchase/);
+    const changed=await body(owner,'/admin/pricing?rate=201');
+    assert.equal(location(await send(owner,'/api/admin/silver-rate',{rate:'201',confirm:'1',revision:revisionFor(changed)})),'/admin/pricing');
+    assert.match(await body(shopper,receipt),/\u20b91,500/);
     const activities=await body(owner,'/admin/security');
     assert.match(activities,/Receive supplier stock/);
+    for (const action of ['Update silver rate','Create supplier','Remove product photo','Update shop settings'])
+      assert.ok(activities.includes(action),action);
     assert.match(activities,/Replace product photo/);
     assert.doesNotMatch(activities,/SUPPLY-TEST-001|Private contact fixture/);
     const reportDownload=await send(owner,'/api/admin/reports.xlsx');

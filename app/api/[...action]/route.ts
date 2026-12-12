@@ -381,6 +381,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (preview.revision!==clean(form,'revision')) fail('Prices changed. Preview the rate again.');
           const now=new Date().toISOString();
           run('INSERT INTO silver_rates(rate,updated) VALUES (?,?)',rate,now);
+          recordOwnerActivity('Update silver rate','pricing',1);
           for (const row of preview.rows) {
             if (!row.next) fail('One or more products has an invalid calculated price.');
             if (row.next===row.price) continue;
@@ -431,8 +432,12 @@ export async function POST(req:NextRequest,{params}:Context) {
         if (!name || get('SELECT 1 FROM suppliers WHERE name=? AND id<>?',name,id)) fail('Enter a unique supplier name.');
         if (id && !get('SELECT 1 FROM suppliers WHERE id=?',id)) fail('Supplier not found.');
         const contact=clean(form,'contact',300);
-        if (id) run('UPDATE suppliers SET name=?,contact=? WHERE id=?',name,contact,id);
-        else run('INSERT INTO suppliers(name,contact) VALUES (?,?)',name,contact);
+        transaction(() => {
+          if (id) run('UPDATE suppliers SET name=?,contact=? WHERE id=?',name,contact,id);
+          const supplier=id || Number(run('INSERT INTO suppliers(name,contact) VALUES (?,?)',name,contact).lastInsertRowid);
+          recordOwnerActivity(id?'Edit supplier':'Create supplier','supplier',supplier);
+        });
+
         return redirect(origin,'/admin/suppliers');
       }
       if (action==='import-products') {
@@ -523,7 +528,9 @@ export async function POST(req:NextRequest,{params}:Context) {
       }
       if (action==='archive-samples') {
         if (!form.has('confirm')) fail('Confirm sample catalogue archiving.');
-        transaction(() => run("UPDATE products SET status='archived' WHERE is_sample=1 AND status='published'"));
+          transaction(() => {
+            if (run("UPDATE products SET status='archived' WHERE is_sample=1 AND status='published'").changes) recordOwnerActivity('Archive sample catalogue','catalogue',1);
+          });
         return redirect(origin,'/admin/products?archived=1');
       }
       if (action==='category') {
@@ -551,13 +558,17 @@ export async function POST(req:NextRequest,{params}:Context) {
         const id=Number(form.get('id'));
         if (!get('SELECT 1 FROM products WHERE id=?',id)) fail('Product not found.');
         if (form.has('remove')) {
-          run('DELETE FROM product_videos WHERE product=?',id);
+          transaction(() => {
+            if (run('DELETE FROM product_videos WHERE product=?',id).changes) recordOwnerActivity('Remove product video','product',id);
+          });
         } else {
           const clip=form.get('clip');
           if (!(clip instanceof File) || !clip.size || clip.size>6_000_000) fail('Choose a short MP4 video under 6 MB.');
           const bytes=new Uint8Array(await (clip as File).arrayBuffer());
           if (!isProductMp4(bytes)) fail('Choose a valid MP4 video. H.264 gives the widest mobile compatibility.');
-          run('INSERT INTO product_videos(product,clip) VALUES (?,?) ON CONFLICT(product) DO UPDATE SET clip=excluded.clip',id,bytes);
+          transaction(() => {
+            if (run('INSERT INTO product_videos(product,clip) VALUES (?,?) ON CONFLICT(product) DO UPDATE SET clip=excluded.clip',id,bytes).changes) recordOwnerActivity('Upload product video','product',id);
+          });
         }
       } else if (action==='photo') {
         const product=Number(form.get('id'));
@@ -577,6 +588,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (cover) run('UPDATE photos SET cover=0 WHERE product=?',product);
           if (existing) run('UPDATE photos SET alt=?,position=?,cover=CASE WHEN ? THEN 1 ELSE cover END WHERE id=?',alt,position,+cover,photo);
           else fresh.forEach(({binary,thumbnail},index)=>run('INSERT INTO photos(product,alt,position,cover,image,thumbnail) VALUES (?,?,?,?,?,?)',product,alt,position+index,+(cover&&index===0),binary,thumbnail));
+          recordOwnerActivity(existing?'Edit photo details':'Add product photos','product',product);
         });
       } else if (action==='replace-photo') {
         const product=Number(form.get('id'));
@@ -596,7 +608,7 @@ export async function POST(req:NextRequest,{params}:Context) {
         const product=Number(form.get('id'));
         const photo=Number(form.get('photo'));
         transaction(() => {
-          run('DELETE FROM photos WHERE id=? AND product=?',photo,product);
+          if (run('DELETE FROM photos WHERE id=? AND product=?',photo,product).changes) recordOwnerActivity('Remove product photo','product',product);
           if (!get('SELECT 1 FROM photos WHERE product=? AND cover=1',product))
             run('UPDATE photos SET cover=1 WHERE id=(SELECT id FROM photos WHERE product=? ORDER BY position,id LIMIT 1)',product);
         });
@@ -623,6 +635,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           }
           run("UPDATE orders SET fulfilment=?,courier=?,tracking=?,delivered_at=CASE WHEN ?='delivered' THEN coalesce(delivered_at,?) ELSE delivered_at END WHERE id=?",
             fulfilment,clean(form,'courier'),clean(form,'tracking'),fulfilment,new Date().toISOString(),id);
+          recordOwnerActivity('Update fulfilment','order',id);
         });
       } else if (action==='order-adjustment') {
         const id=Number(form.get('id'));
@@ -698,6 +711,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (order.payment==='paid') return;
           if (order.payment!=='pending') fail('This order is not awaiting collection.');
           run("UPDATE orders SET payment='paid',paid_at=? WHERE id=?",new Date().toISOString(),id);
+          recordOwnerActivity('Record COD collection','order',id);
         });
       } else if (action==='settings') {
         const fee=scaledDecimal(clean(form,'shippingFee') || '0',2,10_000_000);
@@ -714,6 +728,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (banner) run("INSERT INTO settings VALUES ('bannerPhoto',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",banner.toString('base64'));
           for (const [key,value] of Object.entries(values))
             run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,value);
+          recordOwnerActivity('Update shop settings','settings',1);
         });
       } else return error('Unknown action.',404);
       return redirect(origin,back);
