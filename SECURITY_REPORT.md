@@ -11,3 +11,7 @@ CSPમાં base, frame, object અને form restrictions છે. સંપ�
 ખાનગી Wi-Fi માટે owner 2FA બંધ જ છે. Password-only લૉગિનનો browser test isolated test ownerથી થયો. TOTP અને recovery code functionalityમાં ફેરફાર નથી. Live માલિકનું email, password અને sessions જાળવ્યાં છે.
 
 Upload routes પર owner session અને origin checks ઉપરાંત body limit લાગુ છે. Certificates મૂળભૂત રીતે ખાનગી છે અને owner explicitly share કરે ત્યારે published product પર જ જાહેર થાય છે. Excel import પહેલું worksheet અને છ નિર્ધારિત columns લે છે, XML declarations, formulas અને oversized documents નકારે છે. Reports અને catalogue downloads owner-only છે. Order PDFને private token જોઈએ. Privacy request ticket પોતે customer data કાઢી નાખતું નથી. કેટલાક owner actions રેડેક્ટેડ historyમાં છે. Full audit coverage હજી બાકી છે.
+
+## 2026-12-12
+
+npm.cmd audit --omit=dev --fetch-retries=0 reported 0 known vulnerabilities after registry access was available. No blanket security certification. The restored database had zero owners with TOTP enabled. The mock payment ledger runs only in memory with synthetic keys and is never imported into the shop. The Windows Wi-Fi profile was Public. Only loopback was started. No firewall or router changes. Review remaining authorization, retention, account audit and HTTPS controls before launch.

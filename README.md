@@ -90,3 +90,7 @@ Admin → Silver pricing previews and applies a daily rate. Each rate and price 
 For two-factor enrollment on a trusted machine, set a randomly generated 32-byte hex SHOP_TOTP_KEY in the server secret store. Run `node --env-file-if-exists=.env scripts/shop.mjs totp-secret` in a private terminal. Add the displayed secret to a time-based authenticator entry. Supply OWNER_PASSWORD, OWNER_TOTP_SECRET and OWNER_TOTP_CODE as temporary process environment variables and run `node --env-file-if-exists=.env scripts/shop.mjs totp-enable`. Save the single-use recovery codes privately and remove the three temporary variables. Restart the server with the same SHOP_TOTP_KEY. The enrollment requires a verified code, invalidates existing sessions and preserves the existing password. Wait for the next authenticator code before signing in.
 
 The public health check is `/api/health`. Use `npm run db:backup:auto -- <private-backup-directory>` in your scheduler. See [backup guide](BACKUP_RESTORE_GUIDE.md).
+
+## 2026-12-12
+
+The current local startup and Wi-Fi conditions are in MOBILE_ADMIN_GUIDE_GU.md. Use npm.cmd run lint, npm.cmd run typecheck, npm.cmd run build and npm.cmd test in sequence. See TEST_REPORT.md for browser fixtures. The current checkpoint is for local review only. For the provisional requirement counts and outstanding work, read COMPLETION_REPORT_GU.md and REMAINING_WORK.md.

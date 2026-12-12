@@ -19,3 +19,24 @@ Production build, TypeScript અને બંને HTTP suites પાસ. છ�
 - PDF receipt અને reportના synthetic fixtures રેન્ડર કર્યા અને Gujarati/English લખાણ તથા amounts ચકાસ્યાં. Noto Sans Gujarati OFL સાથે bundled છે.
 - નવા કાર્ય પહેલાં data/backup-20261210-165311માં SQLite, source bundle અને public assetsની નકલ. અલગ restore copy schema 20 સુધી migrate કરી. તેમાં 40 products, 40 photos અને 2FA enabled owners 0 મળ્યા.
 - અંતિમ production dependency auditમાં 0 જાણીતી vulnerabilities નોંધાઈ. મૂળ Excel library audit નિષ્ફળ હોવાથી તેને કાઢીને bounded XLSX reader/writer રાખ્યો.
+
+## 2026-12-12 · local evidence index
+
+Baseline d3c818d. npm.cmd run typecheck, npm.cmd run build and npm.cmd test passed with two tests and one workbook module warning. The initial audit read files and indexed source symbols. Per-ID review remains incomplete.
+
+- T = npm.cmd test. Final 4 passed, 0 failed. A = scripts/acceptance.test.mjs (isolated demo vs business, final unit race, rate changes, cart, media, documents, TOTP and access). C = scripts/checkout-mode.test.mjs (temporary SQLite COD, privacy access ticket, replay, return, refund, exchange, cancellation, Excel and metadata). U = scripts/pricing.test.mjs. M = scripts/mock-ledger.test.mjs. No real payment endpoint. The mock is ephemeral and cannot prove provider compatibility.
+- npm.cmd run lint (selected ESLint correctness rules), npm.cmd run typecheck and npm.cmd run build passed. The production build was repeated after API changes. The last change added test-only scripts. No module warning on subsequent test runs.
+- B = node scripts/browser.test.mjs. Edge loopback, 24 horizontal overflow checks across eight widths, HEIC/JPEG, crop, rotate, retry, preview, publish, history, MP4 playback and printing passed. No physical device or Lighthouse score. Reproduce in PowerShell from the project root with the local fixtures.
+
+~~~powershell
+$env:VARSHA_BROWSER='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+$env:VARSHA_PLAYWRIGHT="$PWD\data\browser-tools\node_modules\playwright-core"
+$env:VARSHA_HEIC_FIXTURE="$PWD\data\browser-fixture.heic"
+$env:VARSHA_MP4_FIXTURE="$PWD\data\video-fixture.mp4"
+npm.cmd test
+node scripts/browser.test.mjs
+~~~
+
+The video log assertion initially failed without an MP4 fixture. It now runs inside the upload scenario. Both the fixture run and ordinary test run passed. C uses a synthetic HTTPS metadata origin with loopback fetches only. SKU, category and movement worksheet checks use a one-unit return. Distinct product names and long date ranges require more cases.
+
+DB = see BACKUP_RESTORE_GUIDE.md. LAN = ipconfig, Get-NetConnectionProfile, netstat -ano, local fetch of /, /admin, /checkout all HTTP 200. Disabled checkout text confirmed. Public Wi-Fi profile prevented LAN verification. Test references are suite indexes, not guaranteed per-assertion traceability.

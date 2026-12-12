@@ -13,3 +13,5 @@
 Product photos → Replace an existing photoથી તે જ ફોટો ID, કવર અને સ્થાન સાથે નવી તસવીર સાચવો. Duplicate as draftથી ફોટા અને વિગતો નકલ થાય છે અને નવી પ્રોડક્ટનો સ્ટોક શૂન્ય રહે છે. Quick updatesથી એક variantનો સ્ટોક કારણ સાથે બદલો અથવા fixed price અપડેટ કરો.
 
 Products → Import or export catalogue CSVમાં બતાવેલા headers મુજબ Excelમાંથી UTF-8 CSV બનાવો. Category slug વાપરો. આયાત ડ્રાફ્ટ બનાવે છે. નિકાસ CSV છે. Suppliersમાં સપ્લાયર સાચવી પ્રોડક્ટ સાથે જોડો. Purchase cost અને storage location Adminમાં જ દેખાય છે.
+
+ચાંદીનો દર એક ગ્રામ શુદ્ધ ચાંદી માટે દાખલ કરવો. નેટ વજન પર શુદ્ધતા એક જ વાર ગણાય છે. અગાઉથી શુદ્ધતા પ્રમાણે ઘટાડેલો દર ન વાપરવો. Preview અને ભાવની ખાતરી પછી જ ફેરફાર મંજૂર કરવો. અસલી કરની વિગતો વગર tax ચાલુ ન કરવો. Admin → Reports માં તારીખો પસંદ કરીને Download Excel report ખોલો. SKU sales, Category sales અને Stock movements અલગ શીટ છે.
