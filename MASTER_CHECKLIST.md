@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 117, Implemented but not verified 276, Verified 266, Externally blocked 31, Not implemented 11. N/A 0. 37.95%. Provisional review.
+Partially implemented 117, Implemented but not verified 274, Verified 274, Externally blocked 31, Not implemented 5. N/A 0. 39.09%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -283,7 +283,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 07.009 | Supplier records. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: supplier can be assigned to a purchase and appears in private ledger |
 | 07.010 | Damaged stock. | Verified | lib/admin.tsx ProductEditor + API POST damaged-stock | A damagePath. Concurrent identical requests deduct once. Excess, changed replay and shopper rejected. |
 | 07.011 | Returned stock. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
-| 07.012 | Reserved stock. | Not implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | No dedicated implementation found. Implement and test |
+| 07.012 | Reserved stock. | Verified | lib/admin.tsx Inventory | C reserved. One open unit then zero at shipment and cancellation. |
 | 07.013 | Available stock. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
 | 07.014 | Stock audit. | Partially implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | Incomplete coverage. Trace missing cases and test |
 | 07.015 | Stock count. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
@@ -296,7 +296,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 07.022 | Prevent duplicate stock deductions. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
 | 07.023 | Use atomic database transactions. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
 | 07.024 | Handle simultaneous orders safely. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
-| 07.025 | Release reserved stock when appropriate. | Partially implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | C cancellation passes. Check reservation expiry |
+| 07.025 | Release reserved stock when appropriate. | Verified | API POST order + Inventory | C partial and final cancellation release reserved stock once. No pre-checkout hold. |
 | 07.026 | Maintain complete inventory history. | Partially implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | Incomplete coverage. Trace missing cases and test |
 | 07.027 | Record reasons for stock adjustments. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: owner reason recorded for stock adjustment |
 | 07.028 | Reconcile stock after cancellations, returns and exchanges. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C Isolated HTTP: atomic same-item exchange, return and partial-to-full cancellation reconciliation |
@@ -309,10 +309,10 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 08.001 | Unique order number. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.002 | Order confirmation. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
 | 08.003 | Order status. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
-| 08.004 | Pending orders. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
+| 08.004 | Pending orders. | Verified | API POST place | C orders() shows pending COD on creation. |
 | 08.005 | Confirmed orders. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
-| 08.006 | Processing orders. | Partially implemented | lib/admin.tsx Orders + API POST | Incomplete coverage. Trace missing cases and test |
-| 08.007 | Packed orders. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
+| 08.006 | Processing orders. | Verified | API POST order | C fulfilment loop processing persisted. |
+| 08.007 | Packed orders. | Verified | API POST order | C packed saved and reverse transition rejected. |
 | 08.008 | Shipped orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.009 | Delivered orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.010 | Cancelled orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B Isolated HTTP: full cancellation after partial cancellation returns remaining stock once |
@@ -349,8 +349,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 09.005 | Online payment gateway integration when credentials are available. | Externally blocked | lib/checkout.ts checkoutMode + API POST | Merchant sandbox required for verification |
 | 09.006 | Payment pending. | Verified | lib/checkout.ts checkoutMode + API POST | C COD + replay |
 | 09.007 | Payment successful. | Verified | lib/checkout.ts checkoutMode + API POST | C COD + replay |
-| 09.008 | Payment failed. | Not implemented | lib/checkout.ts checkoutMode + API POST | No dedicated implementation found. Implement and test |
-| 09.009 | Payment cancelled. | Not implemented | lib/checkout.ts checkoutMode + API POST | No dedicated implementation found. Implement and test |
+| 09.008 | Payment failed. | Partially implemented | scripts/mock-ledger.mjs accept | M terminal attempts, duplicates, blocked settlement. Provider sandbox still required. |
+| 09.009 | Payment cancelled. | Partially implemented | scripts/mock-ledger.mjs accept | M terminal attempts, duplicates, blocked settlement. Provider sandbox still required. |
 | 09.010 | Refund processing. | Partially implemented | lib/checkout.ts checkoutMode + API POST | Incomplete coverage. Trace missing cases and test |
 | 09.011 | Payment reconciliation. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
 | 09.012 | Transaction reference. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
@@ -379,7 +379,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 10.006 | Courier management. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
 | 10.007 | Tracking number. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
 | 10.008 | Shipping status. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
-| 10.009 | Local delivery option. | Not implemented | lib/checkout.ts deliveryCharge + API POST | No dedicated implementation found. Implement and test |
+| 10.009 | Local delivery option. | Verified | Page checkout + API POST place | C local. Owner PIN list, outside denial and accepted PIN, standard fees. |
 | 10.010 | Store pickup option. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup · C HTTP: optional pickup bypasses shipping PIN, charge and address storage |
 | 10.011 | Delivery configuration. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
 | 10.012 | Shipping address validation. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
@@ -428,8 +428,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 12.017 | Contact information. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
 | 12.018 | Showroom timings. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
 | 12.019 | Social media links. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
-| 12.020 | Promotional coupons. | Not implemented | lib/admin.tsx Settings + Page | No dedicated implementation found. Implement and test |
-| 12.021 | Discount campaigns. | Not implemented | lib/admin.tsx Settings + Page | No dedicated implementation found. Implement and test |
+| 12.020 | Promotional coupons. | Verified | lib/checkout.ts promotion + offerPrice | C coupon, discountedOrder and partial cancellation. Invalid code and changed percentage rejected. |
+| 12.021 | Discount campaigns. | Verified | Settings + lib/checkout.ts promotion | C automatic. Percentage campaign displayed in cart without code. Fixed prices only. |
 | 12.022 | Do not display fake reviews, fake ratings, fake discounts or fake stock urgency. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
 
 ### મૂળ ફેઝ 13

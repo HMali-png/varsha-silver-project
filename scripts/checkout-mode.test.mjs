@@ -164,10 +164,21 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const premature = await send('/api/admin/cod-payment',paymentFields);
     assert.ok(new URL(premature.headers.get('location'),origin).searchParams.has('error'));
     assert.equal(orders()[0].payment,'pending');
+    const reserved=async()=> (await (await send('/admin/inventory')).text()).replaceAll('<!-- -->','');
+    assert.match(await reserved(),/Reserved stock \(1 units\)/);
+    for(const fulfilment of ['processing','packed']) {
+      const response=await send('/api/admin/order',{...paymentFields,fulfilment});
+      assert.equal(new URL(response.headers.get('location'),origin).search,'');
+      assert.equal(orders()[0].fulfilment,fulfilment);
+    }
+    const backward=await send('/api/admin/order',{...paymentFields,fulfilment:'processing'});
+    assert.match(backward.headers.get('location'),/error=/);
+    assert.equal(orders()[0].fulfilment,'packed');
     const shipped = await send('/api/admin/order',{...paymentFields,fulfilment:'shipped',courier:'Test Courier',tracking:'VS-TRACK-001'});
     assert.equal(new URL(shipped.headers.get('location'),origin).pathname,adminPath);
     for (const [key,value] of [['whatsapp','919999999999'],['orderMessage','Check order progress']])
       db.prepare('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,value);
+    assert.match(await reserved(),/Reserved stock \(0 units\)/);
     const tracking = await (await send(receiptPath)).text();
     assert.match(tracking,/Shipped/);
     const orderLink=tracking.match(/href="(https:\/\/wa\.me\/919999999999\?text=[^"]+)"/)[1];
@@ -281,6 +292,8 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const pickupId=db.prepare("SELECT id FROM orders WHERE delivery_method='pickup'").get().id;
     const pickupLine=db.prepare('SELECT line_key FROM order_items WHERE order_id=?').get(pickupId).line_key;
     const orderFields={id:pickupId,back:'/admin/orders/'+pickupId};
+    const invalidShipment=await send('/api/admin/order',{...orderFields,fulfilment:'shipped'});
+    assert.match(invalidShipment.headers.get('location'),/error=/);
     await send('/api/admin/order',{...orderFields,fulfilment:'delivered'});
     await send('/api/admin/cod-payment',orderFields);
     const replacement=db.prepare("SELECT v2.id,v2.stock FROM variants v JOIN variants v2 ON v2.product=v.product WHERE v.id=? AND v2.size='14'").get(variant.id);
@@ -296,10 +309,28 @@ test('production defaults to browsing and explicit cash on delivery records one 
 
     const partialBag=await send('/api/bag/set',{variant:variant.id,quantity:2,back:'/cart'});
     cookie=cookie.split(';')[0]+'; '+partialBag.headers.get('set-cookie').split(';')[0];
-    const partialReceipt=await send('/api/checkout/place',{...fields,request:randomBytes(32).toString('hex')});
+    const setup=await send('/api/admin/settings',{back:'/admin/settings',localPins:'380049',offerPercent:'10',offerCode:'TEST10'});
+    assert.equal(new URL(setup.headers.get('location'),origin).search,'');
+    assert.match((await send('/api/coupon/apply',{code:'wrong'})).headers.get('location'),/error=/);
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key='storePickup'").get().value,'on');
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key='shippingPins'").get().value,'380, 382350');
+    const coupon=await send('/api/coupon/apply',{code:'test10'});
+    cookie+='; '+coupon.headers.get('set-cookie').split(';')[0];
+    const discounted=await (await send('/checkout')).text();
+    assert.match(discounted,/10(?:<!-- -->)?% off eligible/);
+    assert.match(discounted,/Local delivery/);
+    const local={...fields,deliveryMethod:'local',offer:'10',request:randomBytes(32).toString('hex')};
+    assert.match((await send('/api/checkout/place',{...local,pin:'380050'})).headers.get('location'),/error=/);
+    assert.match((await send('/api/checkout/place',{...local,offer:'20'})).headers.get('location'),/error=/);
+    const partialReceipt=await send('/api/checkout/place',local);
     const partialPath=new URL(partialReceipt.headers.get('location'),origin).pathname;
     assert.match(partialPath,/^\/order-confirmation\//);
     const partialId=db.prepare('SELECT max(id) AS id FROM orders').get().id;
+    const discountedOrder=db.prepare('SELECT subtotal,customer FROM orders WHERE id=?').get(partialId);
+    const expectedUnit=unit.price-Math.floor((unit.price*10+50)/100);
+    assert.equal(discountedOrder.subtotal,expectedUnit*2);
+    assert.equal(JSON.parse(discountedOrder.customer).localDelivery,'yes');
+    assert.equal(db.prepare('SELECT price FROM order_items WHERE order_id=?').get(partialId).price,expectedUnit);
     const partialLine=db.prepare('SELECT line_key FROM order_items WHERE order_id=?').get(partialId).line_key;
     const partial={id:partialId,back:'/admin/orders/'+partialId,line:partialLine,quantity:'1',kind:'cancel',
       reason:'Isolated cancellation test',request:randomBytes(32).toString('hex'),confirm:'1'};
@@ -311,6 +342,12 @@ test('production defaults to browsing and explicit cash on delivery records one 
     await send('/api/admin/order',{id:partialId,back:partial.back,fulfilment:'cancelled'});
     assert.equal(stock(),variant.stock);
 
+    assert.match(await reserved(),/Reserved stock \(0 units\)/);
+    const automatic=await send('/api/admin/settings',{back:'/admin/settings',offerCode:'',offerPercent:'15'});
+    assert.equal(new URL(automatic.headers.get('location'),origin).search,'');
+    const offerBag=await send('/api/bag/set',{variant:variant.id,quantity:1,back:'/cart'});
+    cookie=cookie.split(';')[0]+'; '+offerBag.headers.get('set-cookie').split(';')[0];
+    assert.match(await (await send('/cart')).text(),/15(?:<!-- -->)?% off eligible/);
     const signIn=async()=>{
       const response=await send('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
       cookie=response.headers.getSetCookie().find(v=>v.startsWith('varsha_owner=')).split(';')[0];

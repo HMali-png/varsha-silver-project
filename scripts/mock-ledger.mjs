@@ -25,7 +25,10 @@ export function mockLedger(key, order, total) {
       if (!old) {
         const {paid,refunded}=summary();
         const capture=db.prepare("SELECT txn FROM events WHERE kind='capture'").get();
-        const ok=e.kind==='capture' ? !capture && e.amount===total :
+        const ended=db.prepare("SELECT 1 FROM events WHERE kind IN ('failed','cancelled')").get();
+        const terminal=['failed','cancelled'].includes(e.kind);
+        const ok=ended ? false : terminal ? !capture && e.amount===total :
+          e.kind==='capture' ? !capture && e.amount===total :
           e.kind==='refund' && capture && e.parent===capture.txn && e.amount<=paid-refunded;
         if (!ok) throw new Error('Unreconciled amount or transaction');
         db.prepare('INSERT INTO events VALUES (?,?,?,?,?)').run(e.event,e.txn,e.kind,e.amount,payload);
@@ -37,5 +40,6 @@ export function mockLedger(key, order, total) {
       throw error;
     }
   }
-  return {accept,summary,close:()=>db.close()};
+  const status=()=>db.prepare("SELECT kind FROM events WHERE kind<>'refund'").get()?.kind??'pending';
+  return {accept,summary,status,close:()=>db.close()};
 }

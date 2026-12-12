@@ -29,3 +29,23 @@ test('mock only: signed capture, replay and refund reconciliation in paise',t=>{
   post({...refund,event:'evt3',txn:'tx3',amount:7500});
   assert.deepEqual(ledger.summary(),{paid:12500,refunded:12500});
 });
+
+test('mock only: failed and cancelled attempts never settle or refund',t=>{
+  for(const kind of ['failed','cancelled']) {
+    const key=randomBytes(32);
+    const ledger=mockLedger(key,'order',950);
+    t.after(ledger.close);
+    const attempt={event:'event',txn:'attempt',order:'order',mode:'mock',currency:'INR',kind,amount:950};
+    const submit=event=>{
+      const raw=Buffer.from(JSON.stringify(event));
+      return ledger.accept(raw,createHmac('sha256',key).update(raw).digest('hex'));
+    };
+    assert.equal(ledger.status(),'pending');
+    assert.equal(submit(attempt),'recorded');
+    assert.equal(submit(attempt),'duplicate');
+    assert.equal(ledger.status(),kind);
+    for (const next of ['capture','refund'])
+      assert.throws(()=>submit({...attempt,txn:'next',event:'event2',kind:next}));
+    assert.deepEqual(ledger.summary(),{paid:0,refunded:0});
+  }
+});

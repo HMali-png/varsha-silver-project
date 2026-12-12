@@ -184,7 +184,17 @@ function Inventory({q}:{q:Query}) {
   const receipts=all(`SELECT st.*,s.name AS supplier_name,p.name AS product_name,v.size
     FROM stock_purchases st JOIN suppliers s ON s.id=st.supplier JOIN variants v ON v.id=st.variant
     JOIN products p ON p.id=v.product ORDER BY st.id DESC LIMIT 50`);
+  const reserved=all(`SELECT p.sku,v.size,sum(i.quantity-coalesce((
+    SELECT sum(a.quantity) FROM order_adjustments a WHERE a.order_id=i.order_id AND a.line_key=i.line_key AND a.kind='cancel'
+  ),0)) AS units FROM order_items i JOIN orders o ON o.id=i.order_id
+    JOIN variants v ON v.id=i.variant JOIN products p ON p.id=v.product
+    WHERE o.mode='live' AND o.fulfilment IN ('pending','processing','packed')
+    GROUP BY v.id HAVING units>0 ORDER BY p.sku,v.size`);
   return <><h1>Inventory receipts</h1>
+    <details><summary>Reserved stock ({reserved.reduce((sum,row)=>sum+row.units,0)} units)</summary>
+      <p>Open orders awaiting shipment or pickup. These units are already deducted from available stock.</p>
+      <ul>{reserved.map(row=><li key={row.sku+':'+row.size}>{row.sku} · {row.size} · {row.units} reserved</li>)}</ul>
+    </details>
     {q.received==='1'&&<p role="status">Stock receipt recorded.</p>}
     {suppliers.length&&variants.length?<form className="panel fields" method="post" action="/api/admin/receive-stock">
       {hidden('/admin/inventory')}<input type="hidden" name="request" value={token()}/>
@@ -295,7 +305,7 @@ function Orders({id,q}:{id?:string,q:Query}) {
         </form>
       </details><PrintOrder label="Print order"/><a className="button outline print-hide" href={'/api/receipt/'+order.secret}>Download receipt PDF</a>
       <p><span className="tag">{order.mode==='demo'?'Demo order':'Live order'}</span> · {formatDate(order.placed)}</p>
-      <div className="fields"><section className="panel"><h2>{order.delivery_method==='pickup'?'Showroom pickup':'Delivery details'}</h2><p>{customer.name}<br/>{order.delivery_method!=='pickup'&&<>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/></>}{customer.email}<br/>{customer.phone}</p>
+      <div className="fields"><section className="panel"><h2>{order.delivery_method==='pickup'?'Showroom pickup':customer.localDelivery?'Local delivery':'Delivery details'}</h2><p>{customer.name}<br/>{order.delivery_method!=='pickup'&&<>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/></>}{customer.email}<br/>{customer.phone}</p>
           {customer.billingAddress&&<><h3>Billing address</h3><p>{customer.billingAddress}</p></>}</section>
       <section className="panel"><h2>Purchased items</h2>{items.map((row,index)=><p key={index}>{row.name} · {row.size} · {row.quantity} × {money(row.price)}</p>)}
       <p>Subtotal {money(order.subtotal)}<br/>Shipping {money(order.shipping)}<br/><strong>Total {money(order.subtotal+order.shipping)}</strong></p></section></div></div>
@@ -345,7 +355,7 @@ function Orders({id,q}:{id?:string,q:Query}) {
       <h2>Fulfilment</h2>
       <form className="panel fields" action="/api/admin/order" method="post">
         {hidden('/admin/orders/'+id,order.id)}
-        <label>Fulfilment status<select name="fulfilment" defaultValue={order.fulfilment}>{statuses.map(status=><option key={status} disabled={status==='pending' || (paidCod && status!=='delivered')}>{status}</option>)}</select></label>
+        <label>Fulfilment status<select name="fulfilment" defaultValue={order.fulfilment}>{statuses.filter(status=>!(order.delivery_method==='pickup'&&status==='shipped')).map(status=><option key={status} disabled={status==='pending' || (paidCod && status!=='delivered')}>{status}</option>)}</select></label>
         <label>Courier<input name="courier" defaultValue={order.courier}/></label>
         <label>Tracking number<input name="tracking" defaultValue={order.tracking}/></label>
         <div><button>Update order</button></div>
@@ -368,7 +378,7 @@ function Orders({id,q}:{id?:string,q:Query}) {
 function Settings() {
   const values=settings();
   return <><h1>Store settings</h1><form className="panel fields" action="/api/admin/settings" method="post" encType="multipart/form-data">
-    {hidden('/admin/settings')}
+    {hidden('/admin/settings')}<input type="hidden" name="fullSettings" value="1"/>
       <label>Homepage announcement<input name="announcement" maxLength={180} defaultValue={values.announcement}/></label>
       <label>First product section<select name="homeOrder" defaultValue={values.homeOrder||'featured'}>
         <option value="featured">Featured jewellery</option><option value="new">New arrivals</option>
@@ -382,6 +392,13 @@ function Settings() {
     <label>Banner photo<input type="file" name="image" accept="image/jpeg,image/png,image/webp"/></label>
     <label>Return window from recorded delivery (days)<input name="returnWindowDays" type="number" min="0" max="365" step="1" defaultValue={values.returnWindowDays}/><small>Use zero until an owner-confirmed policy is ready.</small></label>
     <label className="check"><input type="checkbox" name="showPriceBreakdown" defaultChecked={values.showPriceBreakdown==='on'}/>Show calculated silver price breakdown</label>
+    <label>Local delivery PIN codes<input name="localPins" maxLength={1000} defaultValue={values.localPins}/>
+      <small>Separate six-digit codes with commas. Leave empty to disable. Standard shipping fees and delivery limits still apply.</small></label>
+    <details className="wide"><summary>Fixed-price promotion</summary>
+      <p>Leave the discount empty to disable. With a code, the offer applies only after the customer enters it in the bag. Without a code it applies automatically. Silver-rate products are excluded.</p>
+      <label>Discount (%)<input type="number" min="1" max="99" step="1" name="offerPercent" defaultValue={values.offerPercent}/></label>
+      <label>Optional coupon code<input name="offerCode" maxLength={32} defaultValue={values.offerCode}/></label>
+    </details>
     <label className="check"><input type="checkbox" name="storePickup" defaultChecked={values.storePickup==='on'}/>Offer showroom pickup at checkout</label>
     <label>Free shipping threshold (INR)<input name="freeShippingThreshold" type="number" min="0" step=".01" defaultValue={values.freeShippingThreshold}/><small>Use zero to disable threshold-based free shipping.</small></label>
     <label>Instagram profile link<input name="instagram" type="url" maxLength={500} placeholder="https://www.instagram.com/yourhandle/" defaultValue={values.instagram}/></label>

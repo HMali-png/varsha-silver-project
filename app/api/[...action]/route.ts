@@ -12,7 +12,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { all,get,run,slugify,transaction,verify } from '../../../lib/db.mjs';
 import { applyStock,digest,instagramLink,owner,recordStock,recordOwnerActivity,orderAdjustments,sessionName,settings,stockRevision,token } from '../../../lib/shop';
-import { checkoutMode,deliveryCharge,deliveryPrefixes } from '../../../lib/checkout';
+import { checkoutMode,deliveryCharge,deliveryPrefixes,promotion,offerPrice } from '../../../lib/checkout';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{action:string[]}> };
@@ -701,6 +701,10 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (order.payment_method==='cod' && order.payment==='paid' && fulfilment!=='delivered')
             fail('This order is marked delivered and its cash collection is recorded.');
           if (order.fulfilment==='cancelled' && fulfilment!=='cancelled') fail('Cancelled orders cannot be reopened.');
+          if (order.delivery_method==='pickup' && fulfilment==='shipped')
+            fail('Showroom pickup cannot be shipped.');
+          if (order.fulfilment==='packed' && fulfilment==='processing')
+            fail('A packed order cannot move back to processing.');
           const terminal=order.fulfilment==='delivered';
           if (terminal && fulfilment!=='delivered') fail('Use order adjustments for a delivered order.');
           if (order.fulfilment==='shipped' && !['shipped','delivered'].includes(fulfilment))
@@ -710,7 +714,7 @@ export async function POST(req:NextRequest,{params}:Context) {
               FROM order_items i LEFT JOIN order_adjustments a ON i.order_id=a.order_id AND i.line_key=a.line_key AND a.kind='cancel'
               WHERE i.order_id=? GROUP BY i.line_key`,id);
             for (const line of lines)
-              if (line.remaining) applyStock(line.variant,line.remaining,'Order cancelled',id);
+              if (line.remaining && !applyStock(line.variant,line.remaining,'Order cancelled',id)) fail('Stock could not be restored.');
           }
           run("UPDATE orders SET fulfilment=?,courier=?,tracking=?,delivered_at=CASE WHEN ?='delivered' THEN coalesce(delivered_at,?) ELSE delivered_at END WHERE id=?",
             fulfilment,clean(form,'courier'),clean(form,'tracking'),fulfilment,new Date().toISOString(),id);
@@ -807,17 +811,34 @@ export async function POST(req:NextRequest,{params}:Context) {
         }
         if (String(form.get('announcement')??'').length>180 || !['','featured','new','best'].includes(clean(form,'homeOrder')))
           fail('Check announcement and homepage order.');
+        const localPins=deliveryPrefixes(clean(form,'localPins',1000)) ?? fail('Check local delivery PIN codes.');
+        if (localPins.some(pin=>pin.length!==6)) fail('Local delivery requires full six-digit PIN codes.');
+        if (form.has('offerCode')!==form.has('offerPercent')) fail('Submit both promotion fields together.');
+        const percent=clean(form,'offerPercent');
+        const code=clean(form,'offerCode').toUpperCase();
+        if ((percent&&!/^[1-9]\d?$/.test(percent)) || (code&&(!percent||!/^[A-Z0-9_-]{1,32}$/.test(code))))
+          fail('Check the discount and coupon code.');
         const editableKeys=Object.keys(settings()).filter(key=>!['seeded','seeded_photos','bannerPhoto'].includes(key));
-        const values={...Object.fromEntries(editableKeys.map(key=>[key,clean(form,key,8000)])),shippingPins:prefixes.join(', '),instagram:profile};
+        const values={...Object.fromEntries(editableKeys.map(key=>[key,clean(form,key,8000)])),offerCode:code,offerPercent:percent,localPins:localPins.join(', '),shippingPins:prefixes.join(', '),instagram:profile};
         const banner=await image(form.get('image'));
         transaction(() => {
           if (banner) run("INSERT INTO settings VALUES ('bannerPhoto',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",banner.toString('base64'));
           for (const [key,value] of Object.entries(values))
-            run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,value);
+            if (form.has(key) || (form.has('fullSettings') && ['storePickup','showPriceBreakdown'].includes(key)))
+              run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,value);
           recordOwnerActivity('Update shop settings','settings',1);
         });
       } else return error('Unknown action.',404);
       return redirect(origin,back);
+    }
+    if (group==='coupon' && action==='apply') {
+      back='/cart';
+      const code=clean(form,'code').toUpperCase();
+      const s=settings();
+      if (checkoutMode()==='disabled' || (code&&(!s.offerCode || !promotion(s,code)))) fail('Coupon unavailable.');
+      const response=redirect(origin,back);
+      setCookie(response,'varsha_offer',code,code?3600:0);
+      return response;
     }
     if (group==='bag') {
       const bag=readBag(req);
@@ -865,7 +886,8 @@ export async function POST(req:NextRequest,{params}:Context) {
       const request=clean(form,'request');
       if (!/^[a-f0-9]{64}$/.test(request)) fail('Reload checkout and try again.');
       const deliveryMethod=clean(form,'deliveryMethod') || 'shipping';
-      if (!['shipping','pickup'].includes(deliveryMethod)) fail('Choose shipping or showroom pickup.');
+      if (!['shipping','local','pickup'].includes(deliveryMethod)) fail('Check delivery method.');
+      const local=deliveryMethod==='local';
       const pickup=deliveryMethod==='pickup';
       const contact=['name','email','phone'];
       const address=['address','city','state','pin'];
@@ -885,6 +907,12 @@ export async function POST(req:NextRequest,{params}:Context) {
           return existing.secret;
         }
         const shopSettings=settings();
+        if (local) {
+          if (!deliveryPrefixes(shopSettings.localPins)?.includes(customer.pin)) fail('Local delivery is unavailable at this PIN code.');
+          customer.localDelivery='yes';
+        }
+        const offer=promotion(shopSettings,req.cookies.get('varsha_offer')?.value);
+        if ((clean(form,'offer')||'0')!==String(offer)) fail('Promotion changed. Review your bag before ordering.');
         if (pickup && shopSettings.storePickup!=='on') fail('Showroom pickup is currently unavailable.');
         if (mode==='cod' && !pickup) {
           const prefixes=deliveryPrefixes(shopSettings.shippingPins);
@@ -897,13 +925,14 @@ export async function POST(req:NextRequest,{params}:Context) {
         const lines=entries.map(([id,quantity])=>{
           const row=get("SELECT v.stock,v.size,p.name,p.price,p.purchase_cost,p.pricing FROM variants v JOIN products p ON p.id=v.product WHERE v.id=? AND v.active=1 AND p.status='published'",Number(id));
           if (!row || row.stock<quantity) return fail('Stock changed. Update your bag before checking out.');
+          row.price=offerPrice(row.price,Boolean(row.pricing),offer);
           subtotal+=row.price*quantity;
           return {...row,id:Number(id),quantity};
         });
         const secret=token();
         const shipping=pickup ? 0 : deliveryCharge(subtotal,shopSettings);
         const order=run('INSERT INTO orders(number,secret,request,mode,payment_method,placed,customer,subtotal,shipping,delivery_method) VALUES (?,?,?,?,?,?,?,?,?,?)',
-          'VS-'+token().slice(0,12).toUpperCase(),secret,digest(request),orderMode,mode,new Date().toISOString(),JSON.stringify(customer),subtotal,shipping,deliveryMethod).lastInsertRowid;
+          'VS-'+token().slice(0,12).toUpperCase(),secret,digest(request),orderMode,mode,new Date().toISOString(),JSON.stringify(customer),subtotal,shipping,local?'shipping':deliveryMethod).lastInsertRowid;
         for (const [index,line] of lines.entries()) {
           run('UPDATE variants SET stock=stock-? WHERE id=?',line.quantity,line.id);
           recordStock(line.id,line.stock,line.stock-line.quantity,'Checkout reservation',String(order));
@@ -914,6 +943,7 @@ export async function POST(req:NextRequest,{params}:Context) {
       });
       const response=redirect(origin,'/order-confirmation/'+receipt);
       setCookie(response,'varsha_bag','',0);
+      setCookie(response,'varsha_offer','',0);
       return response;
     }
     return error('Unknown action.',404);

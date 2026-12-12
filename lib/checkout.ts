@@ -15,3 +15,15 @@ export function deliveryCharge(subtotal: number, settings: Record<string,string>
   const threshold=Math.round(Number(settings.freeShippingThreshold)*100);
   return threshold>0 && subtotal>=threshold ? 0 : Math.round(Number(settings.shippingFee)*100)||0;
 }
+
+export function promotion(settings:Record<string,string>,code?:string) {
+  const percent=Number(settings.offerPercent);
+  if (!Number.isInteger(percent)||percent<1||percent>99) return 0;
+  return !settings.offerCode||settings.offerCode===code ? percent : 0;
+}
+
+export function offerPrice(price:number,rateBased:boolean,percent:number) {
+  if (rateBased||!percent) return price;
+  // Round the per-unit discount to the nearest paisa before multiplying by quantity.
+  return Math.max(1,price-Math.floor((price*percent+50)/100));
+}

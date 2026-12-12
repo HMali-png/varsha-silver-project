@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
 import { all,get } from '../../lib/db.mjs';
 import { categories, instagramLink, money, orderAdjustments, phoneLink, photos, photoThumb, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
 import { Admin } from '../../lib/admin';
-import { checkoutMode, deliveryCharge, type CheckoutMode } from '../../lib/checkout';
+import { checkoutMode, deliveryCharge, promotion, offerPrice, type CheckoutMode } from '../../lib/checkout';
 import { BagDrawer, CollectionFilters, MobileShopMenu, ProductGallery } from '../../lib/storefront-ui';
 import { Brand } from '../../lib/brand';
 import { Icon } from '../../lib/icon';
@@ -158,8 +158,10 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     bag=Object.fromEntries(entries.filter(([id,n])=>/^[1-9]\d{0,12}$/.test(id)&&Number.isSafeInteger(n)&&Number(n)>0&&Number(n)<=99).slice(0,40)) as Record<string,number>;
   } catch {}
   const count=Object.values(bag).reduce((sum,value)=>sum+value,0);
+  const offer=mode==='disabled'?0:promotion(s,jar.get('varsha_offer')?.value);
   const lines=Object.entries(bag).map(([id,quantity])=>{
-    const row=get('SELECT v.size,v.stock,v.active,p.name,p.slug,p.price,p.status FROM variants v JOIN products p ON p.id=v.product WHERE v.id=?',Number(id));
+    const row=get('SELECT v.size,v.stock,v.active,p.name,p.slug,p.price,p.pricing,p.status FROM variants v JOIN products p ON p.id=v.product WHERE v.id=?',Number(id));
+    if (row) row.price=offerPrice(row.price,Boolean(row.pricing),offer);
     const available=Boolean(row?.active&&row.status==='published'&&row.stock>=quantity);
     return {id,quantity,row,available};
   });
@@ -325,16 +327,21 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         <form action="/api/bag/set" method="post">{hidden('variant',id)}{hidden('quantity',0)}{hidden('back','/cart')}<button className="quiet with-icon"><Icon name="trash"/>Remove</button></form></>}
       </article>)}
       <p>Subtotal <strong>{money(subtotal)}</strong></p>
+      {offer>0&&<p>{offer}% off eligible fixed-price items. Prices above include the discount.</p>}
+      {mode!=='disabled'&&route==='cart'&&s.offerCode&&<form method="post" action="/api/coupon/apply" className="inline">
+        <label>Coupon code<input name="code" maxLength={32}/></label><button>Apply</button>
+        {offer>0&&<small>Apply an empty code to remove the discount.</small>}
+      </form>}
       {mode==='disabled'?<p>Online checkout is unavailable. <a href="/contact">Contact the showroom to order.</a></p>:<>
         <p>{mode==='demo'?'Demo shipping':'Shipping'} <strong>{money(shipping)}</strong></p><p className="price">Total {money(subtotal+shipping)}</p>
         {route==='cart'&&ready&&<a className="button" href="/checkout">Checkout</a>}
       </>}{route==='checkout'&&<a href="/cart">Edit bag</a>}</section>
       {route==='checkout'&&ready&&<form className="panel fields" action="/api/checkout/place" method="post">
-        {hidden('request',request)}{hidden('back','/checkout')}{hidden('mode',mode)}
+        {hidden('request',request)}{hidden('offer',String(offer))}{hidden('back','/checkout')}{hidden('mode',mode)}
         <div className="wide"><h2>{mode==='demo'?'Test order':'Cash on delivery'}</h2>
           <p>{mode==='demo'?'Use sample contact details. No payment will be collected.':'Payment is due when your order arrives.'}</p>
         </div>
-        {s.storePickup==='on'&&<label>Fulfilment<select name="deliveryMethod" defaultValue="shipping"><option value="shipping">Ship to my address</option><option value="pickup">Pick up at the showroom</option></select></label>}
+        {(s.storePickup==='on'||s.localPins)&&<label>Fulfilment<select name="deliveryMethod" defaultValue="shipping"><option value="shipping">Ship to my address</option> {s.localPins&&<option value="local">Local delivery (standard fee)</option>}{s.storePickup==='on'&&<option value="pickup">Pick up at the showroom</option>}</select></label>}
         {Object.entries({name:'Full name',email:'Email',phone:'Mobile number',address:'Street address',city:'City',state:'State',pin:'PIN code'}).map(([key,label])=>{
           const contact=['name','email','phone'].includes(key);
           return <label key={key}>{label}{!contact&&s.storePickup==='on'&&<small>Required for shipping</small>}<input required={contact||s.storePickup!=='on'} name={key} type={key==='email'?'email':key==='phone'?'tel':'text'} inputMode={key==='pin'?'numeric':undefined} pattern={key==='pin'?'[1-9][0-9]{5}':undefined} maxLength={key==='pin'?6:300}/></label>;
