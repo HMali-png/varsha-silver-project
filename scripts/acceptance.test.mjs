@@ -118,6 +118,10 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.deepEqual(sorted,[reorderBase[0],thirdUrl,reorderBase[1]]);
     await send(owner,'/api/admin/remove-photo',{id:batchId,photo:third,back:reorderedPath});
     assert.equal((await send(owner,thirdUrl)).status,404);
+    const manifest=JSON.parse(await body(shopper,'/varsha-admin.webmanifest'));
+    assert.equal(manifest.display,'standalone');
+    assert.equal(manifest.start_url,'/admin');
+    assert.deepEqual(manifest.shortcuts.map(s=>s.url),['/admin/products/new','/admin/orders']);
     const ratePage=await body(owner,'/admin/pricing?rate=100');
     const revisionFor=html=>html.match(/name="revision" value="([a-f0-9]{64})"/)[1];
     assert.equal(location(await send(owner,'/api/admin/silver-rate',{rate:'100',confirm:'1',revision:revisionFor(ratePage)})),'/admin/pricing');

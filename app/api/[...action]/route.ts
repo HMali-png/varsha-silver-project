@@ -154,7 +154,16 @@ export async function GET(req:NextRequest,{params}:Context) {
           ['Inventory value (INR)',stock.unknown?'Incomplete':stock.valuation/100],['Units missing cost',stock.unknown],
           ['Purchase receipts',purchases.receipts],['Units received',purchases.units],['Purchase cost (INR)',purchases.cost/100]
         ]},
-        {name:'Best-selling items',rows:[['Item','Units'],...best.map(item=>[item.name,item.units])]}
+        {name:'Best-selling items',rows:[['Item','Net units'],...best.map(item=>[item.name,item.units])]},
+        {name:'SKU sales',rows:[['SKU','Item','Current category','Sold','Returned','Net units','Net merchandise (INR)'],
+          ...report.items.map(i=>[i.sku,i.name,i.category,i.sold,i.returned,i.units,i.net/100])]},
+        {name:'Category sales',rows:[['Current category','Returned','Net units','Net merchandise (INR)'],
+          ...Array.from(report.categories,([category,i])=>[category,i.returned,i.units,i.net/100])]},
+        {name:'Stock movements',rows:[['Timestamp UTC','SKU','Size','Change','Balance','Reason'],
+          ...all(`SELECT m.recorded,p.sku,v.size,m.delta,m.quantity,m.reason FROM stock_movements m
+            LEFT JOIN variants v ON v.id=m.variant LEFT JOIN products p ON p.id=v.product
+            WHERE m.recorded>=? AND m.recorded<? ORDER BY m.recorded,m.id`,report.startTime,report.endTime)
+            .map(m=>[m.recorded,m.sku??'Unknown',m.size??'',m.delta,m.quantity,m.reason])]}
       ]);
       return attachment(new Uint8Array(workbook),'varsha-reports.xlsx');
     }

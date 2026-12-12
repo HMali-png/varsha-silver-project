@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { silverPriceBreakdown, scaledDecimal } from '../lib/silver-price.mjs';
+
+test('pure silver paise per gram, mg and basis points apply purity once',()=>{
+  const config={weight:2000,purity:9250,makingMode:'fixed',making:1000,extra:500,discount:200,tax:300};
+  assert.deepEqual(silverPriceBreakdown(10000,config),{silver:18500,making:1000,extra:500,discount:200,tax:594,final:20394});
+  assert.equal(silverPriceBreakdown(10000,{...config,makingMode:'percent'}).making,1850);
+  assert.equal(silverPriceBreakdown(10000,{...config,makingMode:'per-gram'}).making,2000);
+  assert.equal(silverPriceBreakdown(10000,{...config,discount:20000}),null);
+  assert.equal(silverPriceBreakdown(1,{...config,purity:2500}).silver,1);
+  assert.equal(scaledDecimal('1.001',2,10000),null);
+});

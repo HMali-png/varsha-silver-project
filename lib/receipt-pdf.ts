@@ -94,7 +94,7 @@ export function salesReportPdf(report:ReturnType<typeof salesReport>) {
   section('Purchase receipts',[
     ['Receipts',purchases.receipts],['Units received',purchases.units],['Purchase cost',currency(purchases.cost)]
   ]);
-  if (report.best.length) section('Best-selling items',report.best.map(item=>[item.name,item.units]));
+  if (report.best.length) section('Best-selling items',report.best.map(item=>[item.sku+' '+item.name,item.units]));
   document.end();
   return complete;
 }

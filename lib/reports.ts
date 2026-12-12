@@ -23,10 +23,31 @@ export function salesReport(from?: string, to?: string) {
     FROM orders WHERE mode='live' AND placed>=? AND placed<?`,startTime,endTime);
   const paid=get(`SELECT coalesce(sum(subtotal-coalesce((SELECT sum(amount) FROM order_adjustments a WHERE a.order_id=orders.id AND a.kind='cancel'),0)),0) AS merchandise, coalesce(sum(shipping),0) AS shipping
     FROM orders WHERE mode='live' AND payment='paid' AND fulfilment<>'cancelled' AND paid_at>=? AND paid_at<?`,startTime,endTime);
-  const best=all(`SELECT oi.name,sum(oi.quantity-coalesce((SELECT sum(a.quantity) FROM order_adjustments a WHERE a.order_id=oi.order_id AND a.line_key=oi.line_key AND a.kind='cancel'),0)) AS units
+  // Cohort by payment date. Returns affect units even before cash is refunded.
+  const items=all(`WITH lines AS (
+    SELECT oi.order_id,oi.line_key,oi.variant,oi.name,oi.price,oi.quantity,
+      coalesce(sum(a.quantity) FILTER (WHERE a.kind='cancel'),0) AS cancelled,
+      coalesce(sum(a.quantity) FILTER (WHERE a.kind='return'),0) AS returned
     FROM order_items oi JOIN orders o ON o.id=oi.order_id
+    LEFT JOIN order_adjustments a ON a.order_id=oi.order_id AND a.line_key=oi.line_key
     WHERE o.mode='live' AND o.payment='paid' AND o.fulfilment<>'cancelled' AND o.paid_at>=? AND o.paid_at<?
-    GROUP BY oi.name ORDER BY units DESC, oi.name LIMIT 20`,startTime,endTime);
+    GROUP BY oi.order_id,oi.line_key,oi.variant
+  )
+  SELECT coalesce(p.sku,'Unknown') AS sku,coalesce(p.category,'Unknown') AS category,
+    coalesce(p.name,l.name) AS name,sum(l.quantity-l.cancelled) AS sold,sum(l.returned) AS returned,
+    sum(l.quantity-l.cancelled-l.returned) AS units,
+    sum((l.quantity-l.cancelled-l.returned)*l.price) AS net
+    FROM lines l LEFT JOIN variants v ON v.id=l.variant LEFT JOIN products p ON p.id=v.product
+    GROUP BY p.id,coalesce(p.name,l.name) ORDER BY units DESC,name,sku`,startTime,endTime);
+  const best=items.filter(item=>item.units>0).slice(0,20);
+  const categories=new Map<string,{units:number,returned:number,net:number}>();
+  for (const item of items) {
+    const totals=categories.get(item.category) ?? {units:0,returned:0,net:0};
+    totals.units+=item.units;
+    totals.returned+=item.returned;
+    totals.net+=item.net;
+    categories.set(item.category,totals);
+  }
   const stock=get(`SELECT coalesce(sum(v.stock),0) AS units,
     coalesce(sum(v.stock*p.purchase_cost),0) AS valuation,
     coalesce(sum(v.stock) FILTER (WHERE p.purchase_cost IS NULL),0) AS unknown,
@@ -36,5 +57,5 @@ export function salesReport(from?: string, to?: string) {
     WHERE v.active=1 AND p.status='published' AND p.is_sample=0`);
   const refunds=get("SELECT coalesce(sum(a.amount),0) AS amount FROM order_adjustments a JOIN orders o ON o.id=a.order_id WHERE o.mode='live' AND a.refunded_at>=? AND a.refunded_at<?",startTime,endTime);
   const purchases=get('SELECT count(*) AS receipts, coalesce(sum(quantity),0) AS units, coalesce(sum(quantity*unit_cost),0) AS cost FROM stock_purchases WHERE recorded>=? AND recorded<?',startTime,endTime);
-  return {start,end,sales,paid,best,stock,refunds,purchases};
+  return {start,end,sales,paid,best,items,categories,startTime,endTime,stock,refunds,purchases};
 }

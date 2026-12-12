@@ -214,7 +214,8 @@ function Reports({q}:{q:Query}) {
         <div><strong>{money(paid.merchandise)}</strong>Merchandise</div><div><strong>{money(paid.shipping)}</strong>Delivery fees</div>
         <div><strong>{money(paid.merchandise+paid.shipping)}</strong>Total received</div><div><strong>{money(refunds.amount)}</strong>Cash refunds recorded</div>
       </div><p>Profit data is unavailable until product costs and expenses are recorded.</p>
-      {report.best.length>0&&<><h3>Best-selling items</h3><ul>{report.best.map(row=><li key={row.name}>{row.name} ({row.units} units)</li>)}</ul></>}
+      <p>Excel includes stock movements and sales by SKU and current category. Net units and merchandise use payment dates and deduct cancellations and returns recorded to date. Exchanges retain the original sale.</p>
+      {report.best.length>0&&<><h3>Best-selling items</h3><ul>{report.best.map(row=><li key={row.sku+row.name}>{row.name} · {row.sku} ({row.units} units)</li>)}</ul></>}
       </section>
     </>}
     <section><h2>Stock purchases</h2><div className="metrics"><div><strong>{purchases.receipts}</strong>Receipts</div>
@@ -230,7 +231,7 @@ function SilverRates({q}:{q:Query}) {
   const rate=scaledDecimal(q.rate||'',2,1_000_000);
   const preview=rate ? ratePreview(rate) : null;
   const invalid=preview?.rows.some(row=>!row.next);
-  return <><h1>Silver pricing</h1><p>Current rate per gram: {currentSilverRate() ? money(currentSilverRate()) : 'Unset'}</p>
+  return <><h1>Silver pricing</h1><p>Enter the rate for one gram of pure silver. Product purity is applied once to net metal weight. Current rate per gram: {currentSilverRate() ? money(currentSilverRate()) : 'Unset'}</p>
     {q.saved==='1'&&<p role="status">Rate and eligible prices updated.</p>}
     <form className="panel inline" method="get" action="/admin/pricing">
       <label>New rate in INR per gram<input name="rate" type="number" min=".01" max="10000" step=".01" required defaultValue={q.rate}/></label>

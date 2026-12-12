@@ -15,7 +15,8 @@
     "db:backup": "node --env-file-if-exists=.env scripts/shop.mjs backup",
     "db:backup:auto": "node --env-file-if-exists=.env scripts/shop.mjs backup-auto",
     "owner:create": "node --env-file-if-exists=.env scripts/shop.mjs owner",
-    "test": "node --test scripts/acceptance.test.mjs scripts/checkout-mode.test.mjs"
+    "test": "node --test scripts/acceptance.test.mjs scripts/checkout-mode.test.mjs scripts/pricing.test.mjs",
+    "lint": "eslint app lib scripts *.mjs"
   },
   "dependencies": {
     "@types/node": "^26.6.11",
@@ -33,6 +34,9 @@
     "typescript": "^7.0.2"
   },
   "devDependencies": {
-    "@types/pdfkit": "0.17.7"
+    "@babel/core": "^8.1.7",
+    "@babel/eslint-parser": "^8.1.7",
+    "@types/pdfkit": "0.17.7",
+    "eslint": "^10.17.0"
   }
 }

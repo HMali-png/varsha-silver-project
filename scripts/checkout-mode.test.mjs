@@ -1,3 +1,4 @@
+import { unzipSync, strFromU8 } from 'fflate';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
@@ -191,6 +192,16 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const closedPickup=await send('/api/checkout/place',pickupFields);
     assert.match(decodeURIComponent(closedPickup.headers.get('location')),/pickup is currently unavailable/);
     db.prepare("INSERT INTO settings(key,value) VALUES ('storePickup','on') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+    const download=await send('/api/admin/reports.xlsx');
+    assert.equal(download.status,200);
+    const sheets=unzipSync(new Uint8Array(await download.arrayBuffer()));
+    const sheet=n=>strFromU8(sheets['xl/worksheets/sheet'+n+'.xml']);
+    assert.doesNotMatch(sheet(3),/r="A2"/);
+    assert.match(sheet(4),/VS-\d+/);
+    assert.match(sheet(4),/D2"><v>1<.*E2"><v>1<.*F2"><v>0<.*G2"><v>0</);
+    assert.match(sheet(5),/B2"><v>1<.*C2"><v>0<.*D2"><v>0</);
+    assert.match(sheet(6),/Checkout reservation/);
+    assert.match(sheet(6),/Item received/);
     const pickupBag=await send('/api/bag/add',{variant:variant.id,quantity:1,back:'/cart'});
     cookie+='; '+pickupBag.headers.get('set-cookie').split(';')[0];
     const pickup=await send('/api/checkout/place',pickupFields);
@@ -233,6 +244,26 @@ test('production defaults to browsing and explicit cash on delivery records one 
     await send('/api/admin/order',{id:partialId,back:partial.back,fulfilment:'cancelled'});
     assert.equal(stock(),variant.stock);
 
+    await stop(app);
+    // Only the metadata origin changes. Every request still targets the loopback server.
+    env.SHOP_ORIGIN='https://shop.example.org';
+    db.prepare("UPDATE products SET is_sample=0,collection='wedding' WHERE slug='moonstone-ring'").run();
+    cookie='';
+    await start('disabled');
+    const productHtml=await (await send('/products/moonstone-ring')).text();
+    assert.ok(productHtml.includes('rel="canonical" href="https://shop.example.org/products/moonstone-ring"'));
+    assert.ok(productHtml.includes('property="og:url" content="https://shop.example.org/products/moonstone-ring"'));
+    assert.ok(productHtml.includes('"@type":"Product"'));
+    const sitemap=await (await send('/sitemap.xml')).text();
+    assert.ok(sitemap.includes('https://shop.example.org/products/moonstone-ring'));
+    assert.ok(sitemap.includes('https://shop.example.org/edits/wedding'));
+    assert.doesNotMatch(sitemap,/\/admin|\/orders|\/checkout|\/cart/);
+    for (const path of ['/admin','/cart','/checkout']) {
+      const html=await (await send(path)).text();
+      assert.ok(html.includes('noindex'),path);
+      assert.ok(!html.includes('rel="canonical"'),path);
+    }
+    assert.ok((await (await send('/robots.txt')).text()).includes('https://shop.example.org/sitemap.xml'));
   } finally {
     await stop(app);
     db?.close();
