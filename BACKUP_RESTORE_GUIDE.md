@@ -1,3 +1,7 @@
+﻿## 12 ડિસેમ્બર 2026 · હાલની નોંધ
+
+npm run db:backup:watch દર 15 મિનિટે તપાસે છે અને 24 કલાક પછી નવો બૅકઅપ બનાવે છે. મૂળભૂત મર્યાદા 30 છે. SHOP_BACKUP_DIR ખાનગી રાખો. હાલ data/scheduled છે. reboot પછી ફરી શરૂ કરો. એક વાર માટે npm run db:backup:auto -- <existing-private-directory> વાપરો. પ્રથમ scheduled copy ખોલી integrity ok, FK 0 અને 40 ફોટા ચકાસ્યા. અલગ ઉપકરણ પરનું restore બાકી છે.
+
 # બેકઅપ અને પુનઃસ્થાપન
 
 data/backup-20261210-161054માં business SQLite snapshot, public assets અને સંપૂર્ણ Git source.bundle છે. restore-test.sqliteમાં snapshotની copy છે. અલગ copy પર migration, integrity અને foreign keys તથા 40 products અને 40 photos ચકાસ્યાં. કોઈ વાસ્તવિક ડેટાબેઝને restore કરીને overwrite કર્યો નથી.

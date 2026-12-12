@@ -1,3 +1,7 @@
+﻿## 12 ડિસેમ્બર 2026 · હાલની નોંધ
+
+એ જ ટૅબમાં 30 મિનિટ સુધી નામ, કેટેગરી, વર્ણન અને alt text પાછાં મળી શકે છે. ફોટા અને ખર્ચ ફરી દાખલ કરો. પ્રકાશન પહેલાં preview અને અધૂરી વિગતો તપાસો.
+
 # અસલી પ્રોડક્ટ અને તસવીરો
 
 ફોનમાં Admin → Products → Add product ખોલો. Take photo પાછળના કેમેરાની વિનંતી કરે છે. Choose from galleryથી અનેક ફોટા લો. Safari/Edgeમાં HEICનું native decode હોય તો તે વપરાય છે, બાકી અલગ browser decoder છે. Edgeમાં HEIC અને JPEGનો બૅચ ચકાસાયો છે. JPEG, PNG અને WebP server સ્વીકારે છે.

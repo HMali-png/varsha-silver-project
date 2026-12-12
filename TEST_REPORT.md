@@ -1,3 +1,7 @@
+﻿## 12 ડિસેમ્બર 2026 · હાલની નોંધ
+
+Lint, typecheck, build અને 7/7 મુખ્ય ટેસ્ટ પાસ. scripts/browser.test.mjs માં Edge પર 12 × 8 = 96 layout checks, HEIC, JPEG, MP4, offline retry અને privacy POST પાસ. Lighthouse સ્થાનિક હોમપેજ પર hero સુધારા પછી 93/100/100/66 મળ્યા. સ્થાનિક noindex ચાલુ છે. VARSHA_V20_SNAPSHOT ને data/backup-efa2f8e-1797061994894/snapshot.sqlite પર સેટ કરીને node --test scripts/migration.test.mjs ચલાવ્યું. 2/2 પાસ. આ variable વગર ફક્ત ખાલી DB ટેસ્ટ થાય છે. node scripts/checklist-audit.mjs માં 701 અનન્ય ID, લખાણ અને ક્રમ બંને જૂની આવૃત્તિ સાથે સરખાં મળ્યાં. આ સ્ક્રિપ્ટ પુરાવાની ગુણવત્તા નક્કી કરતી નથી.
+
 # ચકાસણી
 
 - TypeScript, production build અને બંને HTTP suites પાસ. તેમાં price preview, rate confirmation, historical order prices, TOTP, replay protection, return eligibility, COD refund reference અને duplicate inventory effects આવરી લેવાયા.

@@ -1,3 +1,7 @@
+﻿## 12 ડિસેમ્બર 2026 · હાલની નોંધ
+
+લૉગિન વગર reports.xlsx 401. સત્ર રદ થવું અને expiry તપાસ્યાં. ખાનગી રસીદની વિનંતી માટે strict-origin અને પાનાં માટે no-referrer. સ્થાનિક recovery ફક્ત અધિકૃત OS સંચાલક માટે છે. જૂનાં સત્રો રદ થાય છે. 2FA બંધ જ છે. npm audit --omit=dev માં 0 નોંધાયા. સ્વતંત્ર સુરક્ષા સમીક્ષા બાકી છે.
+
 # સુરક્ષા સમીક્ષા
 
 Owner passwords scryptથી hashed છે. Adminમાં same-origin POST તથા session authorization છે. Secure cookies જાહેર HTTPS માટે લાગુ પડે છે. Session 30 મિનિટ નિષ્ક્રિયતા અને આઠ કલાકની અવધિ ધરાવે છે. Login historyમાં સમય અને પરિણામ રહે છે.

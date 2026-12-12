@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 89, Implemented but not verified 151, Verified 424, Externally blocked 36, Not implemented 1. N/A 0. 60.49%. Provisional review.
+Partially implemented 89, Verified 427, Implemented but not verified 148, Externally blocked 36, Not implemented 1. N/A 0. 60.91%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -10,7 +10,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 |---|---|---|---|---|
 | 00.001 | Read README.md, work.md and all project documentation. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
 | 00.002 | Inspect the complete source code. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
-| 00.003 | Inspect the database schema and migrations. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.003 | Inspect the database schema and migrations. | Verified | lib/db.mjs migrate + scripts/migration.test.mjs | Schema and indexes inspected. Empty and v20 restores reached v22 twice with integrity and FK checks. |
 | 00.004 | Inspect frontend, backend, APIs and admin panel. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
 | 00.005 | Inspect dependencies and configuration. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
 | 00.006 | Inspect all customer and admin workflows. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
@@ -564,7 +564,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 16.021 | Test restoration using an isolated database. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.022 | Evaluate whether SQLite is suitable for expected traffic and deployment architecture. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
 | 16.023 | Keep SQLite if it safely meets requirements. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
-| 16.024 | Do not migrate to PostgreSQL or another database unnecessarily. If migration is genuinely required, prepare a safe migration plan and obtain owner approval before irreversible production migration. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.024 | Do not migrate to PostgreSQL or another database unnecessarily. If migration is genuinely required, prepare a safe migration plan and obtain owner approval before irreversible production migration. | Verified | lib/db.mjs + scripts/migration.test.mjs | SQLite retained. Tested schema 20 to 22 on a private copy without a database engine change. |
 | 16.025 | Ensure persistent storage for all product images and business data. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
 
 ### મૂળ ફેઝ 17
@@ -632,7 +632,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 19.005 | Persistent photo storage. | Externally blocked | DEPLOYMENT_GUIDE.md + next.config.mjs | Approved host required for verification |
 | 19.006 | Server restart behaviour. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
 | 19.007 | Backup location. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
-| 19.008 | Database migration commands. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
+| 19.008 | Database migration commands. | Verified | package.json db:migrate + scripts/shop.mjs migrate | scripts/migration.test.mjs ran the CLI twice on empty and restored databases. |
 | 19.009 | Deployment configuration. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.010 | Health checks. | Verified | API GET health | A health. Status 200 and only status ok exposed. |
 | 19.011 | Error monitoring. | Verified | instrumentation.ts + lib/report-failure.mjs | U reportFailure fixed categories, unknown values dropped. Local server log only. No hosted alerts. |
