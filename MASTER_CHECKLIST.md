@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 108, Implemented but not verified 215, Verified 346, Externally blocked 31, Not implemented 1. N/A 0. 49.36%. Provisional review.
+Partially implemented 100, Implemented but not verified 201, Verified 363, Externally blocked 36, Not implemented 1. N/A 0. 51.78%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -265,7 +265,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 06.009 | Network status indicator. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
 | 06.010 | Clear connection failure messages. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
 | 06.011 | Support iPhone Safari Add to Home Screen and compatible Android installation. | Externally blocked | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Phone + trusted HTTPS required for verification |
-| 06.012 | Do not cache sensitive customer information, private admin data, authentication tokens or confidential API responses in service workers. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
+| 06.012 | Do not cache sensitive customer information, private admin data, authentication tokens or confidential API responses in service workers. | Verified | next.config.mjs headers | A protectedHeaders. Admin page no-store. No offline storage of customer data in draft helper. |
 | 06.013 | Do not claim offline functionality unless properly implemented and tested. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
 
 ### મૂળ ફેઝ 7
@@ -463,10 +463,10 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 14.001 | Today's sales. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.002 | Weekly sales. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.003 | Monthly sales. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.004 | Yearly sales. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
+| 14.001 | Today's sales. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
+| 14.002 | Weekly sales. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
+| 14.003 | Monthly sales. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
+| 14.004 | Yearly sales. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
 | 14.005 | Total orders. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.006 | Pending orders. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.007 | Delivered orders. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
@@ -476,20 +476,20 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 14.011 | Out-of-stock products. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.012 | Best-selling products. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
 | 14.013 | Category-wise sales. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
-| 14.014 | Payment method report. | Partially implemented | lib/reports.ts salesReport + API GET | Incomplete coverage. Trace missing cases and test |
+| 14.014 | Payment method report. | Verified | salesReport methods + API GET reports.xlsx | C methodSheet. Paid COD total equals snapshot price plus delivery. |
 | 14.015 | COD pending collection. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.016 | Revenue report. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
+| 14.016 | Revenue report. | Verified | salesReport methods + API GET reports.xlsx | C methodSheet. Paid COD total equals snapshot price plus delivery. |
 | 14.017 | Expense report. | Verified | API POST report-expenses + lib/reports.ts salesReport | C expensePath. Owner confirms one total for exact date range, stale replacement rejected. |
 | 14.018 | Gross profit report. | Verified | lib/reports.ts salesReport + API checkout | C readEarnings. Sold price minus recorded unit cost, unchanged by later edits. |
 | 14.019 | Net profit report where complete cost and expense data is available. | Verified | lib/reports.ts salesReport + API GET | C readEarnings. Shipping included, confirmed expenses deducted, returns and missing inputs tested. |
 | 14.020 | Inventory valuation. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads · C/A HTTP: valuation uses recorded purchase cost and available real stock |
 | 14.021 | Return and refund report. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C checkRefund. Returned units and IST opening and closing midnight checked in Excel. |
-| 14.022 | Customer purchase history. | Partially implemented | lib/reports.ts salesReport + API GET | Incomplete coverage. Trace missing cases and test |
+| 14.022 | Customer purchase history. | Verified | lib/admin.tsx Orders | C history. Two transactions with the same email and phone linked in owner view. |
 | 14.023 | Product performance. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
-| 14.024 | Date filters. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
+| 14.024 | Date filters. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
 | 14.025 | Excel exports. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads · C/A HTTP: owner period XLSX report, denied to anonymous requests |
 | 14.026 | PDF reports. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads · C/A HTTP plus visual bilingual PDF rendering and restricted download |
-| 14.027 | Use Asia/Kolkata timezone. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
+| 14.027 | Use Asia/Kolkata timezone. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
 | 14.028 | Use Indian currency formatting. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
 | 14.029 | Verify calculations. | Partially implemented | lib/reports.ts salesReport + API GET | Incomplete coverage. Trace missing cases and test |
 | 14.030 | Do not represent incomplete cost data as accurate profit. | Verified | lib/reports.ts salesReport | C readEarnings. Missing snapshot withholds gross and net. No expense confirmation withholds net. |
@@ -523,8 +523,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.022 | SQL injection protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.023 | Input validation. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
 | 15.024 | Secure file uploads. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.025 | Secure HTTP headers. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.026 | Content Security Policy. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.025 | Secure HTTP headers. | Verified | next.config.mjs headers | A protectedHeaders. nosniff, frame denial, noindex and CSP frame-ancestors verified on admin. |
+| 15.026 | Content Security Policy. | Verified | next.config.mjs headers | A protectedHeaders. nosniff, frame denial, noindex and CSP frame-ancestors verified on admin. |
 | 15.027 | HTTPS enforcement in production. | Externally blocked | lib/shop.ts owner + API POST + lib/db.mjs | HTTPS host required for verification |
 | 15.028 | Environment variable protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.029 | Dependency security audit. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | npm audit --omit=dev |
@@ -552,13 +552,13 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 16.009 | Automatic scheduled backups. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
 | 16.010 | Manual backup. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.011 | Product image backup. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
-| 16.012 | Backup history. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
-| 16.013 | Backup retention settings. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.012 | Backup history. | Verified | scripts/shop.mjs backup-auto + lib/db.mjs | A retained. Three snapshots retain exactly two files. Both readable with six photos, integrity and FK checks. Same demo path denied. |
+| 16.013 | Backup retention settings. | Verified | scripts/shop.mjs backup-auto + lib/db.mjs | A retained. Three snapshots retain exactly two files. Both readable with six photos, integrity and FK checks. Same demo path denied. |
 | 16.014 | Backup integrity verification. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.015 | Restore testing. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.016 | Disaster recovery documentation. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
 | 16.017 | Data export. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
-| 16.018 | Keep demo, testing and production databases separated. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.018 | Keep demo, testing and production databases separated. | Verified | scripts/shop.mjs backup-auto + lib/db.mjs | A retained. Three snapshots retain exactly two files. Both readable with six photos, integrity and FK checks. Same demo path denied. |
 | 16.019 | Use consistent backups that account for SQLite WAL mode if enabled. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.020 | Never delete or overwrite the live database during tests. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
 | 16.021 | Test restoration using an isolated database. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
@@ -573,13 +573,13 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 |---|---|---|---|---|
 | 17.001 | Implement appropriate privacy and data protection measures. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.002 | Privacy Policy. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
-| 17.003 | Terms and Conditions. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
+| 17.003 | Terms and Conditions. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
 | 17.004 | Shipping Policy. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.005 | Return Policy. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
-| 17.006 | Exchange Policy. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
-| 17.007 | Refund Policy. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
-| 17.008 | Cancellation Policy. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
-| 17.009 | Payment Policy. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
+| 17.006 | Exchange Policy. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
+| 17.007 | Refund Policy. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
+| 17.008 | Cancellation Policy. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
+| 17.009 | Payment Policy. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
 | 17.010 | Contact information. | Implemented but not verified | Page + API POST privacy_requests | Acceptance test pending |
 | 17.011 | Customer consent. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.012 | Marketing preferences. | Verified | Page checkout + API POST privacy/request | C marketingAt. Default absent, explicit email opt-in, receipt opt-out. No messaging. |
@@ -607,7 +607,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 18.010 | Error boundaries. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
 | 18.011 | Clear empty states. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
 | 18.012 | Accessibility improvements. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
-| 18.013 | Keyboard navigation. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 18.013 | Keyboard navigation. | Verified | lib/storefront-ui.tsx ProductGallery | B keyboard Escape dismisses zoom and restores focus. Other pages still require a broad keyboard audit. |
 | 18.014 | Proper image sizing. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
 | 18.015 | Mobile-friendly checkout. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
 | 18.016 | Mobile-friendly admin tables and forms. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
@@ -640,7 +640,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 19.013 | Custom public URLs. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.014 | Admin authentication. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.015 | Payment environment configuration. | Externally blocked | DEPLOYMENT_GUIDE.md + next.config.mjs | Approved host required for verification |
-| 19.016 | Demo mode restrictions. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
+| 19.016 | Demo mode restrictions. | Verified | lib/db.mjs demo guard | A rejects identical demo and business paths. C default disabled. |
 | 19.017 | Secure production defaults. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.018 | Provide recommended hosting options compatible with the existing architecture. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
 | 19.019 | Do not deploy to a paid service, purchase a domain, expose an insecure admin panel or activate live checkout without owner approval. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |

@@ -1,7 +1,7 @@
 import { publicSpecFields, readSpecs } from './product-specs';
 import { PrintOrder } from './print-order';
-import { curatedCollections } from './catalogue.mjs';
-import { salesReport } from './reports';
+import { curatedCollections, optionalPolicies } from './catalogue.mjs';
+import { reportPeriods, salesReport } from './reports';
 import { currentSilverRate, ratePreview } from './silver-rate';
 import { scaledDecimal } from './silver-price.mjs';
 import { notFound, redirect } from 'next/navigation';
@@ -35,7 +35,7 @@ function Dashboard() {
         <div><strong>{group.filter(row=>['pending','processing','packed','shipped'].includes(row.fulfilment)).length}</strong>Pending fulfilments</div>
       </div></section>;
     })}
-    <section><h2>Low-stock variants <small>{low.length}</small></h2>{low.length ? <ul>{low.map(row=><li key={row.id+':'+row.size}><a href={'/admin/products/'+row.id}>{row.name}</a> · {row.size} · {row.stock} left</li>)}</ul>:<p>No variants are at or below their minimum stock.</p>}</section>
+    <section><h2>Low-stock variants <small>{low.length}</small></h2>{low.length ? <ul>{low.map(row=><li key={row.id+':'+row.size}><a href={'/admin/products/'+row.id}>{row.name}</a> · {row.size} · {row.stock===0?'Out of stock':row.stock+' left'}</li>)}</ul>:<p>No variants are at or below their minimum stock.</p>}</section>
   </>;
 }
 function ProductEditor({keyValue}:{keyValue:string}) {
@@ -220,6 +220,8 @@ function Reports({q}:{q:Query}) {
   const {sales,paid,stock,refunds,purchases}=report;
   return <><h1>Business reports</h1>
     <p>Live sales in Asia/Kolkata time. Stock is the current quantity for published real products.</p>
+    <nav className="inline" aria-label="Report periods">{reportPeriods().map(period=>
+      <a key={period.label} className="button outline" href={'/admin/reports?from='+period.from+'&to='+period.to}>{period.label}</a>)}</nav>
     <form className="panel inline" method="get" action="/admin/reports">
       <label>From<input type="date" name="from" defaultValue={report.start}/></label>
       <label>To<input type="date" name="to" defaultValue={report.end}/></label><button>Update report</button>
@@ -235,7 +237,11 @@ function Reports({q}:{q:Query}) {
       <section><h2>Payments collected</h2><div className="metrics">
         <div><strong>{money(paid.merchandise)}</strong>Merchandise</div><div><strong>{money(paid.shipping)}</strong>Delivery fees</div>
         <div><strong>{money(paid.merchandise+paid.shipping)}</strong>Total received</div><div><strong>{money(refunds.amount)}</strong>Cash refunds recorded</div>
-      </div><h3>Profit for paid orders</h3>
+      </div><h3>Collections by payment method</h3>
+        {report.methods.length?<ul>{report.methods.map(row=><li key={row.payment_method}>
+          {row.payment_method.toUpperCase()} · {row.orders} collected · {money(row.collected)}
+        </li>)}</ul>:<p>No payments collected in this period.</p>}
+        <h3>Profit for paid orders</h3>
         <p>Gross merchandise profit excludes shipping. Net profit adds shipping receipts and subtracts confirmed expenses. Both use payment dates and returns recorded to date.</p>
         <p>Gross merchandise profit: {report.gross===null?'Unavailable — missing historical cost, tax or exchange review required':money(report.gross)}</p>
         <p>Net profit: {report.net===null?'Unavailable until costs and expenses are complete':money(report.net)}</p>
@@ -297,6 +303,14 @@ function Orders({id,q}:{id?:string,q:Query}) {
     const paidCod=cod && order.payment==='paid';
     const paymentStatus=order.payment_method==='demo'?'No payment collected':order.payment;
     return <><div className="print-order"><a className="print-hide" href="/admin/orders">← Orders</a><h1>{order.number}</h1>
+      {order.mode==='live'&&customer.email&&customer.phone&&<details className="print-hide">
+        <summary>Orders with matching email and phone</summary>
+        <p>Includes this order. Matching contact details do not verify identity.</p>
+        <ul>{all(`SELECT id,number,placed,fulfilment FROM orders WHERE mode='live'
+          AND lower(json_extract(customer,'$.email'))=lower(?) AND json_extract(customer,'$.phone')=?
+          ORDER BY placed DESC,id DESC`,customer.email,customer.phone).map(item=>
+          <li key={item.id}><a href={'/admin/orders/'+item.id}>{item.number}</a> · {formatDate(item.placed)} · {item.fulfilment}</li>)}</ul>
+      </details>}
       <details className="print-hide"><summary>Private owner notes</summary>
         {all('SELECT body,recorded FROM order_notes WHERE order_id=? ORDER BY id DESC',order.id).map(row=><p key={row.recorded}>{formatDate(row.recorded)} · {row.body}</p>)}
         <form className="panel stack" action="/api/admin/order-note" method="post">
@@ -407,7 +421,8 @@ function Settings() {
       <small>Separate PIN codes or area prefixes with commas, for example 380049, 382. Leave blank to accept any valid Indian PIN code.</small>
       <textarea rows={2} name="shippingPins" maxLength={8000} defaultValue={values.shippingPins}/>
     </label>
-    {['shipping','returns','privacy'].map(key=><label className="wide" key={key}>{key[0].toUpperCase()+key.slice(1)} policy<textarea rows={4} name={key} defaultValue={values[key]}/></label>)}
+    <p className="wide">Publish only approved policies. Leave optional terms, exchange, refund, cancellation and payment text empty to hide those pages.</p>
+    {['shipping','returns','privacy',...Object.keys(optionalPolicies)].map(key=><label className="wide" key={key}>{key[0].toUpperCase()+key.slice(1)} policy<textarea rows={4} name={key} defaultValue={values[key]}/></label>)}
     <div><button>Save settings</button></div>
   </form></>;
 }

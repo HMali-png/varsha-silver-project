@@ -167,7 +167,9 @@ export async function GET(req:NextRequest,{params}:Context) {
           ...all(`SELECT m.recorded,p.sku,v.size,m.delta,m.quantity,m.reason FROM stock_movements m
             LEFT JOIN variants v ON v.id=m.variant LEFT JOIN products p ON p.id=v.product
             WHERE m.recorded>=? AND m.recorded<? ORDER BY m.recorded,m.id`,report.startTime,report.endTime)
-            .map(m=>[m.recorded,m.sku??'Unknown',m.size??'',m.delta,m.quantity,m.reason])]}
+            .map(m=>[m.recorded,m.sku??'Unknown',m.size??'',m.delta,m.quantity,m.reason])]},
+        {name:'Payment methods',rows:[['Method','Paid orders','Collected (INR)'],
+          ...report.methods.map(row=>[row.payment_method,row.orders,row.collected/100])]}
       ]);
       return attachment(new Uint8Array(workbook),'varsha-reports.xlsx');
     }

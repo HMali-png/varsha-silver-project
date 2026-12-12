@@ -8,6 +8,14 @@ export function validDay(value?: string): string | undefined {
   return value;
 }
 
+export function reportPeriods(today=localDay()) {
+  const midnight=new Date(today+'T00:00:00Z');
+  const weekday=(midnight.getUTCDay()+6)%7;
+  const monday=new Date(midnight.getTime()-weekday*86400000).toISOString().slice(0,10);
+  return [['Today',today],['This week',monday],['This month',today.slice(0,8)+'01'],['This year',today.slice(0,4)+'-01-01']]
+    .map(([label,from])=>({label,from,to:today}));
+}
+
 export function salesReport(from?: string, to?: string) {
   const today=localDay();
   const start=validDay(from) ?? today.slice(0,8)+'01';
@@ -24,6 +32,11 @@ export function salesReport(from?: string, to?: string) {
   const paid=get(`SELECT coalesce(sum(subtotal-coalesce((SELECT sum(amount) FROM order_adjustments a WHERE a.order_id=orders.id AND a.kind='cancel'),0)),0) AS merchandise, coalesce(sum(shipping),0) AS shipping
     FROM orders WHERE mode='live' AND payment='paid' AND fulfilment<>'cancelled' AND paid_at>=? AND paid_at<?`,startTime,endTime);
   // Cohort by payment date. Returns affect units even before cash is refunded.
+  const methods=all(`SELECT payment_method,count(*) AS orders,
+      sum(subtotal+shipping-coalesce((SELECT sum(amount) FROM order_adjustments a
+        WHERE a.order_id=o.id AND a.kind='cancel'),0)) AS collected
+    FROM orders o WHERE mode='live' AND payment='paid' AND fulfilment<>'cancelled' AND paid_at>=? AND paid_at<?
+    GROUP BY payment_method ORDER BY payment_method`,startTime,endTime);
   const items=all(`WITH lines AS (
     SELECT oi.order_id,oi.line_key,oi.variant,oi.name,oi.price,oi.quantity,oi.unit_cost,oi.tax_basis_points,
       count(*) FILTER (WHERE a.kind='exchange') AS exchanges,
@@ -66,5 +79,5 @@ export function salesReport(from?: string, to?: string) {
     WHERE v.active=1 AND p.status='published' AND p.is_sample=0`);
   const refunds=get("SELECT coalesce(sum(a.amount),0) AS amount FROM order_adjustments a JOIN orders o ON o.id=a.order_id WHERE o.mode='live' AND a.refunded_at>=? AND a.refunded_at<?",startTime,endTime);
   const purchases=get('SELECT count(*) AS receipts, coalesce(sum(quantity),0) AS units, coalesce(sum(quantity*unit_cost),0) AS cost FROM stock_purchases WHERE recorded>=? AND recorded<?',startTime,endTime);
-  return {gross,expense,net,start,end,sales,paid,best,items,categories,startTime,endTime,stock,refunds,purchases};
+  return {methods,gross,expense,net,start,end,sales,paid,best,items,categories,startTime,endTime,stock,refunds,purchases};
 }

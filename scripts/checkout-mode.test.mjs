@@ -228,8 +228,25 @@ test('production defaults to browsing and explicit cash on delivery records one 
     db.prepare('UPDATE order_items SET unit_cost=NULL WHERE order_id=?').run(orderId);
     assert.deepEqual(await readEarnings(),['Incomplete','23.45','Incomplete']);
     db.prepare('UPDATE order_items SET unit_cost=? WHERE order_id=?').run(unit.unit_cost,orderId);
+    const methodReport=await send('/api/admin/reports.xlsx'+period);
+    const methodSheet=strFromU8(unzipSync(new Uint8Array(await methodReport.arrayBuffer()))['xl/worksheets/sheet7.xml']);
+    assert.ok(methodSheet.includes('>cod<')&&methodSheet.includes('<v>'+((unit.price+shipping)/100)+'</v>'));
     const reports=await (await send('/admin/reports')).text();
     assert.match(reports,/Total received/);
+    const periods=[...reports.matchAll(/href="(\/admin\/reports\?from=\d{4}-\d\d-\d\d&amp;to=\d{4}-\d\d-\d\d)">(Today|This week|This month|This year)<\/a>/g)];
+    assert.equal(periods.length,4);
+    for (const [,href,label] of periods) {
+      const url=new URL(href.replace('&amp;','&'),origin);
+      const start=url.searchParams.get('from');
+      const end=url.searchParams.get('to');
+      assert.ok(start<=end);
+      if (label==='Today') assert.equal(start,end);
+      if (label==='This week') assert.equal(new Date(start+'T00:00:00Z').getUTCDay(),1);
+      if (label==='This month') assert.equal(start,end.slice(0,7)+'-01');
+      if (label==='This year') assert.equal(start,end.slice(0,4)+'-01-01');
+      assert.match(await (await send(url.pathname+url.search)).text(),/Collections by payment method/);
+    }
+    assert.match(reports,/COD/);
     assert.match(reports,/Payments collected/);
     assert.deepEqual({...db.prepare('SELECT delta,quantity,reason FROM stock_movements WHERE variant=?').get(variant.id)},
       {delta:-1,quantity:variant.stock-1,reason:'Checkout reservation'});
@@ -292,6 +309,11 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(pickupRow.shipping,0);
     assert.equal(JSON.parse(pickupRow.customer).address,'');
     const pickupId=db.prepare("SELECT id FROM orders WHERE delivery_method='pickup'").get().id;
+    const history=await (await send('/admin/orders/'+pickupId)).text();
+    assert.ok(history.includes('Orders with matching email and phone'));
+    for(const row of db.prepare('SELECT number FROM orders').all()) assert.ok(history.includes(row.number));
+    assert.ok(history.includes(delivery.email)&&history.includes(delivery.phone));
+    assert.ok((await (await send(adminPath)).text()).includes(delivery.address));
     const pickupLine=db.prepare('SELECT line_key FROM order_items WHERE order_id=?').get(pickupId).line_key;
     const orderFields={id:pickupId,back:'/admin/orders/'+pickupId};
     const invalidShipment=await send('/api/admin/order',{...orderFields,fulfilment:'shipped'});

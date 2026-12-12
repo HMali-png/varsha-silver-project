@@ -94,8 +94,11 @@ if (command === 'seed') {
   const staging=join(folder,name+'.pending');
   const live=join(folder,name);
   await snapshot(staging);
-  const copy=new DatabaseSync(staging,{readOnly:true});
+  const copy=new DatabaseSync(staging);
   try {
+    // Only the staged copy is converted so the snapshot is a self-contained file.
+    if (copy.prepare('PRAGMA journal_mode=DELETE').get().journal_mode!=='delete')
+      throw new Error('Could not finalize standalone snapshot.');
     if (copy.prepare('PRAGMA integrity_check').get().integrity_check!=='ok' || copy.prepare('PRAGMA foreign_key_check').all().length)
       throw new Error('Snapshot verification failed.');
   } finally {

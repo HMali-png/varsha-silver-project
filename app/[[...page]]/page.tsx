@@ -4,7 +4,7 @@ import { RecentlyViewed } from '../../lib/recently-viewed';
 import { silverPriceBreakdown } from '../../lib/silver-price.mjs';
 import { currentSilverRate } from '../../lib/silver-rate';
 import { PrintOrder } from '../../lib/print-order';
-import { curatedCollections } from '../../lib/catalogue.mjs';
+import { curatedCollections,optionalPolicies } from '../../lib/catalogue.mjs';
 import type { Metadata } from 'next';
 import { publicOrigin } from '../../lib/public-origin';
 import { cookies } from 'next/headers';
@@ -31,6 +31,10 @@ function productEnquiry(product:Product, intro:string) {
   return [intro,`${product.name} (${product.sku}, ${money(product.price)}).`,publicLink].filter(Boolean).join(' ');
 }
 const showroomMap='https://maps.app.goo.gl/ZM6L9GLeXd7Hrokj6';
+function policyTitle(slug:string,config:Record<string,string>) {
+  if (['shipping','returns','privacy'].includes(slug)) return slug[0].toUpperCase()+slug.slice(1);
+  if (Object.hasOwn(optionalPolicies,slug)&&config[slug]?.trim()) return optionalPolicies[slug as keyof typeof optionalPolicies];
+}
 const footer=[['/about','About'],['/contact','Contact'],['/faq','FAQ'],['/policies/shipping','Shipping'],['/policies/returns','Returns'],['/policies/privacy','Privacy']];
 function JsonLd({data}:{data:Record<string,unknown>}) {
   return <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(data).replace(/</g,'\\u003c')}}/>;
@@ -86,7 +90,7 @@ function Frame({children,bagPreview,mode,s,q}:{children:ReactNode;bagPreview:Rea
     </MobileShopMenu>
   </nav></header>
   {q.error&&<p className="wrap error" role="alert">{q.error}</p>}{children}
-  <footer><div><Brand/><p>{s.address}</p><a href={phoneLink(s.phone)}>{s.phone}</a></div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{instagram&&<a className="with-icon" href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer>
+  <footer><div><Brand/><p>{s.address}</p><a href={phoneLink(s.phone)}>{s.phone}</a></div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{Object.entries(optionalPolicies).map(([key,label])=>s[key]?.trim()&&<a key={key} href={'/policies/'+key}>{label}</a>)}{instagram&&<a className="with-icon"  href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer>
     <nav className="shop-bottom" aria-label="Mobile shortcuts">
       <a href="/"><Icon name="house"/>Home</a>
       <a href="/collections"><Icon name="grid"/>Shop</a>
@@ -121,8 +125,8 @@ export async function generateMetadata({params}:{params:Promise<{page?:string[]}
   } else if (route === 'edits' && slug && path.length===2 && Object.hasOwn(curatedCollections,slug)) {
     name=curatedCollections[slug as keyof typeof curatedCollections];
     indexable=Boolean(get("SELECT 1 FROM products WHERE collection=? AND status='published' AND is_sample=0 LIMIT 1",slug));
-  } else if (route === 'policies' && slug && path.length===2 && ['shipping','returns','privacy'].includes(slug)) {
-    name=slug[0].toUpperCase()+slug.slice(1);
+  } else if (route === 'policies' && slug && path.length===2 && policyTitle(slug,settings())) {
+    name=policyTitle(slug,settings());
     indexable=true;
   } else if (path.length < 2) {
     const names: Record<string,string> = {'new-arrivals':'New arrivals',bestsellers:'Bestsellers',collections:'Jewellery collections',about:'About the showroom',contact:'Contact the showroom',faq:'Frequently asked questions'};
@@ -404,7 +408,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   } else if (route==='contact'&&!slug) content=<main className="wrap"><h1>Contact Varsha Silver</h1><Showroom s={s}/></main>;
   else if (route==='about'&&!slug) content=<main className="wrap prose"><h1>About Varsha Silver</h1><p>Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse the collections online or visit the showroom to compare pieces and ask about fit and availability.</p><a href="/contact">Find the showroom</a></main>;
   else if (route==='faq'&&!slug) content=<main className="wrap prose"><h1>Frequently asked questions</h1><h2>How do I choose a size?</h2><p>Choose from the sizes shown on the product page. Contact the showroom if you need help with fit.</p><h2>Can I place a real order online?</h2><p>{mode==='cod'?'Yes. Place your order online and pay on delivery.':mode==='demo'?'Online checkout is in demo mode. Call the showroom to ask about purchasing.':'Call the showroom to ask about purchasing.'}</p><h2>What are the showroom hours?</h2><p>{s.hours}</p></main>;
-  else if (route==='policies'&&slug&&['shipping','returns','privacy'].includes(slug||'')) content=<main className="wrap prose"><h1>{slug[0].toUpperCase()+slug.slice(1)}</h1><p>{s[slug]}</p><a href="/contact">Contact the showroom</a></main>;
+  else if (route==='policies'&&slug&&policyTitle(slug,s)) content=<main className="wrap prose"><h1>{policyTitle(slug,s)}</h1><p style={{whiteSpace:'pre-line'}}>{s[slug]}</p><a href="/contact">Contact the showroom</a></main>;
   else notFound();
   const home=!route ? publicOrigin() : null;
   return <Frame bagPreview={bagPreview} mode={mode} s={s} q={q}>

@@ -8,7 +8,7 @@ import { codeForStep, generateTotpSecret } from '../lib/totp.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -104,6 +104,22 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       assert.ok(page.includes(heading),path);
       assert.ok(page.includes('aria-label="Shop navigation"')&&page.includes('aria-label="Customer care"'),path);
     }
+    const protectedHeaders=await send(owner,'/admin/products');
+    assert.match(protectedHeaders.headers.get('cache-control'),/no-store/);
+    assert.match(protectedHeaders.headers.get('x-robots-tag'),/noindex/);
+    assert.equal(protectedHeaders.headers.get('x-frame-options'),'DENY');
+    assert.equal(protectedHeaders.headers.get('x-content-type-options'),'nosniff');
+    assert.match(protectedHeaders.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+    const policyNames=['terms','exchange','refund','cancellation','payment'];
+    for(const key of policyNames) assert.equal((await send(shopper,'/policies/'+key)).status,404);
+    const policies=Object.fromEntries(policyNames.map(key=>[key,'Fixture <test> '+key]));
+    await send(owner,'/api/admin/settings',{back:'/admin/settings',...policies});
+    for (const key of policyNames) {
+      const policy=await body(shopper,'/policies/'+key);
+      assert.ok(policy.includes('Fixture &lt;test&gt; '+key));
+    }
+    await send(owner,'/api/admin/settings',{back:'/admin/settings',...Object.fromEntries(policyNames.map(key=>[key,'']))});
+    assert.equal((await send(shopper,'/policies/terms')).status,404);
     const homepage=await body(shopper,'/');
     assert.match(homepage,/loading="lazy"/);
     assert.match(homepage,/Featured jewellery/);
@@ -142,6 +158,8 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(manifest.display,'standalone');
     assert.equal(manifest.start_url,'/admin');
     assert.deepEqual(manifest.shortcuts.map(s=>s.url),['/admin/products/new','/admin/orders']);
+    const dashboard=await body(owner,'/admin');
+    assert.match(dashboard,/Low-stock variants/);
     const dbView=()=>new DatabaseSync(env.SHOP_DEMO_DB,{readOnly:true});
     const formatPhotos=upload({...product,name:'Format test fixture'},
       await sharp('public/catalogue/1.jpg').resize(2200,1100).png().toBuffer(),'front.png','image/png');
@@ -558,6 +576,23 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const changedList=await body(owner,'/admin/products');
     for (const item of keys) assert.ok(changedList.includes('value="'+item.replace('none','festival')+'"'));
     assert.match((await send(owner,bulkPath,bulk(keys.map(i=>i.replace('none','festival')),'none'))).headers.get('location'),/updated=1/);
+    const backupDir=join(folder,'verified-backups');
+    mkdirSync(backupDir);
+    for(let i=0;i<3;i++) execFileSync(process.execPath,['scripts/shop.mjs','backup-auto',backupDir],
+      {env:{...env,SHOP_BACKUP_RETENTION:'2'}});
+    const retained=readdirSync(backupDir);
+    assert.equal(retained.length,2);
+    for (const file of retained) {
+      const restored=new DatabaseSync(join(backupDir,file),{readOnly:true});
+      try {
+        assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+        assert.equal(restored.prepare('PRAGMA foreign_key_check').all().length,0);
+        assert.equal(restored.prepare('SELECT count(*) n FROM photos WHERE product=?').get(formatId).n,6);
+        assert.equal(restored.prepare("SELECT count(*) n FROM orders WHERE mode='live'").get().n,0);
+      } finally {restored.close();}
+    }
+    assert.throws(()=>execFileSync(process.execPath,['scripts/shop.mjs','migrate'],
+      {env:{...env,SHOP_DEMO_DB:env.SHOP_DB},stdio:'pipe'}));
     const stolen=new Map(owner);
     await send(owner,'/api/admin/logout',{});
     assert.equal(location(await send(stolen,orderPath)),'/admin/login');
