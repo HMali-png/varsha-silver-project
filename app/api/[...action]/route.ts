@@ -1,6 +1,7 @@
 import { publicSpecFields, type ProductSpecs } from '../../../lib/product-specs';
 import { byteRange, isProductMp4 } from '../../../lib/product-video';
 import { makeWorkbook, readWorkbook } from '../../../lib/workbook';
+import { reportFailure } from '../../../lib/report-failure.mjs';
 import { salesReport,validDay } from '../../../lib/reports';
 import { receiptPdf, salesReportPdf } from '../../../lib/receipt-pdf';
 import { catalogueColumns, encodeCsv, readCatalogueCsv } from '../../../lib/catalogue-csv';
@@ -90,7 +91,7 @@ async function image(file:FormDataEntryValue|null) {
   try {
     const source = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 50_000_000 });
     const { format } = await source.metadata();
-    if (!format || !['jpeg','png','webp'].includes(format)) fail('Upload a JPEG, PNG or WebP photo.');
+    if (!format || !['jpeg','png','webp'].includes(format) || file.type!=='image/'+format) fail('Upload a JPEG, PNG or WebP photo.');
     return await source.rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true}).webp({quality:84}).toBuffer();
   } catch (cause) {
     if (cause instanceof InputError) throw cause;
@@ -867,13 +868,18 @@ export async function POST(req:NextRequest,{params}:Context) {
     if (group==='privacy' && action==='request') {
       const secret=clean(form,'receipt');
       const kind=clean(form,'kind');
-      if (!/^[a-f0-9]{64}$/.test(secret) || !['access','correction','erasure'].includes(kind)) return error('Order not found.',404);
+      if (!/^[a-f0-9]{64}$/.test(secret) || !['access','correction','erasure','optout'].includes(kind)) return error('Order not found.',404);
       const order=get("SELECT id FROM orders WHERE secret=? AND mode='live'",secret);
       if (!order) return error('Order not found.',404);
       transaction(()=>{
+        if (kind==='optout') {
+          run("UPDATE orders SET customer=json_remove(customer,'$.marketingAt') WHERE id=?",order.id);
+          return;
+        }
         run("INSERT OR IGNORE INTO privacy_requests(order_id,kind,status,created) VALUES (?,?,'pending',?)",
           order.id,kind,new Date().toISOString());
       });
+      if (req.headers.get('accept')==='application/json') return NextResponse.json({ok:true},{headers:noStore});
       return redirect(origin,'/order-confirmation/'+secret+'?privacy=1');
     }
     if (group==='checkout') {
@@ -896,6 +902,7 @@ export async function POST(req:NextRequest,{params}:Context) {
       if (billing && (billing.length>500 || !/\b[1-9]\d{5}\b/.test(billing) || !/\p{L}/u.test(billing)))
         fail('Enter a billing address with a six-digit PIN code.');
       if (billing) customer.billingAddress=billing;
+      if (mode==='cod'&&form.get('marketing')==='on') customer.marketingAt=new Date().toISOString();
       if (contact.some(key=>!customer[key]) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email) ||
           !/^(?:\+91|0)?[6-9]\d{9}$/.test(customer.phone.replace(/[ -]/g,''))) fail('Check the email and Indian mobile number.');
       if (!pickup && (address.some(key=>!customer[key]) || !/^[1-9]\d{5}$/.test(customer.pin)))
@@ -950,7 +957,7 @@ export async function POST(req:NextRequest,{params}:Context) {
   } catch (cause) {
     if (cause instanceof OversizedForm) return error('Upload too large.',413);
     if (cause instanceof MalformedForm) return error('The submitted form could not be read.',400);
-    if (!(cause instanceof InputError)) { console.error('Varsha request failed', { group, kind:cause instanceof Error ? cause.name : 'UnknownError' }); return error('The request could not be saved.',500); }
+    if (!(cause instanceof InputError)) { reportFailure('save'); return error('The request could not be saved.',500); }
     return redirect(origin,back+(back.includes('?')?'&':'?')+'error='+encodeURIComponent(cause.message));
   }
 }

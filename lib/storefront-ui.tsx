@@ -107,3 +107,33 @@ export function ProductGallery({ images }: { images: ProductImage[] }) {
     </dialog>
   </>;
 }
+
+export function PrivacyRequest({receipt}:{receipt:string}) {
+  const [status,setStatus]=useState<'idle'|'sending'|'failed'|'done'>('idle');
+  return <details className="print-hide"><summary>Request access, correction or deletion of order data</summary>
+    <form className="inline" action="/api/privacy/request" method="post" onSubmit={async event=>{
+      event.preventDefault();
+      const data=new FormData(event.currentTarget);
+      setStatus('sending');
+      try {
+        // Native POST inherits no-referrer and sends Origin: null. Never forward the receipt path.
+        const response=await fetch('/api/privacy/request',{
+          method:'POST',body:data,mode:'same-origin',redirect:'error',
+          referrerPolicy:'strict-origin',headers:{Accept:'application/json'}
+        });
+        setStatus(response.ok?'done':'failed');
+      } catch {setStatus('failed');}
+    }}>
+      <input type="hidden" name="receipt" value={receipt}/>
+      <label>Request<select name="kind" onChange={()=>setStatus('idle')} disabled={status==='sending'}>
+        <option value="access">Access my order data</option>
+        <option value="correction">Correct my order data</option>
+        <option value="erasure">Request deletion of my order data</option>
+        <option value="optout">Stop marketing for this order</option>
+      </select></label>
+      <button disabled={status==='sending'}>Send request</button>
+    </form>
+    {status==='done'&&<p role="status">Your request has been recorded.</p>}
+    {status==='failed'&&<p role="alert">Could not submit your request. Retry or contact the showroom.</p>}
+  </details>;
+}

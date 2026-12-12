@@ -127,6 +127,8 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(stock(), variant.stock - 1);
 
     assert.match(receipt,/Request access, correction or deletion of order data/);
+    const marketing=()=>JSON.parse(db.prepare('SELECT customer FROM orders LIMIT 1').get().customer).marketingAt;
+    assert.equal(marketing(),undefined);
     const privacyFields={receipt:receiptPath.split('/').at(-1),kind:'access'};
     assert.equal((await send('/api/privacy/request',{...privacyFields,receipt:'invalid'})).status,404);
     for (let retry=0;retry<2;retry++) assert.equal((await send('/api/privacy/request',privacyFields)).status,303);
@@ -319,7 +321,7 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const discounted=await (await send('/checkout')).text();
     assert.match(discounted,/10(?:<!-- -->)?% off eligible/);
     assert.match(discounted,/Local delivery/);
-    const local={...fields,deliveryMethod:'local',offer:'10',request:randomBytes(32).toString('hex')};
+    const local={...fields,marketing:'on',deliveryMethod:'local',offer:'10',request:randomBytes(32).toString('hex')};
     assert.match((await send('/api/checkout/place',{...local,pin:'380050'})).headers.get('location'),/error=/);
     assert.match((await send('/api/checkout/place',{...local,offer:'20'})).headers.get('location'),/error=/);
     const partialReceipt=await send('/api/checkout/place',local);
@@ -331,6 +333,9 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(discountedOrder.subtotal,expectedUnit*2);
     assert.equal(JSON.parse(discountedOrder.customer).localDelivery,'yes');
     assert.equal(db.prepare('SELECT price FROM order_items WHERE order_id=?').get(partialId).price,expectedUnit);
+    assert.ok(JSON.parse(discountedOrder.customer).marketingAt);
+    assert.equal((await send('/api/privacy/request',{receipt:partialPath.split('/').at(-1),kind:'optout'})).status,303);
+    assert.equal(JSON.parse(db.prepare('SELECT customer FROM orders WHERE id=?').get(partialId).customer).marketingAt,undefined);
     const partialLine=db.prepare('SELECT line_key FROM order_items WHERE order_id=?').get(partialId).line_key;
     const partial={id:partialId,back:'/admin/orders/'+partialId,line:partialLine,quantity:'1',kind:'cancel',
       reason:'Isolated cancellation test',request:randomBytes(32).toString('hex'),confirm:'1'};
@@ -371,6 +376,20 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const locked=await send('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
     assert.match(decodeURIComponent(locked.headers.get('location')),/Too many attempts/);
     db.prepare('UPDATE login_attempts SET until=?').run(Date.now()-1);
+    await signIn();
+    const replacementPassword=randomBytes(24).toString('hex');
+    const recoveryEnv={...env,OWNER_NEW_PASSWORD:replacementPassword};
+    const recover=email=>execFileSync(process.execPath,['scripts/shop.mjs','recover-owner',email],{env:recoveryEnv,stdio:'pipe'});
+    assert.throws(()=>recover('other@example.invalid'));
+    assert.equal((await send('/api/admin/reports.xlsx')).status,200);
+    recover('owner@example.invalid');
+    assert.equal((await send('/api/admin/reports.xlsx')).status,401);
+    const previousLogin=await send('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
+    assert.match(previousLogin.headers.get('location'),/error=/);
+    const account=db.prepare('SELECT password,totp_secret FROM owners WHERE id=1').get();
+    assert.notEqual(account.password,replacementPassword);
+    assert.equal(account.totp_secret,null);
+    env.OWNER_PASSWORD=replacementPassword;
     await signIn();
     await stop(app);
     // Only the metadata origin changes. Every request still targets the loopback server.

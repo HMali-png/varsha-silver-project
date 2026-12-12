@@ -90,7 +90,7 @@ function ProductEditor({keyValue}:{keyValue:string}) {
       <label>Minimum stock per variant<input type="number" name="minimumStock" min="0" max="1000000" defaultValue={product?.minimum_stock ?? 3}/></label>
       <label>Stock change reason<input name="stockReason" maxLength={300} placeholder="Example: Stock count correction"/></label>
       {!product && <>
-        <ProductPhotoPicker/>
+        <ProductPhotoPicker newProduct/>
         <label>Photo alt text <small>Describe the photo. Leave blank to use the product name.</small>
           <input name="imageAlt" maxLength={300}/>
         </label>
@@ -306,6 +306,7 @@ function Orders({id,q}:{id?:string,q:Query}) {
       </details><PrintOrder label="Print order"/><a className="button outline print-hide" href={'/api/receipt/'+order.secret}>Download receipt PDF</a>
       <p><span className="tag">{order.mode==='demo'?'Demo order':'Live order'}</span> · {formatDate(order.placed)}</p>
       <div className="fields"><section className="panel"><h2>{order.delivery_method==='pickup'?'Showroom pickup':customer.localDelivery?'Local delivery':'Delivery details'}</h2><p>{customer.name}<br/>{order.delivery_method!=='pickup'&&<>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/></>}{customer.email}<br/>{customer.phone}</p>
+          {order.mode==='live'&&<p>{customer.marketingAt?'Email offers requested on '+formatDate(customer.marketingAt):'No email offers requested'}</p>}
           {customer.billingAddress&&<><h3>Billing address</h3><p>{customer.billingAddress}</p></>}</section>
       <section className="panel"><h2>Purchased items</h2>{items.map((row,index)=><p key={index}>{row.name} · {row.size} · {row.quantity} × {money(row.price)}</p>)}
       <p>Subtotal {money(order.subtotal)}<br/>Shipping {money(order.shipping)}<br/><strong>Total {money(order.subtotal+order.shipping)}</strong></p></section></div></div>

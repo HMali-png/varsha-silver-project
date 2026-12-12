@@ -14,7 +14,7 @@ import { all,get } from '../../lib/db.mjs';
 import { categories, instagramLink, money, orderAdjustments, phoneLink, photos, photoThumb, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
 import { Admin } from '../../lib/admin';
 import { checkoutMode, deliveryCharge, promotion, offerPrice, type CheckoutMode } from '../../lib/checkout';
-import { BagDrawer, CollectionFilters, MobileShopMenu, ProductGallery } from '../../lib/storefront-ui';
+import { BagDrawer, CollectionFilters, MobileShopMenu, ProductGallery, PrivacyRequest } from '../../lib/storefront-ui';
 import { Brand } from '../../lib/brand';
 import { Icon } from '../../lib/icon';
 
@@ -202,7 +202,16 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         <Grid items={products.slice(0,4)} saved={saved} back="/"/>
       </section>)}
       <Showroom s={s}/></main></>;
-  } else if (route==='collections'&&!slug) content=<main className="wrap"><h1>Collections</h1><CategoryGrid items={items}/><section><h2>Shop by occasion</h2><div className="inline">{Object.entries(curatedCollections).filter(([key])=>items.some(p=>p.collection===key)).map(([key,label])=><a className="button outline" href={'/edits/'+key} key={key}>{label}</a>)}</div></section></main>;
+  } else if (route==='collections'&&!slug) content=<main className="wrap"><h1>Collections</h1>
+    <CategoryGrid items={items}/>
+    <section><h2>Shop by occasion</h2><div className="category-grid">
+      {Object.entries(curatedCollections).map(([key,label])=>{
+        const group=items.filter(p=>p.collection===key);
+        if (!group.length) return null;
+        const cover=group.find(p=>photos(p.id).length);
+        return <a key={key} href={'/edits/'+key}>{cover&&<Photo product={cover}/>}<span>{label} →</span></a>;
+      })}
+    </div></section></main>;
   else if (['collections','edits','bestsellers','new-arrivals','search','wishlist'].includes(route)) {
     const category=categories().find(row=>row.slug===slug);
     const edit=route==='edits'&&slug&&Object.hasOwn(curatedCollections,slug) ? slug as keyof typeof curatedCollections : null;
@@ -346,6 +355,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           const contact=['name','email','phone'].includes(key);
           return <label key={key}>{label}{!contact&&s.storePickup==='on'&&<small>Required for shipping</small>}<input required={contact||s.storePickup!=='on'} name={key} type={key==='email'?'email':key==='phone'?'tel':'text'} inputMode={key==='pin'?'numeric':undefined} pattern={key==='pin'?'[1-9][0-9]{5}':undefined} maxLength={key==='pin'?6:300}/></label>;
         })}
+        {mode==='cod'&&<label className="wide check"><input type="checkbox" name="marketing"/>
+          I would like occasional showroom offers by email. Optional. Withdraw from the private order page.</label>}
         <details className="wide"><summary>Use a different billing address</summary>
           <label>Billing address, including city, state and PIN<textarea name="billingAddress" autoComplete="billing street-address" maxLength={500}/></label>
           <small>Leave blank to use the delivery address. Optional for showroom pickup.</small>
@@ -387,15 +398,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         <p>Shipping {money(order.shipping)}</p><p className="price">Original total {money(order.subtotal+order.shipping)}</p>
         {reductions>0&&!cancelled&&<p>Adjusted total {money(order.subtotal+order.shipping-reductions)}</p>}
       </section>
-      {!isDemo&&<details className="print-hide"><summary>Request access, correction or deletion of order data</summary>
-        {q.privacy==='1'&&<p role="status">Your request has been sent to the showroom.</p>}
-        <form className="inline" action="/api/privacy/request" method="post">
-          {hidden('receipt',slug)}
-          <label>Request<select name="kind"><option value="access">Access my order data</option>
-            <option value="correction">Correct my order data</option><option value="erasure">Request deletion of my order data</option></select></label>
-          <button>Send request</button>
-        </form>
-      </details>}
+        {!isDemo&&slug&&<PrivacyRequest receipt={slug}/>}
       <div className="inline print-hide"><a className="button" href="/collections">Continue shopping</a>{orderSupport&&!isDemo&&<a href={orderSupport} rel="noreferrer">Ask about this order on WhatsApp</a>}</div>
     </main>;
   } else if (route==='contact'&&!slug) content=<main className="wrap"><h1>Contact Varsha Silver</h1><Showroom s={s}/></main>;

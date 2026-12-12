@@ -52,7 +52,12 @@ async function preparePhoto(original: File, turns = 0, square = false): Promise<
   }
 }
 
-export function ProductPhotoPicker({single=false}:{single?:boolean}) {
+const draftKey='varsha.new-product.description';
+const draftFields=['name','category','description','imageAlt'];
+
+export function ProductPhotoPicker({single=false,newProduct=false}:{single?:boolean;newProduct?:boolean}) {
+  const [draftStatus,setDraftStatus]=useState('');
+  const saved=useRef(false);
   const limit=single ? 1 : maxFiles;
   const anchor = useRef<HTMLDivElement>(null);
   const selections = useRef<Selection[]>([]);
@@ -65,6 +70,42 @@ export function ProductPhotoPicker({single=false}:{single?:boolean}) {
 
   useEffect(() => {
     const form = anchor.current?.closest('form');
+    const textField=(name:string)=>{
+      const field=form?.elements.namedItem(name);
+      return field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement||field instanceof HTMLSelectElement ? field : null;
+    };
+    if (newProduct) {
+      try {
+        const draft=JSON.parse(sessionStorage.getItem(draftKey)||'null');
+        if (draft && draft.expires>Date.now()) {
+          for (const name of draftFields) {
+            const field=textField(name);
+            if (field && typeof draft[name]==='string') field.value=draft[name];
+          }
+          setDraftStatus('Restored descriptive text. Recheck the details and add photos, prices and stock before saving.');
+        } else sessionStorage.removeItem(draftKey);
+      } catch {setDraftStatus('Tab recovery unavailable. Save a draft before leaving.');}
+    }
+    const remember=()=>{
+      if (!newProduct) return;
+      try {
+        const fields=Object.fromEntries(draftFields.map(name=>[name,textField(name)?.value||'']));
+        if (fields.name||fields.description||fields.imageAlt) {
+          sessionStorage.setItem(draftKey,JSON.stringify({...fields,expires:Date.now()+1800000}));
+          setDraftStatus('Descriptive text saved in this tab for 30 minutes. Save the product to keep photos, prices and stock.');
+        } else {
+          sessionStorage.removeItem(draftKey);
+          setDraftStatus('');
+        }
+      } catch {setDraftStatus('Tab recovery unavailable. Save a draft before leaving.');}
+    };
+    const protect=(event:BeforeUnloadEvent)=>{
+      if (saved.current || document.body.hidden || (!selections.current.length&&!preparing.current)) return;
+      event.preventDefault();
+      event.returnValue=true;
+    };
+    form?.addEventListener('input',remember);
+    window.addEventListener('beforeunload',protect);
     const attach = (event: FormDataEvent) => {
       for (const { file } of selections.current) event.formData.append('image', file);
     };
@@ -73,7 +114,7 @@ export function ProductPhotoPicker({single=false}:{single?:boolean}) {
         event.preventDefault();
         return;
       }
-      if (!form || !selections.current.length) return;
+      if (!form || (!newProduct && !selections.current.length)) return;
       event.preventDefault();
       const request = new XMLHttpRequest();
       upload.current = request;
@@ -94,6 +135,14 @@ export function ProductPhotoPicker({single=false}:{single?:boolean}) {
           failed(error || (request.status === 401 ? 'Your session expired. Sign in again in another tab, then retry.' : 'Save failed. Submit the form again to retry.'));
           return;
         }
+        if (newProduct && !/^\/admin\/products\/(new|[0-9]+)$/.test(destination.pathname)) {
+          failed('Save not confirmed. Sign in again and retry.');
+          return;
+        }
+        saved.current=true;
+        if (newProduct) {
+          try { sessionStorage.removeItem(draftKey); } catch { /* storage is optional */ }
+        }
         window.location.assign(destination.href);
       };
       request.onerror = () => failed('Connection lost. Check your connection and submit the form again.');
@@ -105,12 +154,14 @@ export function ProductPhotoPicker({single=false}:{single?:boolean}) {
     form?.addEventListener('formdata', attach);
     form?.addEventListener('submit', submit);
     return () => {
+      form?.removeEventListener('input',remember);
+      window.removeEventListener('beforeunload',protect);
       form?.removeEventListener('formdata', attach);
       form?.removeEventListener('submit', submit);
       upload.current?.abort();
       for (const photo of selections.current) URL.revokeObjectURL(photo.url);
     };
-  }, []);
+  }, [newProduct]);
 
   async function select(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -167,6 +218,7 @@ export function ProductPhotoPicker({single=false}:{single?:boolean}) {
 
   const disabled = busy || progress !== null;
   return <div className="wide stack" ref={anchor}>
+    {newProduct&&draftStatus&&<small role="status">{draftStatus}</small>}
     <div className="inline">
       <label className="button outline photo-picker">Take photo<input type="file" accept="image/*" capture="environment" onChange={select} disabled={disabled}/></label>
       <label className="button outline photo-picker">Choose from gallery<input type="file" accept="image/*,.heic,.heif" multiple={!single} onChange={select} disabled={disabled}/></label>

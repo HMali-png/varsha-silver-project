@@ -34,7 +34,7 @@ try {
   const receiptSecret=randomBytes(32).toString('hex');
   const db=new DatabaseSync(env.SHOP_DB);
   try {
-    db.prepare("INSERT INTO orders(number,secret,request,mode,placed,customer,subtotal,shipping) VALUES (?,?,?,'demo',?,'{}',129950,0)")
+    db.prepare("INSERT INTO orders(number,secret,request,mode,placed,customer,subtotal,shipping) VALUES (?,?,?,'live',?,'{}',129950,0)")
       .run('VS-BROWSER-PRINT',receiptSecret,randomBytes(32).toString('hex'),new Date().toISOString());
   } finally {
     db.close();
@@ -57,7 +57,14 @@ try {
   await page.getByRole('button',{name:'Sign in'}).click();
   await page.waitForURL(origin+'/admin');
   await page.goto(origin+'/admin/products/new');
+  await page.waitForLoadState('networkidle');
   await page.getByLabel('Product name',{exact:true}).fill('Browser camera flow fixture');
+  await page.getByLabel('Fixed price in INR').fill('6789.12');
+  const draft=await page.evaluate(()=>sessionStorage.getItem('varsha.new-product.description'));
+  assert.ok(draft.includes('Browser camera flow fixture')&&!draft.includes('6789.12'));
+  await page.reload();
+  await page.getByText(/Restored descriptive text/).waitFor({timeout:5000});
+  assert.equal(await page.getByLabel('Product name',{exact:true}).inputValue(),'Browser camera flow fixture');
   await page.getByLabel('Fixed price in INR').fill('1299.50');
   await page.getByLabel('Variants and stock').fill('Standard | 4');
   await page.getByLabel('Choose from gallery').setInputFiles(fixture ? [fixture,'public/catalogue/8.jpg'] : ['public/catalogue/8.jpg','public/catalogue/9.jpg']);
@@ -83,6 +90,7 @@ try {
     await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/admin/product-video')&&response.status()===303),
       page.getByRole('button',{name:'Save video'}).click()]);
   }
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('varsha.new-product.description')),null);
   await page.locator('select[name=status]').selectOption('published');
   await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/admin/product')&&response.status()===303),page.getByRole('button',{name:'Save product'}).click()]);
   for (const width of [320,375,390,430,768,1024,1440,1920]) {
@@ -126,6 +134,17 @@ try {
   await page.getByRole('button',{name:'Clear recently viewed'}).click();
   await history.waitFor({state:'hidden'});
   await page.goto(origin+'/order-confirmation/'+receiptSecret);
+  await page.getByText('Request access, correction or deletion of order data').click();
+  const [ticket]=await Promise.all([
+    page.waitForResponse(r=>r.url()===origin+'/api/privacy/request',{timeout:7000}),
+    page.getByRole('button',{name:'Send request'}).click()
+  ]);
+  assert.equal(ticket.status(),200,'Receipt privacy request must work with browser-generated Origin');
+  const requestHeaders=await ticket.request().allHeaders();
+  assert.equal(requestHeaders.origin,origin);
+  assert.ok(!String(requestHeaders.referer).includes(receiptSecret));
+  await page.getByText('Your request has been recorded.').waitFor({timeout:5000});
+  await page.locator('details[open] summary').filter({hasText:'Request access'}).click();
   await page.evaluate(()=>{window.print=()=>{document.body.dataset.printRequested='yes';};});
   await page.getByRole('button',{name:'Print receipt'}).click();
   assert.equal(await page.locator('body').getAttribute('data-print-requested'),'yes');

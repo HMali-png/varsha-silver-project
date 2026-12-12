@@ -31,6 +31,22 @@ if (command === 'seed') {
     }
     run("INSERT OR IGNORE INTO settings VALUES ('seeded','1'),('seeded_photos','1')");
   });
+} else if (command === 'recover-owner') {
+  // Local host operator only. Keep the account identity and any existing second factor.
+  const password=process.env.OWNER_NEW_PASSWORD;
+  const email=arg?.trim().toLowerCase();
+  if (!email || !password || password.trim().length<14 || password.length>128)
+    throw new Error('Supply the existing owner email and a new password of 14 to 128 characters.');
+  transaction(()=>{
+    const account=get('SELECT email,password FROM owners WHERE id=1');
+    if (!account || account.email!==email || verify(password,account.password))
+      throw new Error('Check the existing account and choose a different password.');
+    run('UPDATE owners SET password=? WHERE id=1',passwordHash(password));
+    run('DELETE FROM sessions');
+    run('DELETE FROM login_attempts');
+    run("INSERT INTO owner_activity(actor,action,entity,object_id,recorded) VALUES (1,'Local password recovery','owner',1,?)",new Date().toISOString());
+  });
+  console.log('Password replaced. Existing sessions revoked.');
 } else if (command === 'owner') {
   const email = arg?.trim().toLowerCase();
   const password = process.env.OWNER_PASSWORD;
@@ -92,5 +108,5 @@ if (command === 'seed') {
 } else if (command === 'backup') {
   if (!arg || existsSync(arg)) throw new Error('Supply a new backup path.');
   await snapshot(arg);
-} else if (command !== 'migrate') throw new Error('Choose migrate, seed, owner or backup.');
+} else if (command !== 'migrate') throw new Error('Choose migrate, seed, owner, recover-owner or backup.');
 

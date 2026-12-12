@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 117, Implemented but not verified 274, Verified 274, Externally blocked 31, Not implemented 5. N/A 0. 39.09%. Provisional review.
+Partially implemented 108, Implemented but not verified 215, Verified 346, Externally blocked 31, Not implemented 1. N/A 0. 49.36%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -67,11 +67,11 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 01.021 | Product zoom | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | B larger photo dialog opens, Escape closes and returns focus. |
 | 01.022 | Search | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A search?q=acceptance and size/price exclusions. |
 | 01.023 | Advanced filters | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history · A/B HTTP: min/max INR, size and stock filters |
-| 01.024 | Sorting | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
+| 01.024 | Sorting | Verified | Page search and product | A sort loop both price directions against DB, related heading. |
 | 01.025 | Wishlist | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history |
 | 01.026 | Shopping bag | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history |
 | 01.027 | Recently viewed products | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history · A/B Edge: previous product appears and history can be cleared |
-| 01.028 | Related products | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
+| 01.028 | Related products | Verified | Page search and product | A sort loop both price directions against DB, related heading. |
 | 01.029 | Recommended products | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | C productHtml. Published real featured item in another category triggers recommendations. |
 | 01.030 | New arrivals | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A /new-arrivals and homepage ordering. |
 | 01.031 | Best sellers | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A /bestsellers and curated heading order. |
@@ -95,54 +95,54 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
 | 02.001 | Implement or improve the complete product management system. | Partially implemented | lib/admin.tsx ProductEditor + API POST | Incomplete coverage. Trace missing cases and test |
-| 02.002 | Product name | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.002 | Product name | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.003 | Automatic unique SKU | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
 | 02.004 | Barcode, if required | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: internal barcode saved in owner editor and omitted from storefront |
-| 02.005 | Product category | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.005 | Product category | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.006 | Subcategory | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner subcategory renders on published product |
-| 02.007 | Collection | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.008 | Product description | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.007 | Collection | Verified | ProductEditor + API POST product | A special loop and formatPhotos. Three collections with cover images. |
+| 02.008 | Product description | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.009 | Product specifications | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner-provided product specifications render publicly |
-| 02.010 | Silver purity | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.011 | Hallmark details, where applicable | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.010 | Silver purity | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
+| 02.011 | Hallmark details, where applicable | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.012 | Certificate details | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: certificate reference rendered from owner input |
 | 02.013 | Certificate image | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: certificate image requires owner or explicit sharing on a published product |
-| 02.014 | Gross weight | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.015 | Net silver weight | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.014 | Gross weight | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
+| 02.015 | Net silver weight | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
 | 02.016 | Stone weight, if applicable | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: stone weight stored, validated and rendered |
-| 02.017 | Size | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.017 | Size | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.018 | Length | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: product length renders in millimetres |
 | 02.019 | Width | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: product width renders in millimetres |
 | 02.020 | Design | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner-provided product design renders |
 | 02.021 | Colour | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: colour specification and filter verified |
 | 02.022 | Finish | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: finish specification and filter verified |
-| 02.023 | Product variants | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.023 | Product variants | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.024 | Purchase cost | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: private purchase cost and valuation match recorded cost |
-| 02.025 | Selling price | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.026 | Discount | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.027 | Making charges | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.028 | Available stock | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.029 | Minimum stock level | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.030 | Product images | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.025 | Selling price | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
+| 02.026 | Discount | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
+| 02.027 | Making charges | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
+| 02.028 | Available stock | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
+| 02.029 | Minimum stock level | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
+| 02.030 | Product images | Verified | ProductEditor + API POST product | A special loop and formatPhotos. Three collections with cover images. |
 | 02.031 | Product video | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A Edge: valid MP4 uploaded and played from a published product |
 | 02.032 | Supplier details | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner creates supplier and assigns it to a product |
 | 02.033 | Rack or storage location | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner sees storage location, storefront does not expose it |
-| 02.034 | Featured product status | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.035 | Product publication status | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.034 | Featured product status | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
+| 02.035 | Product publication status | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.036 | Create product | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
-| 02.037 | Edit product | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.037 | Edit product | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.038 | Duplicate product | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: draft copy has gallery, zero stock and replay-safe creation |
 | 02.039 | Preview product | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
 | 02.040 | Save draft | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
 | 02.041 | Publish product | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
-| 02.042 | Unpublish product | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.043 | Archive product | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.044 | Restore archived product | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.042 | Unpublish product | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
+| 02.043 | Archive product | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
+| 02.044 | Restore archived product | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.045 | Bulk product editing | Verified | lib/admin.tsx Admin + API POST bulk-collection | A bulkPath. Two products assigned and cleared, stale batch rolled back, shopper denied. Scope is collection edits. |
 | 02.046 | Bulk product import | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: CSV upload, draft creation, atomic invalid-file rejection and retry |
 | 02.047 | Excel export | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner native XLSX export returns a workbook and anonymous access is rejected |
 | 02.048 | Category management | Partially implemented | lib/admin.tsx ProductEditor + API POST | Incomplete coverage. Trace missing cases and test |
-| 02.049 | Variant management | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 02.049 | Variant management | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.050 | Product activity history | Partially implemented | lib/admin.tsx ProductEditor + API POST | Incomplete coverage. Trace missing cases and test |
 | 02.051 | Never display confidential purchase cost or profit information on the customer website. | Verified | Page, Grid, API GET | A confidential. No cost, rack, barcode or supplier markers in HTML preview, search, category, product or receipt. |
 | 02.052 | Do not automatically assign purity, hallmark or certification claims without owner-provided information. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
@@ -162,10 +162,10 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 03.009 | Per-gram making charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
 | 03.010 | Stone or additional component charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
 | 03.011 | Product-specific discounts. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.012 | Tax configuration where legally applicable. | Implemented but not verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | Acceptance test pending |
-| 03.013 | Price history. | Implemented but not verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | Acceptance test pending |
-| 03.014 | Silver rate update history. | Implemented but not verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | Acceptance test pending |
-| 03.015 | Automatic recalculation preview. | Implemented but not verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | Acceptance test pending |
+| 03.012 | Tax configuration where legally applicable. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
+| 03.013 | Price history. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
+| 03.014 | Silver rate update history. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
+| 03.015 | Automatic recalculation preview. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
 | 03.016 | Owner confirmation before bulk price updates. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
 | 03.017 | Product-specific pricing overrides. | Implemented but not verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | Acceptance test pending |
 | 03.018 | Accurate server-side price calculations. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
@@ -198,15 +198,15 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 04.019 | Responsive tables. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
 | 04.020 | Clear error messages. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
 | 04.021 | Unsaved changes protection. | Partially implemented | lib/admin.tsx Admin + app/style.css | Incomplete coverage. Trace missing cases and test |
-| 04.022 | Automatic draft saving where appropriate. | Partially implemented | lib/admin.tsx Admin + app/style.css | Incomplete coverage. Trace missing cases and test |
+| 04.022 | Automatic draft saving where appropriate. | Verified | ProductPhotoPicker remember | B draft. Text recovered on reload. Prices and files excluded, saved tab entry removed. |
 | 04.023 | Test common mobile screen sizes and ensure there is no unwanted horizontal scrolling. | Verified | lib/admin.tsx Admin + app/style.css | B + A quick-stock/quick-price |
 
 ### મૂળ ફેઝ 5
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 05.001 | Separate Take Photo button. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
-| 05.002 | Separate Choose from Gallery button. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.001 | Separate Take Photo button. | Verified | ProductPhotoPicker | A capture and multiple inputs. B gallery and editor. Physical camera remains external. |
+| 05.002 | Separate Choose from Gallery button. | Verified | ProductPhotoPicker | A capture and multiple inputs. B gallery and editor. Physical camera remains external. |
 | 05.003 | Direct rear-camera capture using mobile-compatible native file input. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
 | 05.004 | Multiple photographs per product. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.005 | Multiple gallery image selection. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
@@ -216,11 +216,11 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.009 | Automatic orientation correction. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
 | 05.010 | Photo cropping. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B Edge અથવા isolated HTTP/DB test |
 | 05.011 | Photo rotation. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B Edge અથવા isolated HTTP/DB test |
-| 05.012 | Photo resizing. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
-| 05.013 | Automatic image compression. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.012 | Photo resizing. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
+| 05.013 | Automatic image compression. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
 | 05.014 | JPEG support. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
-| 05.015 | PNG support. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
-| 05.016 | WebP support. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.015 | PNG support. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
+| 05.016 | WebP support. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
 | 05.017 | iPhone HEIC/HEIF support with reliable conversion. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B Edge અથવા isolated HTTP/DB test |
 | 05.018 | Automatic optimized thumbnails. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B HTTP: 480 px WebP generated for new uploads, smaller bytes, same draft protection |
 | 05.019 | High-quality zoom images. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
@@ -236,15 +236,15 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.029 | Save unfinished product drafts. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.030 | Optional background removal if a reliable implementation is available. | Not implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | No dedicated implementation found. Implement and test |
 | 05.031 | Preserve the original appearance and colour of jewellery. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
-| 05.032 | Add a dedicated Save & Add Next Product button. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
-| 05.033 | Allow quick product creation without repeatedly navigating through multiple pages. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
-| 05.034 | Front photo | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
-| 05.035 | Side photo | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
-| 05.036 | Close-up photo | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
-| 05.037 | Design details | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
-| 05.038 | Hallmark photo | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
-| 05.039 | Wearing photo | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
-| 05.040 | Do not require every type of photograph before saving a draft. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.032 | Add a dedicated Save & Add Next Product button. | Verified | ProductEditor + API POST product | A batch and batchProducts. Next form redirect with replay creating one draft. |
+| 05.033 | Allow quick product creation without repeatedly navigating through multiple pages. | Verified | ProductEditor + API POST product | A batch and batchProducts. Next form redirect with replay creating one draft. |
+| 05.034 | Front photo | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
+| 05.035 | Side photo | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
+| 05.036 | Close-up photo | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
+| 05.037 | Design details | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
+| 05.038 | Hallmark photo | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
+| 05.039 | Wearing photo | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
+| 05.040 | Do not require every type of photograph before saving a draft. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
 | 05.041 | Validate file signatures, file types, dimensions and file sizes on the server. | Verified | API image + productImages | A large, ignored and tooLarge. Invalid bytes, 7100×7100 and 6000001 bytes rejected. |
 | 05.042 | Prevent malicious file uploads. | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
 | 05.043 | Ensure uploaded photos remain available after server restart, backup restore and production deployment. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
@@ -272,24 +272,24 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 07.001 | Product-wise inventory. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
-| 07.002 | Variant-wise inventory. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
-| 07.003 | Size-wise inventory. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
+| 07.001 | Product-wise inventory. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
+| 07.002 | Variant-wise inventory. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
+| 07.003 | Size-wise inventory. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.004 | Low stock alerts. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
 | 07.005 | Out-of-stock alerts. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
-| 07.006 | Stock adjustment. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
+| 07.006 | Stock adjustment. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.007 | Stock movement history. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C Edge અથવા isolated HTTP/DB test |
 | 07.008 | Purchase stock entry. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: one supplier receipt increases stock once on replay |
 | 07.009 | Supplier records. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: supplier can be assigned to a purchase and appears in private ledger |
 | 07.010 | Damaged stock. | Verified | lib/admin.tsx ProductEditor + API POST damaged-stock | A damagePath. Concurrent identical requests deduct once. Excess, changed replay and shopper rejected. |
-| 07.011 | Returned stock. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
+| 07.011 | Returned stock. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.012 | Reserved stock. | Verified | lib/admin.tsx Inventory | C reserved. One open unit then zero at shipment and cancellation. |
-| 07.013 | Available stock. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
+| 07.013 | Available stock. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.014 | Stock audit. | Partially implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | Incomplete coverage. Trace missing cases and test |
-| 07.015 | Stock count. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
+| 07.015 | Stock count. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.016 | Inventory valuation. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: known purchase costs generate a verified stock valuation |
-| 07.017 | Product storage location. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
-| 07.018 | Automatic SKU generation. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
+| 07.017 | Product storage location. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
+| 07.018 | Automatic SKU generation. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.019 | Stock reports. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: owner stock snapshot, purchase totals and XLSX report |
 | 07.020 | Prevent negative inventory. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
 | 07.021 | Prevent overselling. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
@@ -307,8 +307,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
 | 08.001 | Unique order number. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
-| 08.002 | Order confirmation. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
-| 08.003 | Order status. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
+| 08.002 | Order confirmation. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
+| 08.003 | Order status. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.004 | Pending orders. | Verified | API POST place | C orders() shows pending COD on creation. |
 | 08.005 | Confirmed orders. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
 | 08.006 | Processing orders. | Verified | API POST order | C fulfilment loop processing persisted. |
@@ -316,26 +316,26 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 08.008 | Shipped orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.009 | Delivered orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.010 | Cancelled orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B Isolated HTTP: full cancellation after partial cancellation returns remaining stock once |
-| 08.011 | Returned orders. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
+| 08.011 | Returned orders. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.012 | Exchange orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B HTTP: same-product exchange shows on the private receipt and stock stays consistent |
 | 08.013 | Refund status. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
-| 08.014 | Customer details. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
-| 08.015 | Shipping address. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
+| 08.014 | Customer details. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
+| 08.015 | Shipping address. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.016 | Billing address. | Verified | Page checkout + API POST place + Orders | C invalidBilling and private billing fixture. PIN validation and owner-only rendering. |
 | 08.017 | Courier details. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.018 | Tracking number. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.019 | Private order tracking link. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.020 | Order notes. | Verified | lib/admin.tsx Orders + API POST order-note | C note. Deny shopper, deduplicate retries, escape HTML and omit from receipt. |
-| 08.021 | Payment status. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
+| 08.021 | Payment status. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.022 | Order history. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
 | 08.023 | Invoice or receipt generation. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B HTTP: private customer receipt and historical prices |
 | 08.024 | PDF download. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B HTTP: private PDF download, 404 for unknown token, visual checks on bilingual fixture |
 | 08.025 | Order printing. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B Edge: print button invokes browser and print layout hides site chrome |
 | 08.026 | Implement partial and complete cancellation, return, exchange and refund workflows. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.027 | Prevent duplicate refunds. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
-| 08.028 | Prevent incorrect refund calculations. | Implemented but not verified | lib/admin.tsx Orders + API POST | Add dedicated boundary and rejection assertions |
-| 08.029 | Preserve original order details. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
-| 08.030 | Validate return and refund eligibility. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
+| 08.028 | Prevent incorrect refund calculations. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
+| 08.029 | Preserve original order details. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
+| 08.030 | Validate return and refund eligibility. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.031 | Do not perform real refunds during testing. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 
 ### મૂળ ફેઝ 9
@@ -371,7 +371,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 10.001 | Delivery PIN code availability. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
+| 10.001 | Delivery PIN code availability. | Verified | API POST place + deliveryPrefixes | C outsideArea, local, invalidBilling and delivery fixture. |
 | 10.002 | Configurable shipping charges. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
 | 10.003 | Free shipping threshold. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
 | 10.004 | COD eligibility by PIN code. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
@@ -381,8 +381,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 10.008 | Shipping status. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
 | 10.009 | Local delivery option. | Verified | Page checkout + API POST place | C local. Owner PIN list, outside denial and accepted PIN, standard fees. |
 | 10.010 | Store pickup option. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup · C HTTP: optional pickup bypasses shipping PIN, charge and address storage |
-| 10.011 | Delivery configuration. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
-| 10.012 | Shipping address validation. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
+| 10.011 | Delivery configuration. | Verified | API POST place + deliveryPrefixes | C outsideArea, local, invalidBilling and delivery fixture. |
+| 10.012 | Shipping address validation. | Verified | API POST place + deliveryPrefixes | C outsideArea, local, invalidBilling and delivery fixture. |
 | 10.013 | COD settlement tracking. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
 | 10.014 | Provide a clean customer checkout process. | Partially implemented | lib/checkout.ts deliveryCharge + API POST | Incomplete coverage. Trace missing cases and test |
 | 10.015 | Do not display unverified delivery guarantees. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
@@ -423,7 +423,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 12.012 | Instagram content. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
 | 12.013 | Product video galleries. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
 | 12.014 | Announcements. | Verified | Settings + Page | A curated. Owner announcement escapes markup. |
-| 12.015 | Collection images. | Not implemented | lib/admin.tsx Settings + Page | No dedicated implementation found. Implement and test |
+| 12.015 | Collection images. | Verified | Page collections + Photo | A specials. Each public occasion links with a product cover. |
 | 12.016 | Website section order. | Verified | Settings + Page | A curated. Configurable first product section tested with bestsellers. |
 | 12.017 | Contact information. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
 | 12.018 | Showroom timings. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
@@ -503,8 +503,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.002 | Strong password hashing. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
 | 15.003 | Owner two-factor authentication using TOTP. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
 | 15.004 | Secure recovery codes. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
-| 15.005 | Password change. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
-| 15.006 | Secure password recovery. | Not implemented | lib/shop.ts owner + API POST + lib/db.mjs | No dedicated implementation found. Implement and test |
+| 15.005 | Password change. | Verified | scripts/shop.mjs recover-owner | C recover. Local host operator only. Wrong account rejected, sessions revoked, old password refused and new login accepted. |
+| 15.006 | Secure password recovery. | Verified | scripts/shop.mjs recover-owner | C recover. Local host operator only. Wrong account rejected, sessions revoked, old password refused and new login accepted. |
 | 15.007 | Login rate limiting. | Verified | lib/shop.ts owner + API POST | C login_attempts. Eight failures, blocked and then unlocked after expiry. |
 | 15.008 | Brute-force protection. | Verified | lib/shop.ts owner + API POST | C locked. Repeated bad credentials trigger timed lockout. |
 | 15.009 | Login history. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
@@ -582,7 +582,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 17.009 | Payment Policy. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.010 | Contact information. | Implemented but not verified | Page + API POST privacy_requests | Acceptance test pending |
 | 17.011 | Customer consent. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
-| 17.012 | Marketing preferences. | Not implemented | Page + API POST privacy_requests | No dedicated implementation found. Implement and test |
+| 17.012 | Marketing preferences. | Verified | Page checkout + API POST privacy/request | C marketingAt. Default absent, explicit email opt-in, receipt opt-out. No messaging. |
 | 17.013 | Cookie handling where required. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.014 | Customer data access and deletion requests. | Verified | API POST request + resolve-privacy | C privacyFields and erase. Access and erasure tickets, deduplication, authorization and resolution. No actual erasure performed. |
 | 17.015 | Data retention. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
@@ -635,7 +635,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 19.008 | Database migration commands. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.009 | Deployment configuration. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.010 | Health checks. | Verified | API GET health | A health. Status 200 and only status ok exposed. |
-| 19.011 | Error monitoring. | Not implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | No dedicated implementation found. Implement and test |
+| 19.011 | Error monitoring. | Verified | instrumentation.ts + lib/report-failure.mjs | U reportFailure fixed categories, unknown values dropped. Local server log only. No hosted alerts. |
 | 19.012 | Production logging. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
 | 19.013 | Custom public URLs. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.014 | Admin authentication. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
@@ -685,7 +685,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 21.016 | Product creation. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.017 | Photo upload. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.018 | Multiple photo upload. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
-| 21.019 | Product editing. | Partially implemented | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 21.019 | Product editing. | Verified | scripts/acceptance.test.mjs | A lifecycle product edit and stock verification. |
 | 21.020 | Product publishing. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.021 | Product price calculation. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.022 | Silver rate update. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |

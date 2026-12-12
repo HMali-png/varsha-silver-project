@@ -2,6 +2,7 @@ import { strToU8, zipSync } from 'fflate';
 import { makeWorkbook, readWorkbook } from '../lib/workbook.ts';
 import sharp from 'sharp';
 import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:net';
 import { codeForStep, generateTotpSecret } from '../lib/totp.mjs';
 import test from 'node:test';
@@ -141,6 +142,32 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(manifest.display,'standalone');
     assert.equal(manifest.start_url,'/admin');
     assert.deepEqual(manifest.shortcuts.map(s=>s.url),['/admin/products/new','/admin/orders']);
+    const dbView=()=>new DatabaseSync(env.SHOP_DEMO_DB,{readOnly:true});
+    const formatPhotos=upload({...product,name:'Format test fixture'},
+      await sharp('public/catalogue/1.jpg').resize(2200,1100).png().toBuffer(),'front.png','image/png');
+    formatPhotos.append('image',new Blob([await sharp('public/catalogue/2.jpg').webp().toBuffer()],{type:'image/webp'}),'side.webp');
+    for (const [index,view] of ['close-up','design','hallmark','wearing'].entries())
+      formatPhotos.append('image',new Blob([readFileSync('public/catalogue/'+(index+3)+'.jpg')],{type:'image/jpeg'}),view+'.jpg');
+    const formatPath=location(await send(owner,'/api/admin/product',formatPhotos));
+    assert.match(formatPath,/^\/admin\/products\/\d+$/);
+    const formatId=Number(formatPath.split('/').at(-1));
+    const dbPhotos=dbView();
+    try {
+      const stored=dbPhotos.prepare('SELECT image,thumbnail FROM photos WHERE product=? ORDER BY id').all(formatId);
+      assert.equal(stored.length,6);
+      for (const photo of stored) {
+        const main=await sharp(photo.image).metadata();
+        const thumb=await sharp(photo.thumbnail).metadata();
+        assert.equal(main.format,'webp');
+        assert.ok(main.width<=1800&&main.height<=1800&&thumb.width<=480&&thumb.height<=480);
+      }
+      const original=dbPhotos.prepare('SELECT purity,hallmark,net_weight FROM products WHERE id=?').get(formatId);
+      assert.equal(original.purity,null);
+      assert.equal(original.net_weight,null);
+      assert.ok(!original.hallmark);
+    } finally { dbPhotos.close(); }
+    const mismatched=await send(owner,'/api/admin/product',upload(product,readFileSync('public/catalogue/1.jpg'),'false.png','image/png'));
+    assert.match(mismatched.headers.get('location'),/error=/);
     const ratePage=await body(owner,'/admin/pricing?rate=100');
     const revisionFor=html=>html.match(/name="revision" value="([a-f0-9]{64})"/)[1];
     assert.equal(location(await send(owner,'/api/admin/silver-rate',{rate:'100',confirm:'1',revision:revisionFor(ratePage)})),'/admin/pricing');
@@ -155,6 +182,15 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     await send(owner,'/api/admin/product',{...product,id:silverId,name:'Silver pricing fixture',pricingMode:'silver',grossWeight:'11',
       netWeight:'10',purity:'92.5',makingMode:'percent',making:'10',extra:'5',discount:'2',tax:'3',
       status:'published',purchaseCost:'0',revision:revisionFor(silverEditor)});
+    const dbPrice=dbView();
+    try {
+      const priced=dbPrice.prepare('SELECT price,net_weight,gross_weight,purity,pricing FROM products WHERE id=?').get(silverId);
+      assert.deepEqual([priced.price,priced.net_weight,priced.gross_weight,priced.purity],[209914,10000,11000,9250]);
+      const rules=JSON.parse(priced.pricing);
+      assert.deepEqual([rules.tax,rules.making,rules.discount],[300,1000,200]);
+      assert.deepEqual(dbPrice.prepare('SELECT rate FROM silver_rates ORDER BY id DESC LIMIT 2').all().map(i=>i.rate),[20000,10000]);
+      assert.equal(dbPrice.prepare('SELECT new_price FROM price_history WHERE product=? ORDER BY id DESC LIMIT 1').get(silverId).new_price,209914);
+    } finally { dbPrice.close(); }
     const showPrice={announcement:'New arrivals <today>',homeOrder:'best',productMessage:'Check availability',customMessage:'Custom sizing',back:'/admin/settings',showPriceBreakdown:'on',whatsapp:'919999999999'};
     assert.equal(location(await send(owner,'/api/admin/settings',showPrice)),showPrice.back);
     const curated=await body(shopper,'/');
@@ -307,6 +343,19 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       await send(owner,'/api/admin/product-video',{id,remove:'1',back:edit});
       assert.equal((await send(shopper,'/api/video/'+id)).status,404);
     }
+    const lifecycle=['draft','published','archived','published'];
+    for (const status of lifecycle) {
+      const change={...product,status,revision:await revision(),minimumStock:'5',featured:'on',hallmark:'TEST-MARK-ONLY'};
+      const response=await send(owner,'/api/admin/product',change);
+      assert.equal(new URL(response.headers.get('location'),origin).search,'');
+      assert.equal((await send(shopper,photoPath)).status,status==='published'?200:404);
+      const db=dbView();
+      try {
+        const row=db.prepare('SELECT name,category,description,status,price,minimum_stock,featured,hallmark FROM products WHERE id=?').get(id);
+        assert.deepEqual([...Object.values(row)],[product.name,'rings',product.description,status,150000,5,1,'TEST-MARK-ONLY']);
+        assert.deepEqual(db.prepare('SELECT size,stock FROM variants WHERE product=? AND active=1 ORDER BY size').all(id).map(v=>[v.size,v.stock]),[['12',2],['14',2]]);
+      } finally {db.close();}
+    }
     const collection=await body(shopper,'/collections/rings');
     assert.match(collection,/Acceptance Moon Ring/);
     assert.match(collection,/Acceptance side view/);
@@ -318,11 +367,23 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       product.revision=await revision();
       await send(owner,'/api/admin/product',product);
       assert.match(await body(shopper,'/edits/'+special),/Acceptance Moon Ring/);
+      assert.ok((await body(shopper,'/collections')).includes('href="/edits/'+special+'"><img'));
     }
     product.revision=await revision();
     const url='/products/acceptance-moon-ring';
     const html=await body(shopper,url);
     assert.doesNotMatch(html,/Fixture Metal Supply|Private rack fixture|827.53|INTERNAL-BARCODE-123/);
+    assert.match(html,/Related jewellery/);
+    for (const sort of ['low','high']) {
+      const results=await body(shopper,'/search?sort='+sort);
+      const links=[...results.matchAll(/class="product-name" href="\/products\/([^"]+)"/g)].map(m=>m[1]);
+      assert.ok(links.length>3);
+      const db=dbView();
+      try {
+        const prices=links.map(slug=>db.prepare('SELECT price FROM products WHERE slug=?').get(slug).price);
+        assert.deepEqual(prices,[...prices].sort((a,b)=>sort==='low'?a-b:b-a));
+      } finally { db.close(); }
+    }
     const confidential=/Fixture Metal Supply|Private rack fixture|827\.53|82753|INTERNAL-BARCODE-123/;
     for (const page of [preview,collection,html,await body(shopper,'/search?q=acceptance')])
       assert.doesNotMatch(page,confidential);
