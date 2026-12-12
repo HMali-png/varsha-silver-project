@@ -126,6 +126,12 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal((await send('/api/privacy/request',{...privacyFields,receipt:'invalid'})).status,404);
     for (let retry=0;retry<2;retry++) assert.equal((await send('/api/privacy/request',privacyFields)).status,303);
     assert.equal(db.prepare('SELECT count(*) AS count FROM privacy_requests').get().count,1);
+    for (let i=0;i<2;i++)
+      assert.equal((await send('/api/privacy/request',{...privacyFields,kind:'erasure'})).status,303);
+    const erasures=db.prepare("SELECT id FROM privacy_requests WHERE kind='erasure'").all();
+    assert.equal(erasures.length,1);
+    const erase={id:erasures[0].id,back:'/admin/privacy',confirm:'1'};
+    assert.equal((await send('/api/admin/resolve-privacy',erase)).status,401);
     const orderId = db.prepare('SELECT id FROM orders').get().id;
     const adminPath = '/admin/orders/' + orderId;
     const paymentFields = { id: orderId, back: adminPath };
@@ -135,7 +141,10 @@ test('production defaults to browsing and explicit cash on delivery records one 
     cookie=login.headers.getSetCookie().find(value=>value.startsWith('varsha_owner=')).split(';')[0];
     const privacyPage=await (await send('/admin/privacy')).text();
     assert.match(privacyPage,/Order privacy requests/);
-    const privacyId=db.prepare('SELECT id FROM privacy_requests').get().id;
+    const privacyId=db.prepare("SELECT id FROM privacy_requests WHERE kind='access'").get().id;
+    for (let i=0;i<2;i++) assert.equal((await send('/api/admin/resolve-privacy',erase)).status,303);
+    assert.equal(db.prepare("SELECT status FROM privacy_requests WHERE id=?").get(erase.id).status,'resolved');
+    assert.equal(db.prepare("SELECT count(*) n FROM owner_activity WHERE entity='privacy request' AND object_id=?").get(erase.id).n,1);
     assert.equal((await send('/api/admin/resolve-privacy',{id:privacyId,back:'/admin/privacy',confirm:'1'})).status,303);
     assert.equal(db.prepare('SELECT status FROM privacy_requests WHERE id=?').get(privacyId).status,'resolved');
     const premature = await send('/api/admin/cod-payment',paymentFields);
@@ -204,6 +213,18 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.match(sheet(5),/B2"><v>1<.*C2"><v>0<.*D2"><v>0</);
     assert.match(sheet(6),/Checkout reservation/);
     assert.match(sheet(6),/Item received/);
+    const refundAt=db.prepare('SELECT refunded_at FROM order_adjustments WHERE id=?').get(adjustment.id).refunded_at;
+    async function checkRefund(instant,expected) {
+      db.prepare('UPDATE order_adjustments SET refunded_at=? WHERE id=?').run(instant,adjustment.id);
+      const response=await send('/api/admin/reports.xlsx?from=2026-01-02&to=2026-01-02');
+      const xml=strFromU8(unzipSync(new Uint8Array(await response.arrayBuffer()))['xl/worksheets/sheet1.xml']);
+      const amount=xml.match(/Cash refunds recorded<[^]*?<v>([\d.]+)<\/v>/);
+      assert.equal(Number(amount[1]),expected);
+    }
+    await checkRefund('2026-01-01T18:29:59.999Z',0);
+    await checkRefund('2026-01-01T18:30:00.000Z',line.price/100);
+    await checkRefund('2026-01-02T18:30:00.000Z',0);
+    db.prepare('UPDATE order_adjustments SET refunded_at=? WHERE id=?').run(refundAt,adjustment.id);
     const pickupBag=await send('/api/bag/add',{variant:variant.id,quantity:1,back:'/cart'});
     cookie+='; '+pickupBag.headers.get('set-cookie').split(';')[0];
     const pickup=await send('/api/checkout/place',pickupFields);
@@ -256,6 +277,14 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.ok(productHtml.includes('rel="canonical" href="https://shop.example.org/products/moonstone-ring"'));
     assert.ok(productHtml.includes('property="og:url" content="https://shop.example.org/products/moonstone-ring"'));
     assert.ok(productHtml.includes('"@type":"Product"'));
+    const schemas=html=>[...html.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map(m=>JSON.parse(m[1]));
+    const breadcrumbs=schemas(productHtml).find(o=>o['@type']==='BreadcrumbList');
+    assert.deepEqual(breadcrumbs.itemListElement.map(i=>i.position),[1,2,3]);
+    assert.equal(breadcrumbs.itemListElement[2].item,'https://shop.example.org/products/moonstone-ring');
+    const org=schemas(await (await send('/')).text()).find(o=>o['@type']==='Organization');
+    assert.equal(org.location['@type'],'JewelryStore');
+    assert.ok(org.location.address);
+    assert.ok(!('aggregateRating' in org.location));
     const sitemap=await (await send('/sitemap.xml')).text();
     assert.ok(sitemap.includes('https://shop.example.org/products/moonstone-ring'));
     assert.ok(sitemap.includes('https://shop.example.org/edits/wedding'));

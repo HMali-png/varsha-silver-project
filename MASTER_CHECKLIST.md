@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 127, Implemented but not verified 311, Verified 203, Not implemented 29, Externally blocked 31. N/A 0. 28.96%. Added 84, downgraded 9.
+Partially implemented 124, Implemented but not verified 309, Verified 213, Not implemented 24, Externally blocked 31. N/A 0. 30.39%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -138,13 +138,13 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 02.042 | Unpublish product | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 | 02.043 | Archive product | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 | 02.044 | Restore archived product | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 02.045 | Bulk product editing | Partially implemented | lib/admin.tsx ProductEditor + API POST | Incomplete coverage. Trace missing cases and test |
+| 02.045 | Bulk product editing | Verified | lib/admin.tsx Admin + API POST bulk-collection | A bulkPath. Two products assigned and cleared, stale batch rolled back, shopper denied. Scope is collection edits. |
 | 02.046 | Bulk product import | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: CSV upload, draft creation, atomic invalid-file rejection and retry |
 | 02.047 | Excel export | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner native XLSX export returns a workbook and anonymous access is rejected |
 | 02.048 | Category management | Partially implemented | lib/admin.tsx ProductEditor + API POST | Incomplete coverage. Trace missing cases and test |
 | 02.049 | Variant management | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 | 02.050 | Product activity history | Partially implemented | lib/admin.tsx ProductEditor + API POST | Incomplete coverage. Trace missing cases and test |
-| 02.051 | Never display confidential purchase cost or profit information on the customer website. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Add dedicated boundary and rejection assertions |
+| 02.051 | Never display confidential purchase cost or profit information on the customer website. | Verified | Page, Grid, API GET | A confidential. No cost, rack, barcode or supplier markers in HTML preview, search, category, product or receipt. |
 | 02.052 | Do not automatically assign purity, hallmark or certification claims without owner-provided information. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 
 ### મૂળ ફેઝ 3
@@ -245,7 +245,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.038 | Hallmark photo | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
 | 05.039 | Wearing photo | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
 | 05.040 | Do not require every type of photograph before saving a draft. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
-| 05.041 | Validate file signatures, file types, dimensions and file sizes on the server. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Add dedicated boundary and rejection assertions |
+| 05.041 | Validate file signatures, file types, dimensions and file sizes on the server. | Verified | API image + productImages | A large, ignored and tooLarge. Invalid bytes, 7100×7100 and 6000001 bytes rejected. |
 | 05.042 | Prevent malicious file uploads. | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
 | 05.043 | Ensure uploaded photos remain available after server restart, backup restore and production deployment. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
 | 05.044 | Audit existing SQLite image storage and improve it if necessary without losing existing photos. | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
@@ -281,7 +281,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 07.007 | Stock movement history. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C Edge અથવા isolated HTTP/DB test |
 | 07.008 | Purchase stock entry. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: one supplier receipt increases stock once on replay |
 | 07.009 | Supplier records. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: supplier can be assigned to a purchase and appears in private ledger |
-| 07.010 | Damaged stock. | Not implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | No dedicated implementation found. Implement and test |
+| 07.010 | Damaged stock. | Verified | lib/admin.tsx ProductEditor + API POST damaged-stock | A damagePath. Concurrent identical requests deduct once. Excess, changed replay and shopper rejected. |
 | 07.011 | Returned stock. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
 | 07.012 | Reserved stock. | Not implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | No dedicated implementation found. Implement and test |
 | 07.013 | Available stock. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
@@ -447,9 +447,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 13.009 | XML sitemap. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
 | 13.010 | robots.txt. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
 | 13.011 | Product structured data. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
-| 13.012 | Organization structured data. | Not implemented | Page generateMetadata + app/sitemap.ts + app/robots.ts | No dedicated implementation found. Implement and test |
-| 13.013 | Local business structured data. | Not implemented | Page generateMetadata + app/sitemap.ts + app/robots.ts | No dedicated implementation found. Implement and test |
-| 13.014 | Breadcrumb structured data. | Not implemented | Page generateMetadata + app/sitemap.ts + app/robots.ts | No dedicated implementation found. Implement and test |
+| 13.012 | Organization structured data. | Verified | Page JsonLd | C schemas. Parsed homepage Organization with synthetic origin. |
+| 13.013 | Local business structured data. | Verified | Page JsonLd | C org.location. JewelryStore with address and no invented rating. |
+| 13.014 | Breadcrumb structured data. | Verified | Page JsonLd | C breadcrumbs. Verified three positions and product URL. |
 | 13.015 | Image alt text. | Implemented but not verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | Acceptance test pending |
 | 13.016 | Proper heading hierarchy. | Partially implemented | Page generateMetadata + app/sitemap.ts + app/robots.ts | Incomplete coverage. Trace missing cases and test |
 | 13.017 | Search-friendly content. | Partially implemented | Page generateMetadata + app/sitemap.ts + app/robots.ts | Incomplete coverage. Trace missing cases and test |
@@ -483,7 +483,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 14.018 | Gross profit report. | Not implemented | lib/reports.ts salesReport + API GET | No dedicated implementation found. Implement and test |
 | 14.019 | Net profit report where complete cost and expense data is available. | Not implemented | lib/reports.ts salesReport + API GET | No dedicated implementation found. Implement and test |
 | 14.020 | Inventory valuation. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads · C/A HTTP: valuation uses recorded purchase cost and available real stock |
-| 14.021 | Return and refund report. | Partially implemented | lib/reports.ts salesReport + API GET | C returned units pass. Verify cash refund date boundaries |
+| 14.021 | Return and refund report. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C checkRefund. Returned units and IST opening and closing midnight checked in Excel. |
 | 14.022 | Customer purchase history. | Partially implemented | lib/reports.ts salesReport + API GET | Incomplete coverage. Trace missing cases and test |
 | 14.023 | Product performance. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
 | 14.024 | Date filters. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
@@ -584,7 +584,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 17.011 | Customer consent. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.012 | Marketing preferences. | Not implemented | Page + API POST privacy_requests | No dedicated implementation found. Implement and test |
 | 17.013 | Cookie handling where required. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
-| 17.014 | Customer data access and deletion requests. | Partially implemented | Page + API POST privacy_requests | C 125-140 access passes. Test deletion and retention |
+| 17.014 | Customer data access and deletion requests. | Verified | API POST request + resolve-privacy | C privacyFields and erase. Access and erasure tickets, deduplication, authorization and resolution. No actual erasure performed. |
 | 17.015 | Data retention. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.016 | Secure customer information storage. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.017 | Use applicable Indian requirements and verified current rules where necessary. | Externally blocked | Page + API POST privacy_requests | Owner policy review required for verification |
@@ -660,7 +660,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 20.008 | Allow fast real product entry. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 | 20.009 | Allow Excel import. | Verified | lib/admin.tsx ProductEditor + API POST | A import/demo + C · A/C HTTP: dedicated workbook template imports one draft per row and rejects formulas |
 | 20.010 | Allow bulk photo management. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 20.011 | Provide product completeness indicators. | Not implemented | lib/admin.tsx ProductEditor + API POST | No dedicated implementation found. Implement and test |
+| 20.011 | Provide product completeness indicators. | Verified | lib/admin.tsx Admin products | A catalogue. Missing photo and completed photo/description/variant labels rendered. |
 | 20.012 | Do not permanently delete existing sample products without owner approval. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
 
 ### મૂળ ફેઝ 21

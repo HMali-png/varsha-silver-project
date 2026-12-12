@@ -111,6 +111,18 @@ function ProductEditor({keyValue}:{keyValue:string}) {
         <label>New stock<input name="stock" type="number" min="0" max="1000000" step="1" required/></label>
         <label>Reason<input name="reason" maxLength={300} required/></label><div><button>Update stock</button></div>
       </form>}
+      {variants(product.id).length>0&&<details><summary>Record damaged stock</summary>
+        <form className="panel fields" action="/api/admin/damaged-stock" method="post">
+          {hidden(path,product.id)}
+          <input type="hidden" name="request" value={token()}/>
+          <input type="hidden" name="revision" value={stockRevision(product.id)}/>
+          <label>Variant<select name="variant">{variants(product.id).map(row=><option key={row.id} value={row.id}>{row.size} ({row.stock} available)</option>)}</select></label>
+          <label>Damaged units<input type="number" min="1" max="1000000" name="quantity" required/></label>
+          <label>Damage details<input name="reason" maxLength={250} required/></label>
+          <label className="check"><input name="confirm" type="checkbox" required/>Remove these units from available stock</label>
+          <button>Record damage</button>
+        </form>
+      </details>}
       {!product.pricing&&<form className="panel inline" action="/api/admin/quick-price" method="post">{hidden(path,product.id)}
         <input type="hidden" name="previous" value={product.price}/>
         <label>New fixed price (INR)<input name="price" type="number" min=".01" max="1000000" step=".01" defaultValue={product.price/100} required/></label>
@@ -380,7 +392,32 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     {q.archived==='1'&&<p role="status">Published sample products archived.</p>}
     <form className="panel inline" action="/admin/products"><label>Find product<input name="q" defaultValue={q.q} maxLength={100}/></label><button>Search</button></form>
     <details><summary>Archive published sample products</summary><form className="panel inline" action="/api/admin/archive-samples" method="post">{hidden('/admin/products')}<label className="check"><input type="checkbox" name="confirm" required/>Archive all published samples</label><button>Confirm archive</button></form></details>
-    <div className="list">{all("SELECT id,name,price,status,sku,is_sample FROM products WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0 ORDER BY id DESC",q.q?.slice(0,100)||'',q.q?.slice(0,100)||'').map(row=><article key={row.id}><a href={'/admin/products/'+row.id}>{row.name}</a><span>{row.sku} · {money(row.price)} · {row.status}{row.is_sample?' · Sample':''}</span></article>)}</div></>;
+    <form action="/api/admin/bulk-collection" method="post">
+      {hidden('/admin/products')}
+      {q.updated==='1'&&<p role="status">Collection changes saved.</p>}
+      <details><summary>Change collection for selected products</summary>
+        <div className="panel inline">
+          <label>Special collection<select required name="collection" defaultValue=""><option disabled value="">Choose collection</option>
+            {Object.entries(curatedCollections).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+            <option value="none">Remove from collection</option></select></label>
+          <label className="check"><input type="checkbox" name="confirm" required/>Apply to selected items (up to 100)</label>
+          <button>Save collection</button>
+        </div>
+      </details>
+      <div className="list">{all(`SELECT id,name,price,status,sku,is_sample,collection,description,
+        EXISTS(SELECT 1 FROM photos WHERE product=p.id) AS has_photo,
+        EXISTS(SELECT 1 FROM variants WHERE product=p.id AND active=1) AS has_size
+        FROM products p WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0 ORDER BY id DESC`,
+        q.q?.slice(0,100)||'',q.q?.slice(0,100)||'').map(row=>{
+          const missing=[!row.has_photo&&'photo',!row.description.trim()&&'description',!row.has_size&&'variant'].filter(Boolean);
+          return <article key={row.id}>
+            <label className="check"><input type="checkbox" name="item" value={row.id+':'+(row.collection||'none')} aria-label={'Select '+row.sku}/>{row.sku}</label>
+            <a href={'/admin/products/'+row.id}>{row.name}</a>
+            <span>{money(row.price)} · {row.status}{row.is_sample?' · Sample':''} · {row.collection||'No collection'}</span>
+            <small>{missing.length?'Missing: '+missing.join(', '):'Photo, description and variant added'}</small>
+          </article>;
+        })}</div>
+    </form></>;
   else if (page==='categories') content=<><h1>Categories</h1><form className="panel inline" method="post" action="/api/admin/category">{hidden('/admin/categories')}<label>New category<input required name="name"/></label><button>Add category</button></form>
     <div className="list">{categories().map(row=><form className="panel inline" method="post" action="/api/admin/category" key={row.slug}>{hidden('/admin/categories')}<input type="hidden" name="slug" value={row.slug}/><label>Category name<input required name="name" defaultValue={row.name}/></label><button>Save</button></form>)}</div></>;
   else if (page==='suppliers') content=<><h1>Suppliers</h1><form className="panel inline" method="post" action="/api/admin/supplier">

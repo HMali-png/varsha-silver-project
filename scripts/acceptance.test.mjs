@@ -89,6 +89,12 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(editor,/Save &amp; add next product/);
     assert.match(editor,/name="imageAlt"/);
     const product={name:'Acceptance Moon Ring',category:'rings',description:'A fixture for preview and checkout.',price:'1500',status:'draft',variants:'12 | 2\n14 | 2',back:'/admin/products/new'};
+    const large=await sharp({create:{width:7100,height:7100,channels:3,background:'white'}}).png().toBuffer();
+    assert.ok(large.length<6000000);
+    for (const [bytes,pattern] of [[large,/could not be read/],[Buffer.alloc(6000001),/combined size/]]) {
+      const result=await send(owner,'/api/admin/product',upload({...product,name:'Failed image fixture'},bytes,'large.png','image/png'));
+      assert.match(new URL(result.headers.get('location'),origin).searchParams.get('error'),pattern);
+    }
     const ignored=await send(owner,'/api/admin/product',upload({...product,name:'Failed image fixture'},'invalid bytes','bad.png','image/png'));
     assert.equal(location(ignored),product.back);
     assert.match(new URL(ignored.headers.get('location'),origin).searchParams.get('error'),/image could not be read/);
@@ -296,6 +302,9 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const url='/products/acceptance-moon-ring';
     const html=await body(shopper,url);
     assert.doesNotMatch(html,/Fixture Metal Supply|Private rack fixture|827.53|INTERNAL-BARCODE-123/);
+    const confidential=/Fixture Metal Supply|Private rack fixture|827\.53|82753|INTERNAL-BARCODE-123/;
+    for (const page of [preview,collection,html,await body(shopper,'/search?q=acceptance')])
+      assert.doesNotMatch(page,confidential);
     const ownerProduct=await body(owner,edit);
     assert.match(ownerProduct,/Private rack fixture/);
     assert.match(ownerProduct,/INTERNAL-BARCODE-123/);
@@ -371,6 +380,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(receiptPage.status,200);
     assert.equal(receiptPage.headers.get('referrer-policy'),'no-referrer');
     const confirmation=await receiptPage.text();
+    assert.doesNotMatch(confirmation,confidential);
     assert.match(confirmation,/\u20b91,500/);
     assert.match(confirmation,/Print receipt/);
     assert.doesNotMatch(confirmation,/buyer@example.invalid/);
@@ -404,6 +414,17 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const received=await body(owner,'/admin/inventory');
     assert.equal((received.split('<article').slice(1).join('<article').split('</article>')[0].match(/SUPPLY-TEST-001/g)||[]).length,1);
     assert.match(await body(owner,edit),/Supplier purchase/);
+    const damage={id,variant:size14,quantity:'1',reason:'Broken clasp fixture',confirm:'1',request:randomBytes(32).toString('hex'),revision:await revision(),back:edit};
+    const damagePath='/api/admin/damaged-stock';
+    assert.equal((await send(shopper,damagePath,damage)).status,401);
+    const excess=await send(owner,damagePath,{...damage,quantity:'4'});
+    assert.match(decodeURIComponent(excess.headers.get('location')),/exceed available/);
+    for (const response of await Promise.all([send(owner,damagePath,damage),send(owner,damagePath,damage)]))
+      assert.match(response.headers.get('location'),/stock=1/);
+    const postDamage=await body(owner,edit);
+    assert.match(postDamage,/Damaged: Broken clasp fixture/);
+    assert.match(postDamage.replaceAll('<!-- -->',''),/14 \(2 available\)/);
+    assert.match(decodeURIComponent((await send(owner,damagePath,{...damage,quantity:'2'})).headers.get('location')),/already used/);
     const changed=await body(owner,'/admin/pricing?rate=201');
     assert.equal(location(await send(owner,'/api/admin/silver-rate',{rate:'201',confirm:'1',revision:revisionFor(changed)})),'/admin/pricing');
     assert.match(await body(shopper,receipt),/\u20b91,500/);
@@ -428,6 +449,28 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(pdf.headers.get('referrer-policy'),'no-referrer');
     assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
     assert.equal((await send(shopper,'/api/receipt/'+randomBytes(32).toString('hex'))).status,404);
+    const catalogue=await body(owner,'/admin/products');
+    assert.match(catalogue,/Missing: photo/);
+    assert.match(catalogue,/Photo, description and variant added/);
+    const keys=[...catalogue.matchAll(/value="(\d+:none)"/g)].map(m=>m[1]).slice(0,2);
+    assert.equal(keys.length,2);
+    const bulk=(items,target='festival')=>{
+      const data=new FormData();
+      data.set('collection',target);
+      data.set('confirm','1');
+      data.set('back','/admin/products');
+      for (const item of items) data.append('item',item);
+      return data;
+    };
+    const bulkPath='/api/admin/bulk-collection';
+    assert.equal((await send(shopper,bulkPath,bulk(keys))).status,401);
+    const stale=await send(owner,bulkPath,bulk([keys[0],keys[1].replace('none','gifts')]));
+    assert.match(decodeURIComponent(stale.headers.get('location')),/Collection changed/);
+    const saved=await send(owner,bulkPath,bulk(keys));
+    assert.match(saved.headers.get('location'),/updated=1/);
+    const changedList=await body(owner,'/admin/products');
+    for (const item of keys) assert.ok(changedList.includes('value="'+item.replace('none','festival')+'"'));
+    assert.match((await send(owner,bulkPath,bulk(keys.map(i=>i.replace('none','festival')),'none'))).headers.get('location'),/updated=1/);
     const stolen=new Map(owner);
     await send(owner,'/api/admin/logout',{});
     assert.equal(location(await send(stolen,orderPath)),'/admin/login');

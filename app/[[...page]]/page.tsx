@@ -240,7 +240,15 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       ...(mode==='cod' ? {offers:{'@type':'Offer',url,priceCurrency:'INR',price:(product.price/100).toFixed(2),
         availability:sizes.some(row=>row.stock>0)?'https://schema.org/InStock':'https://schema.org/OutOfStock'}} : {})
     } : null;
-    content=<main className="wrap">{structured&&<JsonLd data={structured}/>}<p className="crumb"><a href="/">Home</a> / <a href={categoryLink(product.category)}>{category?.name}</a> / {product.name}</p>
+    content=<main className="wrap">{structured&&<JsonLd data={structured}/>}
+      {structured&&site&&category&&<JsonLd data={{
+        '@context':'https://schema.org','@type':'BreadcrumbList',
+        itemListElement:[
+          {'@type':'ListItem',position:1,name:'Home',item:site.href},
+          {'@type':'ListItem',position:2,name:category.name,item:new URL(categoryLink(product.category),site).href},
+          {'@type':'ListItem',position:3,name:product.name,item:url}
+        ]
+      }}/>}<p className="crumb"><a href="/">Home</a> / <a href={categoryLink(product.category)}>{category?.name}</a> / {product.name}</p>
       <div className="product-detail"><div><ProductGallery images={gallery.map(photo=>({id:photo.id,src:photoUrl(photo),thumb:photoThumb(photo),alt:photo.alt}))}/>{video&&<video className="product-video" controls playsInline preload="none" aria-label={product.name+' video'} src={'/api/video/'+product.id}/>}</div>
         <div><h1>{product.name}</h1><p className="price">{money(product.price)}</p>
         {breakdown?.final===product.price&&<details><summary>Price breakdown</summary><dl>
@@ -350,6 +358,17 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   else if (route==='faq'&&!slug) content=<main className="wrap prose"><h1>Frequently asked questions</h1><h2>How do I choose a size?</h2><p>Choose from the sizes shown on the product page. Contact the showroom if you need help with fit.</p><h2>Can I place a real order online?</h2><p>{mode==='cod'?'Yes. Place your order online and pay on delivery.':mode==='demo'?'Online checkout is in demo mode. Call the showroom to ask about purchasing.':'Call the showroom to ask about purchasing.'}</p><h2>What are the showroom hours?</h2><p>{s.hours}</p></main>;
   else if (route==='policies'&&slug&&['shipping','returns','privacy'].includes(slug||'')) content=<main className="wrap prose"><h1>{slug[0].toUpperCase()+slug.slice(1)}</h1><p>{s[slug]}</p><a href="/contact">Contact the showroom</a></main>;
   else notFound();
-  return <Frame bagPreview={bagPreview} mode={mode} s={s} q={q}>{content}</Frame>;
+  const home=!route ? publicOrigin() : null;
+  return <Frame bagPreview={bagPreview} mode={mode} s={s} q={q}>
+    {home&&<JsonLd data={{
+      '@context':'https://schema.org','@type':'Organization','@id':home.href+'#organization',
+      name:'Varsha Silver',url:home.href,
+      ...(s.address?.trim()?{location:{
+        '@type':'JewelryStore','@id':home.href+'#showroom',name:'Varsha Silver',
+        url:home.href,address:s.address,...(s.phone?.trim()?{telephone:s.phone}:{})
+      }}:{})
+    }}/>}
+    {content}
+  </Frame>;
 }
 

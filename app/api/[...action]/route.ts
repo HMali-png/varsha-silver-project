@@ -497,6 +497,31 @@ export async function POST(req:NextRequest,{params}:Context) {
         });
         return redirect(origin,'/admin/products/'+copied);
       }
+      if (action==='damaged-stock') {
+        const id=Number(form.get('id'));
+        const variant=Number(form.get('variant'));
+        const quantity=Number(form.get('quantity'));
+        const reason=clean(form,'reason',250);
+        const key=clean(form,'request');
+        if (!/^[a-f0-9]{64}$/.test(key) || !reason || !form.has('confirm') ||
+          !Number.isSafeInteger(quantity) || quantity<1 || quantity>1000000) fail('Check damaged units, reason and confirmation.');
+        transaction(()=>{
+          const ref='damage:'+key;
+          const previous=get('SELECT variant,delta,reason FROM stock_movements WHERE reference=?',ref);
+          const note='Damaged: '+reason;
+          if (previous) {
+            if (previous.variant!==variant || previous.delta!==-quantity || previous.reason!==note) fail('Request already used. Refresh and try again.');
+            return;
+          }
+          const row=get('SELECT stock FROM variants WHERE id=? AND product=? AND active=1',variant,id);
+          if (!row || stockRevision(id)!==clean(form,'revision')) fail('Stock changed. Review the current quantities and try again.');
+          if (quantity>row.stock) fail('Damaged units exceed available stock.');
+          run('UPDATE variants SET stock=stock-? WHERE id=?',quantity,variant);
+          recordStock(variant,row.stock,row.stock-quantity,note,ref);
+          recordOwnerActivity('Record damaged stock','variant',variant);
+        });
+        return redirect(origin,'/admin/products/'+id+'?stock=1');
+      }
       if (action==='quick-stock') {
         const id=Number(form.get('id'));
         const variant=Number(form.get('variant'));
@@ -525,6 +550,27 @@ export async function POST(req:NextRequest,{params}:Context) {
           recordOwnerActivity('Update fixed price','product',id);
         });
         return redirect(origin,'/admin/products/'+id+'?price=1');
+      }
+      if (action==='bulk-collection') {
+        const selected=form.getAll('item');
+        const target=clean(form,'collection');
+        if (!form.has('confirm') || !selected.length || selected.length>100 ||
+            (target!=='none' && !Object.hasOwn(curatedCollections,target))) fail('Choose 1–100 products and confirm the collection.');
+        transaction(()=>{
+          const ids=new Set<number>();
+          for (const value of selected) {
+            const [,key,previous]=/^([1-9]\d*):(none|wedding|festival|gifts)$/.exec(String(value)) ?? fail('Invalid product selection.');
+            const id=Number(key);
+            if (!Number.isSafeInteger(id) || ids.has(id)) fail('Check selected products.');
+            ids.add(id);
+            const row=get('SELECT collection FROM products WHERE id=?',id);
+            if (!row || (row.collection??'none')!==previous) fail('Collection changed. Refresh the list and try again.');
+            if (target===previous) continue;
+            run('UPDATE products SET collection=? WHERE id=?',target==='none'?null:target,id);
+            recordOwnerActivity('Change collection to '+target,'product',id);
+          }
+        });
+        return redirect(origin,'/admin/products?updated=1');
       }
       if (action==='archive-samples') {
         if (!form.has('confirm')) fail('Confirm sample catalogue archiving.');
