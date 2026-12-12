@@ -9,7 +9,7 @@ import { all,get } from './db.mjs';
 import { categories, localDay, money, orderAdjustments, owner, sessionRemaining, photos, photoUrl, settings, stockRevision, token, variants } from './shop';
 import { Brand } from './brand';
 import { Icon } from './icon';
-import { ProductPhotoPicker } from './product-photo-picker';
+import { ProductEditGuard, ProductPhotoPicker } from './product-photo-picker';
 import { AdminConnection,AdminMenu } from './admin-connection';
 
 type Query = Record<string,string|undefined>;
@@ -57,6 +57,7 @@ function ProductEditor({keyValue}:{keyValue:string}) {
     {product && <p>{product.sku}{product.is_sample ? ' ? Sample catalogue' : ''} ? <a href={'/admin/preview/'+product.id}>Preview product ↗</a></p>}
     <form className="panel fields" action="/api/admin/product" method="post" encType={product ? undefined : 'multipart/form-data'}>
       {hidden(path,product?.id)}
+      {product&&<ProductEditGuard/>}
       {!product&&<input type="hidden" name="creationRequest" value={token()}/>}
       {product&&<input type="hidden" name="revision" value={stockRevision(product.id)}/>}
       <label>Product name<input name="name" required maxLength={300} defaultValue={product?.name}/></label>

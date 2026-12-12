@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 83, Verified 437, Implemented but not verified 144, Externally blocked 36, Not implemented 1. N/A 0. 62.34%. Provisional review.
+Partially implemented 82, Verified 439, Implemented but not verified 143, Externally blocked 36, Not implemented 1. N/A 0. 62.62%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -186,7 +186,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 04.007 | Large touch-friendly buttons. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.008 | Collapsible navigation. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.009 | Mobile-friendly product forms. | Verified | lib/admin.tsx Admin + app/style.css | B + A quick-stock/quick-price |
-| 04.010 | Fast product search. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
+| 04.010 | Fast product search. | Verified | lib/admin.tsx Find product + scripts/browser.test.mjs | Edge on 41 local products. Case-insensitive name 145 ms, SKU 121 ms, absent query 134 ms. Verified result counts. |
 | 04.011 | Quick product creation. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.012 | Quick stock updates. | Verified | lib/admin.tsx Admin + app/style.css | B + A quick-stock/quick-price · A/B HTTP: quick stock update and stale revision rejection |
 | 04.013 | Quick price updates. | Verified | lib/admin.tsx Admin + app/style.css | B + A quick-stock/quick-price · A/B HTTP: quick fixed-price update with original order price preserved |
@@ -197,7 +197,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 04.018 | Mobile settings. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.019 | Responsive tables. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
 | 04.020 | Clear error messages. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
-| 04.021 | Unsaved changes protection. | Partially implemented | lib/admin.tsx Admin + app/style.css | Incomplete coverage. Trace missing cases and test |
+| 04.021 | Unsaved changes protection. | Verified | lib/product-photo-picker.tsx ProductEditGuard + scripts/browser.test.mjs | Edge dismissed native beforeunload after name edit, retained changes, checked price and undo, then published. New draft text recovery and photo guard separate. |
 | 04.022 | Automatic draft saving where appropriate. | Verified | ProductPhotoPicker remember | B draft. Text recovered on reload. Prices and files excluded, saved tab entry removed. |
 | 04.023 | Test common mobile screen sizes and ensure there is no unwanted horizontal scrolling. | Verified | lib/admin.tsx Admin + app/style.css | B + A quick-stock/quick-price |
 

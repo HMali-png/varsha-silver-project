@@ -2,6 +2,46 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 
+export function ProductEditGuard() {
+  const marker=useRef<HTMLSpanElement>(null);
+  const [dirty,setDirty]=useState(false);
+  useEffect(()=>{
+    const form=marker.current?.closest('form');
+    if (!form) return;
+    const values=()=>JSON.stringify(Array.from(new FormData(form).entries()));
+    const initial=values();
+    let changed=false;
+    let submitting=false;
+    const refresh=()=>{
+      submitting=false;
+      changed=values()!==initial;
+      setDirty(changed);
+    };
+    const protect=(event:BeforeUnloadEvent)=>{
+      if (!changed || submitting || document.body.hidden) return;
+      event.preventDefault();
+      event.returnValue=true;
+    };
+    const submit=(event:SubmitEvent)=>{
+      submitting=true;
+      queueMicrotask(()=>{if (event.defaultPrevented) submitting=false;});
+    };
+    form.addEventListener('input',refresh);
+    form.addEventListener('change',refresh);
+    form.addEventListener('submit',submit);
+    window.addEventListener('beforeunload',protect);
+    window.addEventListener('pageshow',refresh);
+    return ()=>{
+      form.removeEventListener('input',refresh);
+      form.removeEventListener('change',refresh);
+      form.removeEventListener('submit',submit);
+      window.removeEventListener('beforeunload',protect);
+      window.removeEventListener('pageshow',refresh);
+    };
+  },[]);
+  return <span ref={marker} role="status" className="wide" hidden={!dirty}>Unsaved product changes. Save before leaving.</span>;
+}
+
 type Selection = { original: File; file: File; url: string; turns: number; square: boolean };
 const maxFiles = 8;
 const batchLimit = 6_000_000;

@@ -121,6 +121,29 @@ try {
   for (const image of await page.locator('.photo-admin img').all())
     assert.ok(await image.evaluate(img=>img.decode().then(()=>img.naturalWidth>0)));
   await page.goto(edit);
+  await page.waitForLoadState('networkidle');
+  const guardActive=()=>page.evaluate(()=>!window.dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  const nameField=page.getByLabel('Product name',{exact:true});
+  const originalName=await nameField.inputValue();
+  assert.equal(await guardActive(),false);
+  await nameField.fill('Unsaved edit');
+  await page.getByText('Unsaved product changes.',{exact:false}).waitFor();
+  assert.equal(await guardActive(),true);
+  const dialogPromise=page.waitForEvent('dialog',{timeout:5000});
+  const leave=page.locator('a[href="/admin/products"]').last().click({noWaitAfter:true});
+  const warning=await dialogPromise;
+  assert.equal(warning.type(),'beforeunload');
+  await warning.dismiss();
+  await leave;
+  assert.equal(await nameField.inputValue(),'Unsaved edit');
+  await nameField.fill(originalName);
+  assert.equal(await guardActive(),false);
+  const priceField=page.getByLabel('Fixed price in INR');
+  const priorPrice=await priceField.inputValue();
+  await priceField.fill('1444');
+  assert.equal(await guardActive(),true);
+  await priceField.fill(priorPrice);
+  assert.equal(await guardActive(),false);
   if (process.env.VARSHA_MP4_FIXTURE) {
     await page.getByLabel('Upload or replace MP4').setInputFiles(process.env.VARSHA_MP4_FIXTURE);
     await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/admin/product-video')&&response.status()===303),
@@ -129,6 +152,24 @@ try {
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('varsha.new-product.description')),null);
   await page.locator('select[name=status]').selectOption('published');
   await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/admin/product')&&response.status()===303),page.getByRole('button',{name:'Save product'}).click()]);
+  await page.goto(origin+'/admin/products');
+  const productRows=page.locator('.list article');
+  const rowCount=await productRows.count();
+  assert.ok(rowCount>=40);
+  const sku=(await productRows.filter({hasText:'Browser camera flow fixture'}).locator('label.check').innerText()).trim();
+  assert.ok(sku);
+  for(const query of ['CAMERA flow fixture',sku,'no-such-product-012345']){
+    await page.getByLabel('Find product').fill(query);
+    const started=Date.now();
+    await Promise.all([page.waitForNavigation(),page.locator('form[action="/admin/products"] button').click()]);
+    const ms=Date.now()-started;
+    console.log('Local product search',rowCount,'rows',ms,'ms');
+    if(query.startsWith('no-such')) assert.equal(await productRows.count(),0);
+    else {
+      assert.equal(await productRows.count(),1);
+      assert.match(await productRows.innerText(),/Browser camera flow fixture/);
+    }
+  }
   for (const width of [320,375,390,430,768,1024,1440,1920]) {
     await page.setViewportSize({width,height:900});
     for (const path of ['/admin/products/new','/admin/products','/products/browser-camera-flow-fixture','/admin','/admin/settings','/admin/reports','/admin/orders','/admin/categories','/admin/inventory','/admin/security','/','/collections']) {
