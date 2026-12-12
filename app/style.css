@@ -104,3 +104,17 @@ footer .brand .brand-metal, .adminshell .brand .brand-metal { color: #e6bdcd; }
 }
 
 .product-video { display:block; width:min(100%,640px); max-height:480px; margin:1rem 0; background:#211620; border-radius:4px; }
+
+.shop-bottom { display:none }
+@media screen and (max-width:760px) {
+  .shop-bottom {
+    position:fixed; inset:auto 0 0; z-index:15;
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+    background:#fffaf8; color:var(--plum); border-top:1px solid #e1d1d8;
+    padding-bottom:env(safe-area-inset-bottom,0px);
+  }
+  .shop-bottom a {display:grid; justify-items:center; align-content:center; gap:3px; min-height:60px; font-size:12px; text-decoration:none}
+  .shop-bottom .shop-icon {font-size:19px}
+  footer:has(+ .shop-bottom) {margin-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+  html:has(.shop-bottom) {scroll-padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+}

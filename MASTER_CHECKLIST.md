@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 119, Implemented but not verified 298, Verified 236, Not implemented 17, Externally blocked 31. N/A 0. 33.67%. Provisional review.
+Partially implemented 117, Implemented but not verified 276, Verified 266, Externally blocked 31, Not implemented 11. N/A 0. 37.95%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -54,38 +54,38 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 01.008 | No excessive visual clutter. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
 | 01.009 | Consistent branding. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
 | 01.010 | Excellent mobile experience. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
-| 01.011 | Homepage | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.012 | Header | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.013 | Navigation menu | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.014 | Mobile bottom navigation | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.015 | Footer | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.016 | Collection pages | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.017 | Category pages | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.018 | Product listing | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
+| 01.011 | Homepage | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A homepage. Headings, description, image markup and sections. |
+| 01.012 | Header | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A six public routes. Shop navigation header. |
+| 01.013 | Navigation menu | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | B navigation drawer opens and Escape dismisses it. |
+| 01.014 | Mobile bottom navigation | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | B Mobile shortcuts Shop link navigates to collections at 390px. |
+| 01.015 | Footer | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A six public pages. Customer care footer. |
+| 01.016 | Collection pages | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | B collections navigation + A occasion pages. |
+| 01.017 | Category pages | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A rings category contains published fixture and cover alt. |
+| 01.018 | Product listing | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A category and search product listing. |
 | 01.019 | Product details | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history |
-| 01.020 | Product gallery | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.021 | Product zoom | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.022 | Search | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
+| 01.020 | Product gallery | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | B gallery and A cover, photo ordering and replacement. |
+| 01.021 | Product zoom | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | B larger photo dialog opens, Escape closes and returns focus. |
+| 01.022 | Search | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A search?q=acceptance and size/price exclusions. |
 | 01.023 | Advanced filters | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history · A/B HTTP: min/max INR, size and stock filters |
 | 01.024 | Sorting | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
 | 01.025 | Wishlist | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history |
 | 01.026 | Shopping bag | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history |
 | 01.027 | Recently viewed products | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history · A/B Edge: previous product appears and history can be cleared |
 | 01.028 | Related products | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.029 | Recommended products | Not implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | No dedicated implementation found. Implement and test |
-| 01.030 | New arrivals | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.031 | Best sellers | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.032 | Featured products | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
+| 01.029 | Recommended products | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | C productHtml. Published real featured item in another category triggers recommendations. |
+| 01.030 | New arrivals | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A /new-arrivals and homepage ordering. |
+| 01.031 | Best sellers | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A /bestsellers and curated heading order. |
+| 01.032 | Featured products | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A homepage featured section. |
 | 01.033 | Festival collections | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history · A/B HTTP: owner assignment and public festival feed |
 | 01.034 | Wedding collections | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history · A/B HTTP: owner assignment and public wedding feed |
 | 01.035 | Gift collections | Verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | A search/wishlist/cart/edits + B history · A/B HTTP: owner assignment and public gift feed |
-| 01.036 | Customer support | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.037 | FAQ | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.038 | About showroom | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.039 | Contact page | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.040 | Google Maps integration | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.041 | Instagram integration | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.042 | WhatsApp integration | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
+| 01.036 | Customer support | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A /contact support and WhatsApp. |
+| 01.037 | FAQ | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A /faq HTTP 200 and heading. |
+| 01.038 | About showroom | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A /about HTTP 200 and heading. |
+| 01.039 | Contact page | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A /contact heading, support, map. |
+| 01.040 | Google Maps integration | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A showroomMap expected maps.app.goo.gl link. |
+| 01.041 | Instagram integration | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A Instagram profile link and invalid input. |
+| 01.042 | WhatsApp integration | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A transparent + C orderLink. WhatsApp hrefs checked without sending. |
 | 01.043 | Support English and Gujarati where practical, with properly managed translations. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
 | 01.044 | Ensure every button and navigation link works correctly. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
 | 01.045 | Do not copy copyrighted assets from other jewellery websites. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
@@ -321,7 +321,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 08.013 | Refund status. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.014 | Customer details. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
 | 08.015 | Shipping address. | Implemented but not verified | lib/admin.tsx Orders + API POST | Acceptance test pending |
-| 08.016 | Billing address. | Not implemented | lib/admin.tsx Orders + API POST | No dedicated implementation found. Implement and test |
+| 08.016 | Billing address. | Verified | Page checkout + API POST place + Orders | C invalidBilling and private billing fixture. PIN validation and owner-only rendering. |
 | 08.017 | Courier details. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.018 | Tracking number. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
 | 08.019 | Private order tracking link. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
@@ -422,9 +422,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 12.011 | Promotional sections. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
 | 12.012 | Instagram content. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
 | 12.013 | Product video galleries. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
-| 12.014 | Announcements. | Not implemented | lib/admin.tsx Settings + Page | No dedicated implementation found. Implement and test |
+| 12.014 | Announcements. | Verified | Settings + Page | A curated. Owner announcement escapes markup. |
 | 12.015 | Collection images. | Not implemented | lib/admin.tsx Settings + Page | No dedicated implementation found. Implement and test |
-| 12.016 | Website section order. | Not implemented | lib/admin.tsx Settings + Page | No dedicated implementation found. Implement and test |
+| 12.016 | Website section order. | Verified | Settings + Page | A curated. Configurable first product section tested with bestsellers. |
 | 12.017 | Contact information. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
 | 12.018 | Showroom timings. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
 | 12.019 | Social media links. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
@@ -511,7 +511,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.010 | Failed login history. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
 | 15.011 | Admin activity history. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | A 409-416 + C 164-165. Trace remaining account mutations |
 | 15.012 | Automatic session timeout. | Verified | lib/shop.ts owner + API POST | C signIn. Idle and absolute expiry deny reports. |
-| 15.013 | Automatic session lock. | Not implemented | lib/shop.ts owner + API POST + lib/db.mjs | No dedicated implementation found. Implement and test |
+| 15.013 | Automatic session lock. | Verified | lib/admin-connection.tsx AdminConnection + lib/shop.ts sessionRemaining | B shortened session expiry redirects to login. C expired token denied. |
 | 15.014 | Secure logout. | Verified | lib/shop.ts owner + API POST | C logout and A stolen. Revoked cookie denied. |
 | 15.015 | Session invalidation. | Verified | lib/shop.ts owner + API POST | C signIn. Expired and signed out sessions denied. |
 | 15.016 | Role-based access control. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
@@ -597,7 +597,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 |---|---|---|---|---|
 | 18.001 | Responsive layouts. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
 | 18.002 | Optimized images. | Verified | Page Image + API thumbnailOf | A homepage, B images and Lighthouse default banner transfer 3132902 to 78006 bytes. |
-| 18.003 | Lazy loading. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
+| 18.003 | Lazy loading. | Verified | Page Photo | A homepage checks lazy loading markup on product imagery. |
 | 18.004 | Efficient image thumbnails. | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
 | 18.005 | Efficient database queries. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
 | 18.006 | Reduced unnecessary JavaScript. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
@@ -634,7 +634,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 19.007 | Backup location. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
 | 19.008 | Database migration commands. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
 | 19.009 | Deployment configuration. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
-| 19.010 | Health checks. | Not implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | No dedicated implementation found. Implement and test |
+| 19.010 | Health checks. | Verified | API GET health | A health. Status 200 and only status ok exposed. |
 | 19.011 | Error monitoring. | Not implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | No dedicated implementation found. Implement and test |
 | 19.012 | Production logging. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
 | 19.013 | Custom public URLs. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
@@ -681,7 +681,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 21.012 | Regression tests. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.013 | Add missing automated tests for important functionality. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.014 | Owner login and 2FA. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T · T Edge અથવા isolated HTTP/DB test |
-| 21.015 | Mobile admin navigation. | Partially implemented | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 21.015 | Mobile admin navigation. | Verified | scripts/browser.test.mjs | B mobile owner pages and product editor. |
 | 21.016 | Product creation. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.017 | Photo upload. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.018 | Multiple photo upload. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
@@ -701,7 +701,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 21.032 | Refund calculations. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.033 | Order tracking. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.034 | Invoice generation. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
-| 21.035 | WhatsApp product links. | Partially implemented | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 21.035 | WhatsApp product links. | Verified | scripts/acceptance.test.mjs + checkout-mode.test.mjs | A local URL hidden and C HTTPS sharing target. |
 | 21.036 | Reports. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.037 | Backup and restore. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | DB · DB Source bundle verified and isolated SQLite backup restored and migrated |
 | 21.038 | Unauthorized access protection. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |

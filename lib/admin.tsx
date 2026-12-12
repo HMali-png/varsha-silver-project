@@ -6,7 +6,7 @@ import { currentSilverRate, ratePreview } from './silver-rate';
 import { scaledDecimal } from './silver-price.mjs';
 import { notFound, redirect } from 'next/navigation';
 import { all,get } from './db.mjs';
-import { categories, localDay, money, orderAdjustments, owner, photos, photoUrl, settings, stockRevision, token, variants } from './shop';
+import { categories, localDay, money, orderAdjustments, owner, sessionRemaining, photos, photoUrl, settings, stockRevision, token, variants } from './shop';
 import { Brand } from './brand';
 import { Icon } from './icon';
 import { ProductPhotoPicker } from './product-photo-picker';
@@ -295,7 +295,8 @@ function Orders({id,q}:{id?:string,q:Query}) {
         </form>
       </details><PrintOrder label="Print order"/><a className="button outline print-hide" href={'/api/receipt/'+order.secret}>Download receipt PDF</a>
       <p><span className="tag">{order.mode==='demo'?'Demo order':'Live order'}</span> · {formatDate(order.placed)}</p>
-      <div className="fields"><section className="panel"><h2>{order.delivery_method==='pickup'?'Showroom pickup':'Delivery details'}</h2><p>{customer.name}<br/>{order.delivery_method!=='pickup'&&<>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/></>}{customer.email}<br/>{customer.phone}</p></section>
+      <div className="fields"><section className="panel"><h2>{order.delivery_method==='pickup'?'Showroom pickup':'Delivery details'}</h2><p>{customer.name}<br/>{order.delivery_method!=='pickup'&&<>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/></>}{customer.email}<br/>{customer.phone}</p>
+          {customer.billingAddress&&<><h3>Billing address</h3><p>{customer.billingAddress}</p></>}</section>
       <section className="panel"><h2>Purchased items</h2>{items.map((row,index)=><p key={index}>{row.name} · {row.size} · {row.quantity} × {money(row.price)}</p>)}
       <p>Subtotal {money(order.subtotal)}<br/>Shipping {money(order.shipping)}<br/><strong>Total {money(order.subtotal+order.shipping)}</strong></p></section></div></div>
       <section>
@@ -368,6 +369,10 @@ function Settings() {
   const values=settings();
   return <><h1>Store settings</h1><form className="panel fields" action="/api/admin/settings" method="post" encType="multipart/form-data">
     {hidden('/admin/settings')}
+      <label>Homepage announcement<input name="announcement" maxLength={180} defaultValue={values.announcement}/></label>
+      <label>First product section<select name="homeOrder" defaultValue={values.homeOrder||'featured'}>
+        <option value="featured">Featured jewellery</option><option value="new">New arrivals</option>
+        <option value="best">Bestsellers</option></select></label>
       <details className="wide"><summary>WhatsApp message templates</summary>
         <p>Leave blank to use the standard wording. Product details or the order number are added automatically. Customers choose whether to send.</p>
         {Object.entries({productMessage:'Availability enquiry',customMessage:'Custom order enquiry',orderMessage:'Order tracking enquiry'}).map(([key,label])=>
@@ -481,5 +486,5 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   } else notFound();
   return <div className="adminshell"><AdminAppLinks/><aside><Brand href="/admin"/><nav aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['suppliers','Suppliers'],['inventory','Inventory'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security'],['privacy','Privacy requests']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav>
     <a href="/">View storefront ↗</a><form action="/api/admin/logout" method="post"><button className="with-icon"><Icon name="box-arrow-right"/>Sign out</button></form></aside>
-    <main className="adminmain"><AdminConnection/>{q.error && <p className="error" role="alert">{q.error}</p>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
+    <main className="adminmain"><AdminConnection remaining={sessionRemaining(session)}/>{q.error && <p className="error" role="alert">{q.error}</p>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
 }

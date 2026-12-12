@@ -805,6 +805,8 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (text.length>240 || /https?:|www\.|localhost|127\.0\.0\.1/i.test(text))
             fail('Use a short plain-text WhatsApp introduction without links.');
         }
+        if (String(form.get('announcement')??'').length>180 || !['','featured','new','best'].includes(clean(form,'homeOrder')))
+          fail('Check announcement and homepage order.');
         const editableKeys=Object.keys(settings()).filter(key=>!['seeded','seeded_photos','bannerPhoto'].includes(key));
         const values={...Object.fromEntries(editableKeys.map(key=>[key,clean(form,key,8000)])),shippingPins:prefixes.join(', '),instagram:profile};
         const banner=await image(form.get('image'));
@@ -868,6 +870,10 @@ export async function POST(req:NextRequest,{params}:Context) {
       const contact=['name','email','phone'];
       const address=['address','city','state','pin'];
       const customer=Object.fromEntries([...contact,...address].map(key=>[key,pickup&&address.includes(key)?'':clean(form,key)]));
+      const billing=String(form.get('billingAddress')??'').trim();
+      if (billing && (billing.length>500 || !/\b[1-9]\d{5}\b/.test(billing) || !/\p{L}/u.test(billing)))
+        fail('Enter a billing address with a six-digit PIN code.');
+      if (billing) customer.billingAddress=billing;
       if (contact.some(key=>!customer[key]) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email) ||
           !/^(?:\+91|0)?[6-9]\d{9}$/.test(customer.phone.replace(/[ -]/g,''))) fail('Check the email and Indian mobile number.');
       if (!pickup && (address.some(key=>!customer[key]) || !/^[1-9]\d{5}$/.test(customer.pin)))

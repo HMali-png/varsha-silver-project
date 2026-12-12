@@ -101,7 +101,11 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(stock(), variant.stock);
     assert.deepEqual(orders(), []);
 
-    const fields = { ...delivery, request, mode: 'cod' };
+    assert.match(html,/name="billingAddress"/);
+    const fields = { ...delivery, request, mode: 'cod',billingAddress:'Private billing fixture, Ahmedabad 380049' };
+    const invalidBilling=await send('/api/checkout/place',{...fields,billingAddress:'Missing PIN'});
+    assert.match(decodeURIComponent(invalidBilling.headers.get('location')),/billing address/);
+    assert.deepEqual(orders(),[]);
     const outsideArea = await send('/api/checkout/place',{ ...fields, pin:'400001' });
     assert.equal(outsideArea.status,303);
     assert.match(decodeURIComponent(outsideArea.headers.get('location')), /outside our delivery area/);
@@ -147,6 +151,8 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(db.prepare('SELECT count(*) n FROM order_notes').get().n,1);
     assert.match(await (await send(adminPath)).text(),/Private fixture &lt;tag&gt;/);
     assert.doesNotMatch(await (await send(receiptPath)).text(),/Private fixture|123\.45/);
+    assert.match(await (await send(adminPath)).text(),/Private billing fixture/);
+    assert.doesNotMatch(await (await send(receiptPath)).text(),/Private billing fixture/);
     const privacyPage=await (await send('/admin/privacy')).text();
     assert.match(privacyPage,/Order privacy requests/);
     const privacyId=db.prepare("SELECT id FROM privacy_requests WHERE kind='access'").get().id;
@@ -333,6 +339,7 @@ test('production defaults to browsing and explicit cash on delivery records one 
     // Only the metadata origin changes. Every request still targets the loopback server.
     env.SHOP_ORIGIN='https://shop.example.org';
     db.prepare("UPDATE products SET is_sample=0,collection='wedding' WHERE slug='moonstone-ring'").run();
+    db.prepare("UPDATE products SET is_sample=0,featured=1 WHERE slug='fine-bead-payal'").run();
     cookie='';
     await start('disabled');
     const productHtml=await (await send('/products/moonstone-ring')).text();
@@ -341,6 +348,7 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.ok(productHtml.includes('"@type":"Product"'));
     assert.ok(productHtml.includes('Share on WhatsApp'));
     assert.ok(productHtml.includes(encodeURIComponent('https://shop.example.org/products/moonstone-ring')));
+    assert.match(productHtml,/Recommended for you/);
     const schemas=html=>[...html.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map(m=>JSON.parse(m[1]));
     const breadcrumbs=schemas(productHtml).find(o=>o['@type']==='BreadcrumbList');
     assert.deepEqual(breadcrumbs.itemListElement.map(i=>i.position),[1,2,3]);

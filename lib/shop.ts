@@ -17,6 +17,10 @@ export function owner(session?: string): boolean {
     run('UPDATE sessions SET last_seen=? WHERE token=? AND (last_seen IS NULL OR last_seen<?)',now,hashed,now-60_000);
   return true;
 }
+export function sessionRemaining(session?:string) {
+  const row=session&&get('SELECT expires,last_seen FROM sessions WHERE token=?',digest(session));
+  return row?Math.max(0,Math.min(row.expires,row.last_seen+sessionIdleMs)-Date.now()):0;
+}
 export const settings = (): Record<string,string> => ({...defaults,...Object.fromEntries(all('SELECT key,value FROM settings').map(row => [row.key,row.value]))});
 export const categories = () => all('SELECT * FROM categories ORDER BY rowid');
 export const variants = (id: number) => all('SELECT * FROM variants WHERE product=? AND active=1 ORDER BY id',id);

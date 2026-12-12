@@ -95,7 +95,17 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       const result=await send(owner,'/api/admin/product',upload({...product,name:'Failed image fixture'},bytes,'large.png','image/png'));
       assert.match(new URL(result.headers.get('location'),origin).searchParams.get('error'),pattern);
     }
+    const health=await send(shopper,'/api/health');
+    assert.equal(health.status,200);
+    assert.deepEqual(await health.json(),{status:'ok'});
+    for (const [path,heading] of [['/faq','Frequently asked questions'],['/about','About Varsha Silver'],['/contact','Contact Varsha Silver'],['/collections','Collections'],['/bestsellers','Bestsellers'],['/new-arrivals','New arrivals']]) {
+      const page=await body(shopper,path);
+      assert.ok(page.includes(heading),path);
+      assert.ok(page.includes('aria-label="Shop navigation"')&&page.includes('aria-label="Customer care"'),path);
+    }
     const homepage=await body(shopper,'/');
+    assert.match(homepage,/loading="lazy"/);
+    assert.match(homepage,/Featured jewellery/);
     assert.match(homepage,/name="description" content="Explore silver jewellery/);
     assert.match(homepage,/\/_next\/image\?url=%2Fhero.png/);
     const ignored=await send(owner,'/api/admin/product',upload({...product,name:'Failed image fixture'},'invalid bytes','bad.png','image/png'));
@@ -145,8 +155,11 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     await send(owner,'/api/admin/product',{...product,id:silverId,name:'Silver pricing fixture',pricingMode:'silver',grossWeight:'11',
       netWeight:'10',purity:'92.5',makingMode:'percent',making:'10',extra:'5',discount:'2',tax:'3',
       status:'published',purchaseCost:'0',revision:revisionFor(silverEditor)});
-    const showPrice={productMessage:'Check availability',customMessage:'Custom sizing',back:'/admin/settings',showPriceBreakdown:'on',whatsapp:'919999999999'};
+    const showPrice={announcement:'New arrivals <today>',homeOrder:'best',productMessage:'Check availability',customMessage:'Custom sizing',back:'/admin/settings',showPriceBreakdown:'on',whatsapp:'919999999999'};
     assert.equal(location(await send(owner,'/api/admin/settings',showPrice)),showPrice.back);
+    const curated=await body(shopper,'/');
+    assert.match(curated,/New arrivals &lt;today&gt;/);
+    assert.ok(curated.includes('<h2>Bestsellers</h2>')&&curated.indexOf('<h2>Bestsellers</h2>')<curated.indexOf('<h2>New arrivals</h2>'));
     const transparent=await body(shopper,'/products/silver-pricing-fixture');
     assert.match(transparent,/Check%20availability/);
     assert.match(transparent,/Custom%20sizing/);

@@ -12,7 +12,12 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.VARSHA_PLAYWRIGHT || 'playwright-core');
 const fixture = process.env.VARSHA_HEIC_FIXTURE;
 const host = process.env.VARSHA_TEST_HOST || '127.0.0.1';
-const origin = 'http://' + host + ':3419';
+import {createServer} from 'node:net';
+const listener=createServer().listen(0,host);
+await once(listener,'listening');
+const port=String(listener.address().port);
+await new Promise(done=>listener.close(done));
+const origin = 'http://' + host + ':'+port;
 const folder = mkdtempSync(resolve('data/browser-test-'));
 const env = {
   ...process.env,
@@ -34,7 +39,7 @@ try {
   } finally {
     db.close();
   }
-  server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H',host,'-p','3419'],{env,stdio:'ignore'});
+  server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H',host,'-p',port],{env,stdio:'ignore'});
   for (let attempt=0; attempt<50; attempt++) {
     if (server.exitCode!==null) throw new Error('Isolated shop stopped during startup.');
     try { if ((await fetch(origin)).ok) break; } catch {}
@@ -98,6 +103,22 @@ try {
     });
     assert.ok(await player.evaluate(video=>video.videoWidth>0&&video.duration>0&&!video.paused));
   }
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin+'/products/browser-camera-flow-fixture');
+  await page.waitForLoadState('networkidle');
+  const zoom=page.locator('a[aria-label^="View larger"]').first();
+  await zoom.click();
+  await page.locator('dialog.gallery-dialog[open]').waitFor({timeout:5000});
+  await page.keyboard.press('Escape');
+  await page.locator('dialog.gallery-dialog').waitFor({state:'hidden'});
+  assert.equal(await zoom.evaluate(node=>node===document.activeElement),true);
+  const bottom=page.getByRole('navigation',{name:'Mobile shortcuts'});
+  await bottom.getByRole('link',{name:'Shop'}).click();
+  await page.waitForURL(origin+'/collections');
+  await page.waitForLoadState('networkidle');
+  await page.locator('.mobile-shop-menu summary').click();
+  await page.locator('dialog.navigation-drawer[open]').waitFor({timeout:5000});
+  await page.keyboard.press('Escape');
   await page.goto(origin+'/products/moonstone-ring');
   const history=page.getByRole('heading',{name:'Recently viewed'});
   await history.waitFor();
@@ -111,6 +132,15 @@ try {
   await page.emulateMedia({media:'print'});
   assert.equal(await page.locator('.shophead').isVisible(),false);
   assert.equal(await page.getByRole('heading',{name:'Order summary'}).isVisible(),true);
+  await page.emulateMedia({media:'screen'});
+  await page.goto(origin+'/admin');
+  await page.locator('.adminmain').waitFor();
+  const testDb=new DatabaseSync(env.SHOP_DB);
+  try { testDb.prepare('UPDATE sessions SET expires=?').run(Date.now()+3000); }
+  finally { testDb.close(); }
+  await page.reload();
+  await page.locator('.adminmain').waitFor({timeout:2500});
+  await page.waitForURL(origin+'/admin/login',{timeout:8000});
   assert.deepEqual(pageErrors,[]);
   console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + JPEG':'JPEG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, '+(process.env.VARSHA_MP4_FIXTURE?'MP4 playback, ':'')+'and 24 viewport checks passed.');
 } finally {

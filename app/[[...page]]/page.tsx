@@ -86,7 +86,13 @@ function Frame({children,bagPreview,mode,s,q}:{children:ReactNode;bagPreview:Rea
     </MobileShopMenu>
   </nav></header>
   {q.error&&<p className="wrap error" role="alert">{q.error}</p>}{children}
-  <footer><div><Brand/><p>{s.address}</p><a href={phoneLink(s.phone)}>{s.phone}</a></div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{instagram&&<a className="with-icon" href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer></>;
+  <footer><div><Brand/><p>{s.address}</p><a href={phoneLink(s.phone)}>{s.phone}</a></div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{instagram&&<a className="with-icon" href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer>
+    <nav className="shop-bottom" aria-label="Mobile shortcuts">
+      <a href="/"><Icon name="house"/>Home</a>
+      <a href="/collections"><Icon name="grid"/>Shop</a>
+      <a href="/wishlist"><Icon name="heart"/>Wishlist</a>
+      <a href="/cart"><Icon name="cart"/>Bag</a>
+    </nav></>;
 }
 export async function generateMetadata({params}:{params:Promise<{page?:string[]}>}):Promise<Metadata> {
   const path = (await params).page ?? [];
@@ -182,9 +188,17 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   let content;
   if (!route) {
     const banner=s.bannerPhoto?'/api/banner':'/hero.png';
-    content=<><section className="hero"><div className="hero-copy"><p>THE VARSHA SILVER COLLECTION</p><h1>{s.banner}</h1><p>{s.bannerBody}</p><a className="button" href="/collections">Shop collections ↗</a></div><Image src={banner} unoptimized={Boolean(s.bannerPhoto)} alt={s.bannerPhoto?"Varsha Silver collection":"Silver jewellery arranged on plum velvet"} width={1536} height={1024} sizes="(max-width: 800px) 100vw, 58vw" loading="eager" fetchPriority="high"/></section>
+    const sections=[
+      {id:'featured',title:'Featured jewellery',url:'/collections',products:items.filter(p=>p.featured)},
+      {id:'new',title:'New arrivals',url:'/new-arrivals',products:items},
+      {id:'best',title:'Bestsellers',url:'/bestsellers',products:items.filter(p=>p.bestseller)}
+    ].sort((a,b)=>Number(b.id===s.homeOrder)-Number(a.id===s.homeOrder));
+    content=<>{s.announcement&&<aside className="panel" aria-label="Announcement">{s.announcement}</aside>}<section className="hero"><div className="hero-copy"><p>THE VARSHA SILVER COLLECTION</p><h1>{s.banner}</h1><p>{s.bannerBody}</p><a className="button" href="/collections">Shop collections ↗</a></div><Image src={banner} unoptimized={Boolean(s.bannerPhoto)} alt={s.bannerPhoto?"Varsha Silver collection":"Silver jewellery arranged on plum velvet"} width={1536} height={1024} sizes="(max-width: 800px) 100vw, 58vw" loading="eager" fetchPriority="high"/></section>
       <main className="wrap"><div className="split"><h2>Shop by category</h2><a href="/collections">All collections →</a></div><CategoryGrid items={items}/>
-      {[[items.filter(p=>p.featured),'Featured jewellery','/collections'],[items.slice(0,4),'New arrivals','/new-arrivals'],[items.filter(p=>p.bestseller),'Bestsellers','/bestsellers']].map(([products,title,url])=>Array.isArray(products)&&products.length>0&&<section key={String(title)}><div className="split"><h2>{String(title)}</h2><a href={String(url)}>View all →</a></div><Grid items={products.slice(0,4)} saved={saved} back="/"/></section>)}
+      {sections.map(({id,title,url,products})=>products.length>0&&<section key={id}>
+        <div className="split"><h2>{title}</h2><a href={url}>View all →</a></div>
+        <Grid items={products.slice(0,4)} saved={saved} back="/"/>
+      </section>)}
       <Showroom s={s}/></main></>;
   } else if (route==='collections'&&!slug) content=<main className="wrap"><h1>Collections</h1><CategoryGrid items={items}/><section><h2>Shop by occasion</h2><div className="inline">{Object.entries(curatedCollections).filter(([key])=>items.some(p=>p.collection===key)).map(([key,label])=><a className="button outline" href={'/edits/'+key} key={key}>{label}</a>)}</div></section></main>;
   else if (['collections','edits','bestsellers','new-arrivals','search','wishlist'].includes(route)) {
@@ -240,6 +254,9 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const specs=readSpecs(product.specifications);
     const video=Boolean(get('SELECT 1 FROM product_videos WHERE product=?',product.id));
     const category=categories().find(c=>c.slug===product.category);
+    const recommended=items.filter(p=>p.category!==product.category && !p.is_sample &&
+      (p.featured||p.bestseller||(p.collection&&p.collection===product.collection)))
+      .sort((a,b)=>Math.abs(a.price-product.price)-Math.abs(b.price-product.price)).slice(0,4);
     const whatsapp=whatsappUrl(s,productEnquiry(product,s.productMessage||'Is this available?'));
     const custom=whatsappUrl(s,productEnquiry(product,s.customMessage||'Can I request a custom version of this piece?'));
     const site=publicOrigin();
@@ -292,7 +309,9 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           {whatsapp&&<a href={whatsapp} rel="noreferrer">WhatsApp enquiry</a>}
           {custom&&<a href={custom} rel="noreferrer">Custom order enquiry</a>}
           {share&&<a href={share} rel="noreferrer">Share on WhatsApp</a>}</p></div>
-      </div><h2>Related jewellery</h2><Grid items={items.filter(p=>p.category===product.category&&p.id!==product.id).slice(0,4)} back={back} saved={saved}/><RecentlyViewed slug={product.slug} name={product.name}/></main>;
+      </div><h2>Related jewellery</h2><Grid items={items.filter(p=>p.category===product.category&&p.id!==product.id).slice(0,4)} back={back} saved={saved}/> {recommended.length>0&&<section><h2>Recommended for you</h2>
+        <Grid items={recommended} back={back} saved={saved}/></section>}
+      <RecentlyViewed slug={product.slug} name={product.name}/></main>;
   } else if (route==='checkout'&&mode==='disabled') {
     content=<main className="wrap"><h1>Online checkout is unavailable</h1><p>Contact our showroom to ask about ordering.</p><div className="inline"><a className="button" href="/contact">Contact the showroom</a><a href="/cart">Return to bag</a></div></main>;
   } else if (route==='cart'||route==='checkout') {
@@ -320,6 +339,10 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           const contact=['name','email','phone'].includes(key);
           return <label key={key}>{label}{!contact&&s.storePickup==='on'&&<small>Required for shipping</small>}<input required={contact||s.storePickup!=='on'} name={key} type={key==='email'?'email':key==='phone'?'tel':'text'} inputMode={key==='pin'?'numeric':undefined} pattern={key==='pin'?'[1-9][0-9]{5}':undefined} maxLength={key==='pin'?6:300}/></label>;
         })}
+        <details className="wide"><summary>Use a different billing address</summary>
+          <label>Billing address, including city, state and PIN<textarea name="billingAddress" autoComplete="billing street-address" maxLength={500}/></label>
+          <small>Leave blank to use the delivery address. Optional for showroom pickup.</small>
+        </details>
         <div className="wide"><button>{mode==='demo'?'Place demo order':'Place cash on delivery order'}</button></div>
       </form>}</div>}</main>;
   } else if (route==='order-confirmation') {
