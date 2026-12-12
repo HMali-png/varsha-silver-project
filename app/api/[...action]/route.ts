@@ -261,6 +261,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           run('DELETE FROM login_attempts WHERE scope=?',scope);
           run('DELETE FROM sessions WHERE expires<=? OR token=?',now,session?digest(session):'');
           run('INSERT INTO sessions(token,expires,last_seen) VALUES (?,?,?)',digest(value),now+28800000,now);
+          recordOwnerActivity('Sign in','owner',1);
           run("INSERT INTO login_history(recorded,result) VALUES (?,'success')",new Date(now).toISOString());
           return true;
         });
@@ -273,7 +274,10 @@ export async function POST(req:NextRequest,{params}:Context) {
         return response;
       }
       if (action==='logout') {
-        run('DELETE FROM sessions WHERE token=?',digest(session!));
+        transaction(()=>{
+          if (run('DELETE FROM sessions WHERE token=?',digest(session!)).changes)
+            recordOwnerActivity('Sign out','owner',1);
+        });
         const response=redirect(origin,'/admin/login');
         setCookie(response,sessionName,'',0);
         return response;
@@ -767,6 +771,11 @@ export async function POST(req:NextRequest,{params}:Context) {
         const prefixes=deliveryPrefixes(clean(form,'shippingPins',8000)) ?? fail('Enter delivery PIN codes or prefixes separated by commas.');
         const instagram=clean(form,'instagram',500);
         const profile=instagram ? instagramLink(instagram) ?? fail('Enter a full HTTPS Instagram profile link.') : '';
+        for (const name of ['productMessage','customMessage','orderMessage']) {
+          const text=String(form.get(name)??'');
+          if (text.length>240 || /https?:|www\.|localhost|127\.0\.0\.1/i.test(text))
+            fail('Use a short plain-text WhatsApp introduction without links.');
+        }
         const editableKeys=Object.keys(settings()).filter(key=>!['seeded','seeded_photos','bannerPhoto'].includes(key));
         const values={...Object.fromEntries(editableKeys.map(key=>[key,clean(form,key,8000)])),shippingPins:prefixes.join(', '),instagram:profile};
         const banner=await image(form.get('image'));

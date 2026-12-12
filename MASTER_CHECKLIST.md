@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 124, Implemented but not verified 309, Verified 213, Not implemented 24, Externally blocked 31. N/A 0. 30.39%. Provisional review.
+Partially implemented 119, Implemented but not verified 300, Verified 230, Not implemented 21, Externally blocked 31. N/A 0. 32.81%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -393,17 +393,17 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 |---|---|---|---|---|
 | 11.001 | Fix all incorrect localhost links in WhatsApp messages. | Partially implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Incomplete coverage. Trace missing cases and test |
 | 11.002 | Implement proper public website URL configuration using SHOP_ORIGIN or an equivalent validated environment setting. | Implemented but not verified | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Acceptance test pending |
-| 11.003 | Product inquiry. | Implemented but not verified | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Acceptance test pending |
-| 11.004 | Product sharing. | Partially implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Incomplete coverage. Trace missing cases and test |
+| 11.003 | Product inquiry. | Verified | Page productEnquiry, whatsappUrl + Settings | A transparent. Enquiry URL with item text. |
+| 11.004 | Product sharing. | Verified | Page productEnquiry, whatsappUrl + Settings | C productHtml. Public HTTPS product link enabled, hidden locally. |
 | 11.005 | Customer support. | Verified | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | A contact · A HTTP: showroom contact provides owner-configured WhatsApp support |
 | 11.006 | Order confirmation. | Partially implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Incomplete coverage. Trace missing cases and test |
-| 11.007 | Order tracking. | Partially implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Incomplete coverage. Trace missing cases and test |
-| 11.008 | Product availability inquiry. | Partially implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Incomplete coverage. Trace missing cases and test |
-| 11.009 | Custom order inquiry. | Not implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | No dedicated implementation found. Implement and test |
-| 11.010 | Wishlist sharing. | Not implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | No dedicated implementation found. Implement and test |
-| 11.011 | Configurable WhatsApp message templates. | Not implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | No dedicated implementation found. Implement and test |
+| 11.007 | Order tracking. | Verified | Page productEnquiry, whatsappUrl + Settings | C orderLink. Tracking question contains only order number and message. |
+| 11.008 | Product availability inquiry. | Verified | Page productEnquiry, whatsappUrl + Settings | A transparent. Availability introduction rendered. |
+| 11.009 | Custom order inquiry. | Verified | Page productEnquiry, whatsappUrl + Settings | A transparent. Custom sizing link rendered. |
+| 11.010 | Wishlist sharing. | Verified | Page productEnquiry, whatsappUrl + Settings | A shareLink. One saved item, no private token or host. |
+| 11.011 | Configurable WhatsApp message templates. | Verified | Page productEnquiry, whatsappUrl + Settings | A showPrice and badTemplate + C message. Owner introductions and link validation. |
 | 11.012 | Do not send automated marketing messages without customer consent. | Implemented but not verified | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Acceptance test pending |
-| 11.013 | If no public domain is configured, clearly handle unavailable public links instead of sending unusable localhost links. | Partially implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Incomplete coverage. Trace missing cases and test |
+| 11.013 | If no public domain is configured, clearly handle unavailable public links instead of sending unusable localhost links. | Verified | Page productEnquiry, whatsappUrl + Settings | A transparent. No localhost in the local product inquiry, share hidden. |
 
 ### મૂળ ફેઝ 12
 
@@ -505,20 +505,20 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.004 | Secure recovery codes. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
 | 15.005 | Password change. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.006 | Secure password recovery. | Not implemented | lib/shop.ts owner + API POST + lib/db.mjs | No dedicated implementation found. Implement and test |
-| 15.007 | Login rate limiting. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.008 | Brute-force protection. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.007 | Login rate limiting. | Verified | lib/shop.ts owner + API POST | C login_attempts. Eight failures, blocked and then unlocked after expiry. |
+| 15.008 | Brute-force protection. | Verified | lib/shop.ts owner + API POST | C locked. Repeated bad credentials trigger timed lockout. |
 | 15.009 | Login history. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
 | 15.010 | Failed login history. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
 | 15.011 | Admin activity history. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | A 409-416 + C 164-165. Trace remaining account mutations |
-| 15.012 | Automatic session timeout. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.012 | Automatic session timeout. | Verified | lib/shop.ts owner + API POST | C signIn. Idle and absolute expiry deny reports. |
 | 15.013 | Automatic session lock. | Not implemented | lib/shop.ts owner + API POST + lib/db.mjs | No dedicated implementation found. Implement and test |
-| 15.014 | Secure logout. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.015 | Session invalidation. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.014 | Secure logout. | Verified | lib/shop.ts owner + API POST | C logout and A stolen. Revoked cookie denied. |
+| 15.015 | Session invalidation. | Verified | lib/shop.ts owner + API POST | C signIn. Expired and signed out sessions denied. |
 | 15.016 | Role-based access control. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.017 | Owner-only sensitive settings. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
 | 15.018 | Server-side authorization. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
 | 15.019 | Secure cookies in production. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.020 | CSRF protection where applicable. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.020 | CSRF protection where applicable. | Verified | lib/shop.ts owner + API POST | C denied. Cross-origin settings POST rejected with 403. |
 | 15.021 | XSS protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.022 | SQL injection protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.023 | Input validation. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
@@ -596,7 +596,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
 | 18.001 | Responsive layouts. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
-| 18.002 | Optimized images. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
+| 18.002 | Optimized images. | Verified | Page Image + API thumbnailOf | A homepage, B images and Lighthouse default banner transfer 3132902 to 78006 bytes. |
 | 18.003 | Lazy loading. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
 | 18.004 | Efficient image thumbnails. | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
 | 18.005 | Efficient database queries. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
@@ -619,7 +619,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 18.022 | 1024px | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
 | 18.023 | 1440px | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
 | 18.024 | 1920px | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
-| 18.025 | Do not claim performance scores unless actually measured. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
+| 18.025 | Do not claim performance scores unless actually measured. | Verified | scripts/lighthouse.mjs | Local mobile simulation, one measurement per build. See TEST_REPORT.md. |
 
 ### મૂળ ફેઝ 19
 
@@ -674,7 +674,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 21.005 | Database tests. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.006 | API tests. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.007 | Browser tests. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | B |
-| 21.008 | Security tests. | Partially implemented | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 21.008 | Security tests. | Verified | scripts/checkout-mode.test.mjs + acceptance.test.mjs | C locked / denied / signIn + A stolen and private downloads. Selected regression checks. |
 | 21.009 | Responsive layout tests. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | B |
 | 21.010 | Production build. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | build |
 | 21.011 | Backup restoration tests. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | DB · DB Isolated snapshot migration to v20, SQLite integrity, foreign keys and saved media count |

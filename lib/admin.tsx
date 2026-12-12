@@ -348,6 +348,11 @@ function Settings() {
   const values=settings();
   return <><h1>Store settings</h1><form className="panel fields" action="/api/admin/settings" method="post" encType="multipart/form-data">
     {hidden('/admin/settings')}
+      <details className="wide"><summary>WhatsApp message templates</summary>
+        <p>Leave blank to use the standard wording. Product details or the order number are added automatically. Customers choose whether to send.</p>
+        {Object.entries({productMessage:'Availability enquiry',customMessage:'Custom order enquiry',orderMessage:'Order tracking enquiry'}).map(([key,label])=>
+          <label key={key}>{label}<textarea name={key} maxLength={240} defaultValue={values[key]}/></label>)}
+      </details>
     {Object.entries({banner:'Banner heading',bannerBody:'Banner copy',address:'Showroom address',phone:'Showroom phone',whatsapp:'WhatsApp number with country code',hours:'Showroom hours',shippingFee:'Shipping fee (INR)'}).map(([key,label])=><label key={key}>{label}<input name={key} defaultValue={values[key]} type={key==='shippingFee'?'number':'text'} step={key==='shippingFee'?'.01':undefined} min={key==='shippingFee'?'0':undefined}/></label>)}
     <label>Banner photo<input type="file" name="image" accept="image/jpeg,image/png,image/webp"/></label>
     <label>Return window from recorded delivery (days)<input name="returnWindowDays" type="number" min="0" max="365" step="1" defaultValue={values.returnWindowDays}/><small>Use zero until an owner-confirmed policy is ready.</small></label>

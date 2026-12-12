@@ -95,6 +95,9 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       const result=await send(owner,'/api/admin/product',upload({...product,name:'Failed image fixture'},bytes,'large.png','image/png'));
       assert.match(new URL(result.headers.get('location'),origin).searchParams.get('error'),pattern);
     }
+    const homepage=await body(shopper,'/');
+    assert.match(homepage,/name="description" content="Explore silver jewellery/);
+    assert.match(homepage,/\/_next\/image\?url=%2Fhero.png/);
     const ignored=await send(owner,'/api/admin/product',upload({...product,name:'Failed image fixture'},'invalid bytes','bad.png','image/png'));
     assert.equal(location(ignored),product.back);
     assert.match(new URL(ignored.headers.get('location'),origin).searchParams.get('error'),/image could not be read/);
@@ -142,9 +145,14 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     await send(owner,'/api/admin/product',{...product,id:silverId,name:'Silver pricing fixture',pricingMode:'silver',grossWeight:'11',
       netWeight:'10',purity:'92.5',makingMode:'percent',making:'10',extra:'5',discount:'2',tax:'3',
       status:'published',purchaseCost:'0',revision:revisionFor(silverEditor)});
-    const showPrice={back:'/admin/settings',showPriceBreakdown:'on',whatsapp:'919999999999'};
+    const showPrice={productMessage:'Check availability',customMessage:'Custom sizing',back:'/admin/settings',showPriceBreakdown:'on',whatsapp:'919999999999'};
     assert.equal(location(await send(owner,'/api/admin/settings',showPrice)),showPrice.back);
     const transparent=await body(shopper,'/products/silver-pricing-fixture');
+    assert.match(transparent,/Check%20availability/);
+    assert.match(transparent,/Custom%20sizing/);
+    assert.doesNotMatch(transparent,/Share on WhatsApp/);
+    const badTemplate=await send(owner,'/api/admin/settings',{...showPrice,productMessage:'http://localhost:3000'});
+    assert.match(badTemplate.headers.get('location'),/error=/);
     assert.match(transparent,/Price breakdown/);
     assert.match(transparent,/Making charges/);
     assert.match(transparent,/https:\/\/wa.me\/919999999999\?text=/);
@@ -337,7 +345,12 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const payal=await body(shopper,'/products/fine-bead-payal');
     const savedId=payal.match(/action="\/api\/wishlist\/toggle"[^>]*><input type="hidden" name="id" value="(\d+)"/)[1];
     await send(shopper,'/api/wishlist/toggle',{id:savedId,back:'/wishlist'});
-    assert.match(await body(shopper,'/wishlist'),/Fine Bead Payal/);
+    const wish=await body(shopper,'/wishlist');
+    assert.match(wish,/Fine Bead Payal/);
+    const shareLink=wish.match(/href="(https:\/\/wa\.me\/\?text=[^"]+)"/)[1];
+    const shared=new URL(shareLink).searchParams.get('text');
+    assert.match(shared,/Fine Bead Payal/);
+    assert.doesNotMatch(shared,/localhost|127\.0\.0\.1|@|varsha_owner|order-confirmation/);
     await send(shopper,'/api/wishlist/toggle',{id:savedId,back:'/wishlist'});
     assert.doesNotMatch(await body(shopper,'/wishlist'),/Fine Bead Payal/);
 

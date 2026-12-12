@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import { publicSpecFields, readSpecs } from '../../lib/product-specs';
 import { RecentlyViewed } from '../../lib/recently-viewed';
 import { silverPriceBreakdown } from '../../lib/silver-price.mjs';
@@ -24,10 +25,10 @@ const published=():Product[]=>all("SELECT * FROM products WHERE status='publishe
 const hidden=(name:string,value:string|number)=><input type="hidden" name={name} value={value}/>;
 const productLink=(p:Product)=>'/products/'+p.slug;
 const categoryLink=(slug:string)=>'/collections/'+slug;
-function productEnquiry(product:Product) {
+function productEnquiry(product:Product, intro:string) {
   const site=publicOrigin();
   const publicLink=site ? new URL(productLink(product),site).href : '';
-  return [`I'd like to ask about ${product.name} (${product.sku}, ${money(product.price)}).`,publicLink].filter(Boolean).join(' ');
+  return [intro,`${product.name} (${product.sku}, ${money(product.price)}).`,publicLink].filter(Boolean).join(' ');
 }
 const showroomMap='https://maps.app.goo.gl/ZM6L9GLeXd7Hrokj6';
 const footer=[['/about','About'],['/contact','Contact'],['/faq','FAQ'],['/policies/shipping','Shipping'],['/policies/returns','Returns'],['/policies/privacy','Privacy']];
@@ -121,6 +122,7 @@ export async function generateMetadata({params}:{params:Promise<{page?:string[]}
     const names: Record<string,string> = {'new-arrivals':'New arrivals',bestsellers:'Bestsellers',collections:'Jewellery collections',about:'About the showroom',contact:'Contact the showroom',faq:'Frequently asked questions'};
     name=names[route];
     indexable=!route || Boolean(name);
+    if (!route) description='Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse collections, new arrivals and showroom details.';
   }
   const title=name ? name+' | Varsha Silver' : 'Varsha Silver | Silver Jewellery in Nikol, Ahmedabad';
   const canonical=site && indexable ? new URL('/'+path.map(encodeURIComponent).join('/'),site).href : undefined;
@@ -180,7 +182,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   let content;
   if (!route) {
     const banner=s.bannerPhoto?'/api/banner':'/hero.png';
-    content=<><section className="hero"><div className="hero-copy"><p>THE VARSHA SILVER COLLECTION</p><h1>{s.banner}</h1><p>{s.bannerBody}</p><a className="button" href="/collections">Shop collections ↗</a></div><img src={banner} alt="Silver jewellery arranged on plum velvet" width="960" height="640" fetchPriority="high"/></section>
+    content=<><section className="hero"><div className="hero-copy"><p>THE VARSHA SILVER COLLECTION</p><h1>{s.banner}</h1><p>{s.bannerBody}</p><a className="button" href="/collections">Shop collections ↗</a></div><Image src={banner} unoptimized={Boolean(s.bannerPhoto)} alt={s.bannerPhoto?"Varsha Silver collection":"Silver jewellery arranged on plum velvet"} width={1536} height={1024} sizes="(max-width: 800px) 100vw, 58vw" loading="eager" fetchPriority="high"/></section>
       <main className="wrap"><div className="split"><h2>Shop by category</h2><a href="/collections">All collections →</a></div><CategoryGrid items={items}/>
       {[[items.filter(p=>p.featured),'Featured jewellery','/collections'],[items.slice(0,4),'New arrivals','/new-arrivals'],[items.filter(p=>p.bestseller),'Bestsellers','/bestsellers']].map(([products,title,url])=>Array.isArray(products)&&products.length>0&&<section key={String(title)}><div className="split"><h2>{String(title)}</h2><a href={String(url)}>View all →</a></div><Grid items={products.slice(0,4)} saved={saved} back="/"/></section>)}
       <Showroom s={s}/></main></>;
@@ -213,6 +215,14 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const active=[q.min?'From ₹'+q.min:'',q.size?'Size '+q.size:'',q.color?'Colour '+q.color:'',q.finish?'Finish '+q.finish:'',q.max?'Up to ₹'+q.max:'',q.stock==='1'?'In stock':'',q.sort==='low'?'Price low to high':q.sort==='high'?'Price high to low':''].filter(Boolean);
     content=<main className="wrap"><p className="crumb"><a href="/">Home</a> / <a href="/collections">Collections</a>{category&&' / '+category.name}</p><h1>{title}</h1>
     {route==='search'&&<p>{words.length?'Results for “'+q.q+'”':<>Try <a href="/search?q=payal">payal</a>, <a href="/search?q=kada">kada</a> or <a href="/search?q=ring">rings</a>.</>}</p>}
+    {route==='wishlist'&&list.length>0&&<div className="inline">
+      {Array.from({length:Math.ceil(list.length/8)},(_,i)=>{
+        const group=list.slice(i*8,i*8+8);
+        const text='My Varsha Silver wishlist\n'+group.map(p=>p.sku+' '+p.name.slice(0,50)).join('\n');
+        return <a key={i} className="button outline" rel="noreferrer" href={'https://wa.me/?text='+encodeURIComponent(text)}>
+          Share wishlist on WhatsApp{list.length>8?' ('+(i*8+1)+'–'+(i*8+group.length)+')':''}</a>;
+      })}
+    </div>}
     {route!=='wishlist'&&<CollectionFilters><form className="inline panel" method="get">
       {q.q&&hidden('q',q.q)}<label>Minimum price (INR)<input name="min" type="number" min="0" defaultValue={q.min}/></label><label>Size<input name="size" maxLength={60} defaultValue={q.size}/></label>
       {['color','finish'].map(field=><label key={field}>{field==='color'?'Colour':'Finish'}<input name={field} maxLength={150} defaultValue={q[field]}/></label>)}<label>Maximum price (INR)<input name="max" type="number" min="1" defaultValue={q.max}/></label>
@@ -230,9 +240,11 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const specs=readSpecs(product.specifications);
     const video=Boolean(get('SELECT 1 FROM product_videos WHERE product=?',product.id));
     const category=categories().find(c=>c.slug===product.category);
-    const whatsapp=whatsappUrl(s,productEnquiry(product));
+    const whatsapp=whatsappUrl(s,productEnquiry(product,s.productMessage||'Is this available?'));
+    const custom=whatsappUrl(s,productEnquiry(product,s.customMessage||'Can I request a custom version of this piece?'));
     const site=publicOrigin();
     const url=site ? new URL(productLink(product),site).href : '';
+    const share=site&&!product.is_sample?'https://wa.me/?text='+encodeURIComponent(product.name+' '+url):null;
     const structured=site&&!product.is_sample ? {
       '@context':'https://schema.org','@type':'Product',name:product.name,sku:product.sku,
       description:product.description,brand:{'@type':'Brand',name:'Varsha Silver'},url,
@@ -276,7 +288,10 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           {specs.stoneMg!==undefined&&<><dt>Stone weight</dt><dd>{specs.stoneMg/1000} g</dd></>}
         </dl></details>
         {get('SELECT 1 FROM product_certificates WHERE product=? AND shared=1',product.id)&&<p><a href={'/api/certificate/'+product.id} target="_blank" rel="noreferrer">View product certificate image</a></p>}
-        <details><summary>Jewellery care</summary><p>Store dry and separately. Wipe gently with a soft cloth after wearing.</p></details><p><a href="/contact">Ask the showroom</a>{whatsapp&&<> · <a href={whatsapp}>WhatsApp enquiry</a></>}</p></div>
+        <details><summary>Jewellery care</summary><p>Store dry and separately. Wipe gently with a soft cloth after wearing.</p></details><p><a href="/contact">Ask the showroom</a></p><p className="inline">
+          {whatsapp&&<a href={whatsapp} rel="noreferrer">WhatsApp enquiry</a>}
+          {custom&&<a href={custom} rel="noreferrer">Custom order enquiry</a>}
+          {share&&<a href={share} rel="noreferrer">Share on WhatsApp</a>}</p></div>
       </div><h2>Related jewellery</h2><Grid items={items.filter(p=>p.category===product.category&&p.id!==product.id).slice(0,4)} back={back} saved={saved}/><RecentlyViewed slug={product.slug} name={product.name}/></main>;
   } else if (route==='checkout'&&mode==='disabled') {
     content=<main className="wrap"><h1>Online checkout is unavailable</h1><p>Contact our showroom to ask about ordering.</p><div className="inline"><a className="button" href="/contact">Contact the showroom</a><a href="/cart">Return to bag</a></div></main>;
@@ -311,7 +326,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const order=slug&&/^[a-f0-9]{64}$/.test(slug)&&get('SELECT id,number,subtotal,shipping,mode,payment_method,payment,fulfilment,courier,tracking,delivery_method FROM orders WHERE secret=?',slug);
     if (!order) notFound();
     const fulfilmentLabels: Record<string,string>={pending:'Order received',processing:'Processing',packed:'Packed',shipped:'Shipped',delivered:'Delivered',cancelled:'Cancelled'};
-    const orderSupport=whatsappUrl(s,'Hello Varsha Silver, I have a question about order '+order.number+'.');
+    const orderSupport=whatsappUrl(s,(s.orderMessage||'Can you confirm the status of my order?')+' '+order.number+'.');
     const isDemo=order.mode==='demo';
     const isCod=order.payment_method==='cod';
     const cancelled=order.fulfilment==='cancelled';
@@ -351,7 +366,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           <button>Send request</button>
         </form>
       </details>}
-      <div className="inline print-hide"><a className="button" href="/collections">Continue shopping</a>{orderSupport&&!isDemo&&<a href={orderSupport}>Ask about this order on WhatsApp</a>}</div>
+      <div className="inline print-hide"><a className="button" href="/collections">Continue shopping</a>{orderSupport&&!isDemo&&<a href={orderSupport} rel="noreferrer">Ask about this order on WhatsApp</a>}</div>
     </main>;
   } else if (route==='contact'&&!slug) content=<main className="wrap"><h1>Contact Varsha Silver</h1><Showroom s={s}/></main>;
   else if (route==='about'&&!slug) content=<main className="wrap prose"><h1>About Varsha Silver</h1><p>Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse the collections online or visit the showroom to compare pieces and ask about fit and availability.</p><a href="/contact">Find the showroom</a></main>;

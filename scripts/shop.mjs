@@ -40,6 +40,7 @@ if (command === 'seed') {
     run('INSERT INTO owners(id,email,password) VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET email=excluded.email,password=excluded.password',email,passwordHash(password));
     run('DELETE FROM sessions');
     run('DELETE FROM login_attempts');
+    run("INSERT INTO owner_activity(actor,action,entity,object_id,recorded) VALUES (1,'Set owner credentials','owner',1,?)",new Date().toISOString());
   });
   console.log('Owner configured. Existing sessions have been revoked.');
 } else if (command === 'totp-secret') {
@@ -62,6 +63,7 @@ if (command === 'seed') {
     run('UPDATE owners SET totp_secret=?,totp_last_step=? WHERE id=1',encrypted,step);
     run('DELETE FROM recovery_codes');
     for (const code of codes) run('INSERT INTO recovery_codes(hash) VALUES (?)',recoveryHash(code));
+    run("INSERT INTO owner_activity(actor,action,entity,object_id,recorded) VALUES (1,'Configure optional 2FA','owner',1,?)",new Date().toISOString());
     run('DELETE FROM sessions');
   });
   console.log('Save these one-use recovery codes in a private password manager. They are displayed only once:');

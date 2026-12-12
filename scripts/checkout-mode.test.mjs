@@ -152,8 +152,14 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(orders()[0].payment,'pending');
     const shipped = await send('/api/admin/order',{...paymentFields,fulfilment:'shipped',courier:'Test Courier',tracking:'VS-TRACK-001'});
     assert.equal(new URL(shipped.headers.get('location'),origin).pathname,adminPath);
+    for (const [key,value] of [['whatsapp','919999999999'],['orderMessage','Check order progress']])
+      db.prepare('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,value);
     const tracking = await (await send(receiptPath)).text();
     assert.match(tracking,/Shipped/);
+    const orderLink=tracking.match(/href="(https:\/\/wa\.me\/919999999999\?text=[^"]+)"/)[1];
+    const message=new URL(orderLink).searchParams.get('text');
+    assert.match(message,/^Check order progress VS-[A-F0-9]{12}\.$/);
+    assert.ok(!message.includes(receiptPath.split('/').at(-1)));
     assert.match(tracking,/Test Courier/);
     assert.match(tracking,/VS-TRACK-001/);
     assert.doesNotMatch(tracking,/customer@example\.invalid|Example Road/);
@@ -267,6 +273,30 @@ test('production defaults to browsing and explicit cash on delivery records one 
     await send('/api/admin/order',{id:partialId,back:partial.back,fulfilment:'cancelled'});
     assert.equal(stock(),variant.stock);
 
+    const signIn=async()=>{
+      const response=await send('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
+      cookie=response.headers.getSetCookie().find(v=>v.startsWith('varsha_owner=')).split(';')[0];
+      assert.equal((await send('/api/admin/reports.xlsx')).status,200);
+    };
+    db.prepare('UPDATE sessions SET last_seen=?').run(Date.now()-31*60000);
+    assert.equal((await send('/api/admin/reports.xlsx')).status,401);
+    assert.equal((await send('/api/admin/settings',{})).status,401);
+    await signIn();
+    db.prepare('UPDATE sessions SET expires=?').run(Date.now()-1000);
+    assert.equal((await send('/api/admin/reports.xlsx')).status,401);
+    await signIn();
+    const denied=await fetch(origin+'/api/admin/settings',{method:'POST',headers:{cookie,origin:'https://other.example.org'},body:new URLSearchParams({banner:'rejected'})});
+    assert.equal(denied.status,403);
+    assert.equal((await send('/api/admin/logout',{})).status,303);
+    assert.equal((await send('/api/admin/reports.xlsx')).status,401);
+    for (const action of ['Set owner credentials','Sign in','Sign out'])
+      assert.ok(db.prepare('SELECT 1 FROM owner_activity WHERE action=?').get(action));
+    for (let n=0;n<8;n++)
+      await send('/api/admin/login',{email:'owner@example.invalid',password:'incorrect'});
+    const locked=await send('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
+    assert.match(decodeURIComponent(locked.headers.get('location')),/Too many attempts/);
+    db.prepare('UPDATE login_attempts SET until=?').run(Date.now()-1);
+    await signIn();
     await stop(app);
     // Only the metadata origin changes. Every request still targets the loopback server.
     env.SHOP_ORIGIN='https://shop.example.org';
@@ -277,6 +307,8 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.ok(productHtml.includes('rel="canonical" href="https://shop.example.org/products/moonstone-ring"'));
     assert.ok(productHtml.includes('property="og:url" content="https://shop.example.org/products/moonstone-ring"'));
     assert.ok(productHtml.includes('"@type":"Product"'));
+    assert.ok(productHtml.includes('Share on WhatsApp'));
+    assert.ok(productHtml.includes(encodeURIComponent('https://shop.example.org/products/moonstone-ring')));
     const schemas=html=>[...html.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map(m=>JSON.parse(m[1]));
     const breadcrumbs=schemas(productHtml).find(o=>o['@type']==='BreadcrumbList');
     assert.deepEqual(breadcrumbs.itemListElement.map(i=>i.position),[1,2,3]);
