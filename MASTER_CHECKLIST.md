@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 82, Verified 439, Implemented but not verified 143, Externally blocked 36, Not implemented 1. N/A 0. 62.62%. Provisional review.
+Partially implemented 81, Verified 442, Implemented but not verified 141, Externally blocked 36, Not implemented 1. N/A 0. 63.05%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -8,16 +8,16 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 00.001 | Read README.md, work.md and all project documentation. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
-| 00.002 | Inspect the complete source code. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.001 | Read README.md, work.md and all project documentation. | Partially implemented | README.md + work.md + tracked guides | Reconcile setup and release instructions across all guides before closing. |
+| 00.002 | Inspect the complete source code. | Partially implemented | git ls-files app lib scripts | Review remaining modules individually and record findings beyond tested paths. |
 | 00.003 | Inspect the database schema and migrations. | Verified | lib/db.mjs migrate + scripts/migration.test.mjs | Schema and indexes inspected. Empty and v20 restores reached v22 twice with integrity and FK checks. |
-| 00.004 | Inspect frontend, backend, APIs and admin panel. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.004 | Inspect frontend, backend, APIs and admin panel. | Partially implemented | lib/admin.tsx Reports and Orders + scripts/browser.test.mjs | Admin navigation exercised. Map remaining API handlers to UI actions. |
 | 00.005 | Inspect dependencies and configuration. | Verified | package.json + package-lock.json + next.config.mjs + scripts/checkout-mode.test.mjs | npm ls and all direct installed versions matched lock. Invalid mode denied POST with 403, no orders or stock changes. |
-| 00.006 | Inspect all customer and admin workflows. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.006 | Inspect all customer and admin workflows. | Partially implemented | scripts/browser.test.mjs + scripts/acceptance.test.mjs | Product publishing and order viewing exercised. Provider and physical phone flows outstanding. |
 | 00.007 | Identify broken features. | Verified | scripts/shop.mjs snapshot + scripts/backup.test.mjs | Fixed automatic pre-backup migration and missing input validation. Missing and blank sources fail without rotating good copies. |
-| 00.008 | Identify incomplete functionality. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
-| 00.009 | Identify UI/UX problems. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
-| 00.010 | Identify mobile responsiveness issues. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.008 | Identify incomplete functionality. | Verified | REMAINING_WORK.md + 05.030 | Identified missing optional background removal and pending off-host restore evidence. |
+| 00.009 | Identify UI/UX problems. | Verified | lib/product-photo-picker.tsx ProductEditGuard + scripts/browser.test.mjs guardActive | Product edits could be lost on navigation. Edge verified the prior fix for name changes, price edits and undo. |
+| 00.010 | Identify mobile responsiveness issues. | Partially implemented | scripts/browser.test.mjs checkReadable | No clipping found on sampled report and receipt fields at 320 and 375. Check physical phone keyboards and long translated labels. |
 | 00.011 | Identify performance issues. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
 | 00.012 | Identify database integrity issues. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | DB |
 | 00.013 | Identify security vulnerabilities. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
@@ -195,7 +195,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 04.016 | Mobile category management. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.017 | Mobile reports. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.018 | Mobile settings. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
-| 04.019 | Responsive tables. | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
+| 04.019 | Responsive tables. | Verified | lib/admin.tsx Reports and Orders + scripts/browser.test.mjs checkReadable | Responsive lists and cards. Edge at 320 and 375 checked final metric and timestamps, trial taps on PDF and stock controls and actual order navigation. |
 | 04.020 | Clear error messages. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.021 | Unsaved changes protection. | Verified | lib/product-photo-picker.tsx ProductEditGuard + scripts/browser.test.mjs | Edge dismissed native beforeunload after name edit, retained changes, checked price and undo, then published. New draft text recovery and photo guard separate. |
 | 04.022 | Automatic draft saving where appropriate. | Verified | ProductPhotoPicker remember | B draft. Text recovered on reload. Prices and files excluded, saved tab entry removed. |

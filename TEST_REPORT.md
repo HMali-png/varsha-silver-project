@@ -52,3 +52,7 @@ node scripts/browser.test.mjs
 The video log assertion initially failed without an MP4 fixture. It now runs inside the upload scenario. Both the fixture run and ordinary test run passed. C uses a synthetic HTTPS metadata origin with loopback fetches only. SKU, category and movement worksheet checks use a one-unit return. Distinct product names and long date ranges require more cases.
 
 DB = see BACKUP_RESTORE_GUIDE.md. LAN = ipconfig, Get-NetConnectionProfile, netstat -ano, local fetch of /, /admin, /checkout all HTTP 200. Disabled checkout text confirmed. Public Wi-Fi profile prevented LAN verification. Test references are suite indexes, not guaranteed per-assertion traceability.
+
+## 13 December 2026 mobile checks
+
+Edge with JPEG and an isolated SQLite receipt passed 96 page width checks. At 320 and 375 CSS pixels checkReadable verified bounds, internal overflow and centre hit testing for the last stock metric, receipt timestamp and order timestamp. PDF and Receive stock passed Playwright trial taps only. Tapping the order opened its detail page. Physical phone, HEIC and MP4 were outside this run. All eight Node tests, lint and typecheck passed. Only the browser tests changed in this run.

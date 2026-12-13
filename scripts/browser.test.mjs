@@ -34,6 +34,9 @@ try {
   const receiptSecret=randomBytes(32).toString('hex');
   const db=new DatabaseSync(env.SHOP_DB);
   try {
+    db.exec(`INSERT INTO suppliers(name) VALUES ('Browser supplier');
+      INSERT INTO stock_purchases(supplier,variant,request,quantity,unit_cost,reference,recorded)
+      SELECT last_insert_rowid(),id,'browser-receipt',1,100,'Mobile receipt',datetime('now') FROM variants LIMIT 1`);
     db.prepare("INSERT INTO orders(number,secret,request,mode,placed,customer,subtotal,shipping) VALUES (?,?,?,'live',?,'{}',129950,0)")
       .run('VS-BROWSER-PRINT',receiptSecret,randomBytes(32).toString('hex'),new Date().toISOString());
   } finally {
@@ -170,6 +173,15 @@ try {
       assert.match(await productRows.innerText(),/Browser camera flow fixture/);
     }
   }
+  async function checkReadable(locator) {
+    await locator.scrollIntoViewIfNeeded({timeout:5000});
+    assert.ok(await locator.evaluate(el=>{
+      const rect=el.getBoundingClientRect();
+      return el.innerText.trim() && rect.left>=-1 && rect.right<=innerWidth+1 &&
+        rect.top>=-1 && rect.bottom<=innerHeight+1 && el.scrollWidth<=el.clientWidth+1 &&
+        el.scrollHeight<=el.clientHeight+1 && el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+    }),String(locator)+' clipped or obscured on '+page.url());
+  }
   for (const width of [320,375,390,430,768,1024,1440,1920]) {
     await page.setViewportSize({width,height:900});
     for (const path of ['/admin/products/new','/admin/products','/products/browser-camera-flow-fixture','/admin','/admin/settings','/admin/reports','/admin/orders','/admin/categories','/admin/inventory','/admin/security','/','/collections']) {
@@ -177,6 +189,18 @@ try {
       if (path.startsWith('/products/')) await page.getByRole('heading',{name:'Browser camera flow fixture'}).waitFor();
       const dimensions=await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
       assert.ok(dimensions[1]<=dimensions[0]+1, 'Horizontal overflow at '+width+' on '+path+' ('+dimensions.join('/')+')');
+      if (width>375) continue;
+      if (path==='/admin/reports') {
+        await checkReadable(page.locator('.metrics > div').last());
+        await page.getByText('Download PDF report').tap({trial:true,timeout:5000});
+      } else if (path==='/admin/inventory') {
+        await checkReadable(page.locator('.list article').filter({hasText:'Mobile receipt'}).locator('time'));
+        await page.getByRole('button',{name:'Receive stock'}).tap({trial:true,timeout:5000});
+      } else if (path==='/admin/orders') {
+        await checkReadable(page.locator('.list article small').last());
+        await page.getByRole('link',{name:'VS-BROWSER-PRINT'}).tap({timeout:5000});
+        await page.waitForURL(origin+'/admin/orders/1',{timeout:5000});
+      }
     }
   }
   if (process.env.VARSHA_MP4_FIXTURE) {
