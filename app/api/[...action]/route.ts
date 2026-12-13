@@ -241,6 +241,14 @@ export async function POST(req:NextRequest,{params}:Context) {
     const form = await boundedForm(req);
     back = safePath(clean(form,'back'),'/');
     if (group==='admin') {
+      if (['photo','remove-photo','replace-photo','product-certificate','product-video'].includes(action)) {
+        for(const key of ['id','photo']){
+          const values=form.getAll(key);
+          if(key==='photo' && !values.length && action!=='remove-photo' && action!=='replace-photo') continue;
+          if(values.length!==1 || typeof values[0]!=='string' || !/^[1-9]\d*$/.test(values[0]) ||
+              !Number.isSafeInteger(Number(values[0]))) fail('Select one valid product and photo.');
+        }
+      }
       if (['receive-stock','damaged-stock','quick-stock','order-adjustment'].includes(action)) {
         const seen=new Set<string>();
         for(const [key,value] of form.entries()){
@@ -782,7 +790,8 @@ export async function POST(req:NextRequest,{params}:Context) {
         const product=Number(form.get('id'));
         const photo=Number(form.get('photo'));
         transaction(() => {
-          if (run('DELETE FROM photos WHERE id=? AND product=?',photo,product).changes) recordOwnerActivity('Remove product photo','product',product);
+          if (!run('DELETE FROM photos WHERE id=? AND product=?',photo,product).changes) fail('Photo not found.');
+          recordOwnerActivity('Remove product photo','product',product);
           if (!get('SELECT 1 FROM photos WHERE product=? AND cover=1',product))
             run('UPDATE photos SET cover=1 WHERE id=(SELECT id FROM photos WHERE product=? ORDER BY position,id LIMIT 1)',product);
         });

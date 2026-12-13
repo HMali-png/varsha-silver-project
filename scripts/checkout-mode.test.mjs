@@ -760,6 +760,36 @@ test('parallel stock receipts, order retries and private responses with checkout
     assert.match(html,/Unavailable item/);
   }
   assert.equal((await a('/products/moonstone-ring',undefined,bag)).status,404);
+  const draft=db.prepare("SELECT id FROM products WHERE slug='moonstone-ring'").get().id;
+  const second=db.prepare('SELECT id FROM products WHERE id<>? ORDER BY id').get(draft).id;
+  const photo=db.prepare('SELECT id FROM photos WHERE product=?').get(draft).id;
+  const image=readFileSync('public/catalogue/1.jpg');
+  db.prepare('UPDATE photos SET image=?,source=NULL WHERE id=?').run(image,photo);
+  db.prepare('INSERT INTO product_certificates(product,image,shared) VALUES (?,?,1)').run(draft,image);
+  db.prepare('INSERT INTO product_videos(product,clip) VALUES (?,?)').run(draft,Buffer.from('fixture clip'));
+  for(const route of ['/api/photo/'+photo,'/api/photo/'+photo+'/thumb','/api/certificate/'+draft,'/api/video/'+draft]){
+    assert.equal((await a(route,undefined,'')).status,404,route);
+    const allowed=await a(route);
+    assert.equal(allowed.status,200,route);
+    assert.match(allowed.headers.get('cache-control'),/no-store/);
+    await allowed.arrayBuffer();
+  }
+  const media=()=>db.prepare('SELECT id,product,alt,cover,position,hex(image) AS bytes FROM photos WHERE product IN (?,?) ORDER BY id').all(draft,second);
+  const unchanged=media();
+  for(const action of ['photo','remove-photo']){
+    assert.match(errorOf(await a('/api/admin/'+action,{id:second,photo,position:0,cover:'on'})),/Photo not found/);
+    assert.deepEqual(media(),unchanged);
+  }
+  for(const action of ['photo','remove-photo','replace-photo','product-video','product-certificate']){
+    const ids=new URLSearchParams({id:draft,photo,remove:'1'});
+    ids.append('id',second);
+    assert.match(errorOf(await a('/api/admin/'+action,ids)),/one valid product/);
+  }
+  assert.deepEqual(media(),unchanged);
+  assert.equal((await a('/api/video/'+draft)).status,200);
+  assert.equal((await a('/api/certificate/'+draft)).status,200);
+  assert.equal(errorOf(await a('/api/admin/photo',{id:draft,photo,position:1,alt:'Owner edit'})),null);
+  assert.equal(db.prepare('SELECT alt FROM photos WHERE id=?').get(photo).alt,'Owner edit');
   const save=values=>a('/api/admin/settings',{back:'/admin/settings',...values});
   const profile='https://www.instagram.com/fixture_01/';
   const message='Fixture business hours & directions';
