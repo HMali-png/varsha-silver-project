@@ -760,3 +760,91 @@ test('parallel stock receipts, order retries and private responses with checkout
   for(const value of [secret,env.OWNER_PASSWORD,receipt.reference,cookie.split('=')[1],'private-fixture-detail'])
     assert.ok(!logs.includes(value));
 });
+
+test('delivery snapshots and private browsing controls on isolated demo orders',{timeout:45000},async t=>{
+  const folder=mkdtempSync(join(tmpdir(),'varsha-privacy-'));
+  const port=await availablePort(),origin='http://127.0.0.1:'+port;
+  const env={...process.env,SHOP_ORIGIN:origin,SHOP_DB:join(folder,'unused.sqlite'),
+    SHOP_DEMO_DB:join(folder,'demo.sqlite'),SHOP_CHECKOUT_MODE:'demo'};
+  let server,browser,db;
+  t.after(async()=>{
+    await browser?.close();
+    await stop(server);
+    db?.close();
+    rmSync(folder,{recursive:true,force:true});
+  });
+  execFileSync(process.execPath,['scripts/shop.mjs','seed'],{env});
+  db=new DatabaseSync(env.SHOP_DEMO_DB);
+  const setting=db.prepare('INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)');
+  for(const [key,value] of Object.entries({shippingDays:'3-5',localDays:'1',localPins:'380049',storePickup:'on'}))
+    setting.run(key,value);
+  const variant=db.prepare('SELECT id FROM variants ORDER BY stock DESC LIMIT 1').get().id;
+  server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',port],{env,stdio:'ignore'});
+  const send=(path,fields,cookie='')=>fetch(origin+path,{method:fields?'POST':'GET',headers:{origin,cookie},
+    body:fields?new URLSearchParams(fields):undefined,redirect:'manual',signal:AbortSignal.timeout(6000)});
+  for(let i=0;;i++){
+    try {if((await send('/')).ok) break;} catch { /* booting */ }
+    assert.ok(i<60 && server.exitCode===null);
+    await delay(100);
+  }
+  const urls=[];
+  for(const deliveryMethod of ['shipping','local','pickup']){
+    const add=await send('/api/bag/add',{variant,quantity:1,back:'/cart'});
+    const bag=add.headers.get('set-cookie').split(';')[0];
+    const res=await send('/api/checkout/place',{mode:'demo',deliveryMethod,request:randomBytes(32).toString('hex'),
+      name:'Demo Fixture',email:'fixture@example.invalid',phone:'9876543210',address:'Fixture lane',city:'Ahmedabad',state:'Gujarat',pin:'380049'},bag);
+    const location=new URL(res.headers.get('location'));
+    assert.match(location.pathname,/^\/order-confirmation\//,location.search);
+    urls.push(location.pathname);
+  }
+  setting.run('shippingDays','9');
+  setting.run('localDays','7');
+  for(const [index,path] of urls.entries()){
+    const response=await send(path);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('cache-control'),/no-store/);
+    const html=await response.text();
+    assert.doesNotMatch(html,/fixture@example.invalid|9876543210|Fixture lane/);
+    if(index===0) assert.match(html,/3-5 days after dispatch/);
+    if(index===1) assert.match(html,/1 day after dispatch/);
+    if(index===2) assert.doesNotMatch(html,/after dispatch/);
+  }
+  const cleared=await send('/api/privacy/clear',{});
+  assert.deepEqual(cleared.headers.getSetCookie().map(value=>{
+    assert.match(value,/Max-Age=0/);
+    assert.match(value,/HttpOnly/i);
+    return value.split('=')[0];
+  }).sort(),['varsha_bag','varsha_language','varsha_offer','varsha_saved']);
+  if(env.VARSHA_BROWSER&&env.VARSHA_PLAYWRIGHT){
+    const {chromium}=createRequire(import.meta.url)(env.VARSHA_PLAYWRIGHT);
+    browser=await chromium.launch({executablePath:env.VARSHA_BROWSER,headless:true});
+    const page=await browser.newPage({viewport:{width:320,height:680},hasTouch:true});
+    page.setDefaultTimeout(5000);
+    const product=origin+'/products/moonstone-ring';
+    const privacy=origin+'/policies/privacy';
+    const key='varsha-recently-viewed';
+    await page.goto(product);
+    await page.waitForFunction(k=>!!localStorage.getItem(k),key);
+    await page.goto(privacy);
+    const check=page.getByRole('checkbox',{name:'Remember recently viewed products'});
+    await check.uncheck();
+    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
+    await page.goto(product);
+    await page.waitForLoadState('networkidle');
+    assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),null);
+    await page.goto(privacy);
+    await check.waitFor();
+    assert.equal(await check.isChecked(),false);
+    await check.check();
+    await page.goto(product);
+    await page.waitForFunction(k=>!!localStorage.getItem(k),key);
+    await page.context().addCookies(['bag','saved','offer','language'].map(name=>({name:'varsha_'+name,value:name==='language'?'gu':'1',url:origin})));
+    await page.goto(privacy);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator('form[action="/api/privacy/clear"] button').tap();
+    await page.waitForURL(privacy+'?cleared=1');
+    assert.equal((await page.context().cookies()).filter(c=>c.name.startsWith('varsha_')).length,0);
+    t.diagnostic('Edge 320px history preference, persistence, re-enable and Gujarati cookie clearing passed');
+  }
+  assert.equal(db.prepare("SELECT count(*) n FROM orders WHERE mode='demo'").get().n,3);
+});

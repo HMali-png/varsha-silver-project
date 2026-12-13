@@ -976,6 +976,12 @@ export async function POST(req:NextRequest,{params}:Context) {
       setCookie(response,'varsha_saved',[...items].join(','),2592000);
       return response;
     }
+    if (group==='privacy' && action==='clear') {
+      const response=redirect(origin,'/policies/privacy?cleared=1');
+      for (const name of ['varsha_bag','varsha_offer','varsha_saved','varsha_language'])
+        setCookie(response,name,'',0);
+      return response;
+    }
     if (group==='privacy' && action==='request') {
       const secret=clean(form,'receipt');
       const kind=clean(form,'kind');
@@ -1031,6 +1037,8 @@ export async function POST(req:NextRequest,{params}:Context) {
           return existing.secret;
         }
         const shopSettings=settings();
+        const estimate=local?shopSettings.localDays:shopSettings.shippingDays;
+        if (!pickup && estimate) customer.deliveryDays=estimate;
         if (local) {
           if (!deliveryPrefixes(shopSettings.localPins)?.includes(customer.pin)) fail('Local delivery is unavailable at this PIN code.');
           customer.localDelivery='yes';

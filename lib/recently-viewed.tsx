@@ -5,11 +5,35 @@ import { useEffect, useState } from 'react';
 type ViewedProduct={slug:string; name:string};
 
 const storageKey='varsha-recently-viewed';
+const disabledKey='varsha-history-disabled';
+
+export function HistoryPreference({gu}:{gu:boolean}) {
+  const [enabled,setEnabled]=useState<boolean|null>(null);
+  const [unavailable,setUnavailable]=useState(false);
+  useEffect(()=>{
+    try { setEnabled(localStorage.getItem(disabledKey)!=='1'); }
+    catch { setUnavailable(true); }
+  },[]);
+  if (unavailable) return <p role="status">{gu?'બ્રાઉઝરમાં પસંદગી સાચવી શકાઈ નથી.':'Browser storage is unavailable.'}</p>;
+  if (enabled===null) return null;
+  return <label className="check"><input type="checkbox" checked={enabled} onChange={event=>{
+    const allow=event.target.checked;
+    try {
+      if (allow) localStorage.removeItem(disabledKey);
+      else {
+        localStorage.removeItem(storageKey);
+        localStorage.setItem(disabledKey,'1');
+      }
+      setEnabled(allow);
+    } catch { setUnavailable(true); }
+  }}/>{gu?'તાજેતરમાં જોયેલી વસ્તુઓ યાદ રાખો':'Remember recently viewed products'}</label>;
+}
 
 export function RecentlyViewed({slug,name}:ViewedProduct) {
   const [recent,setRecent]=useState<ViewedProduct[]>([]);
   useEffect(()=>{
     try {
+      if (localStorage.getItem(disabledKey)==='1') { setRecent([]); return; }
       const stored:unknown=JSON.parse(localStorage.getItem(storageKey)||'[]');
       const previous=Array.isArray(stored) ? stored.filter((item):item is ViewedProduct=>
         Boolean(item&&typeof item.name==='string'&&item.name.length<=300&&

@@ -3,7 +3,7 @@ import { gallerySlots,videoPath } from '../../lib/video-gallery';
 import {storeLabels} from '../../lib/store-labels';
 import Image from 'next/image';
 import { publicSpecFields, readSpecs } from '../../lib/product-specs';
-import { RecentlyViewed } from '../../lib/recently-viewed';
+import { HistoryPreference, RecentlyViewed } from '../../lib/recently-viewed';
 import { silverPriceBreakdown } from '../../lib/silver-price.mjs';
 import { currentSilverRate } from '../../lib/silver-rate';
 import { PrintOrder } from '../../lib/print-order';
@@ -378,7 +378,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           shippingLabel={money(shipping)} shippedTotal={money(subtotal+shipping)} pickupTotal={money(subtotal)}/>
       </form>}</div>}</main>;
   } else if (route==='order-confirmation') {
-    const order=slug&&/^[a-f0-9]{64}$/.test(slug)&&get('SELECT id,number,subtotal,shipping,mode,payment_method,payment,fulfilment,courier,tracking,delivery_method FROM orders WHERE secret=?',slug);
+    const order=slug&&/^[a-f0-9]{64}$/.test(slug)&&get(`SELECT id,number,subtotal,shipping,mode,payment_method,payment,fulfilment,courier,tracking,delivery_method,
+      CASE WHEN json_valid(customer) THEN json_extract(customer,'$.deliveryDays') END AS deliveryDays FROM orders WHERE secret=?`,slug);
     if (!order) notFound();
     const fulfilmentLabels: Record<string,string>={pending:'Order received',confirmed:'Confirmed',processing:'Processing',packed:'Packed',shipped:'Shipped',delivered:'Delivered',cancelled:'Cancelled'};
     const orderSupport=whatsappUrl(s,(s.orderMessage||'Can you confirm the status of my order?')+' '+order.number+'.');
@@ -400,6 +401,9 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       <section className="panel" aria-labelledby="order-status">
         <h2 id="order-status">Order status</h2>
         <p><strong>Fulfilment</strong> {fulfilmentLabels[order.fulfilment]||'Awaiting an update'}</p>
+        {!isPickup&&!cancelled&&order.fulfilment!=='delivered'&&<p>{order.deliveryDays
+          ? `Estimated delivery in ${order.deliveryDays} ${order.deliveryDays==='1'?'day':'days'} after dispatch.`
+          : <a href="/contact">Contact the showroom for a delivery estimate</a>}</p>}
         {isPickup&&!cancelled&&<p><strong>Showroom pickup</strong> {s.address}. {order.fulfilment!=='delivered'&&'Contact the showroom to confirm when the order is ready.'}</p>}
         <p><strong>Payment</strong> {isDemo?'Demo · No payment was collected.':`${isCod?(isPickup?'Cash at showroom':'Cash on delivery'):'Online payment'} · ${paymentLabels[order.payment]||'Awaiting an update'}`}</p>
         {!cancelled&&order.courier&&<p style={{overflowWrap:'anywhere'}}><strong>Courier</strong> {order.courier}</p>}
@@ -419,7 +423,16 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   } else if (route==='contact'&&!slug) content=<main className="wrap"><h1>{text.contact}</h1><Showroom s={s}/></main>;
   else if (route==='about'&&!slug) content=<main className="wrap prose"><h1>About Varsha Silver</h1><p>Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse the collections online or visit the showroom to compare pieces and ask about fit and availability.</p><a href="/contact">Find the showroom</a></main>;
   else if (route==='faq'&&!slug) content=<main className="wrap prose"><h1>Frequently asked questions</h1><h2>How do I choose a size?</h2><p>Choose from the sizes shown on the product page. Contact the showroom if you need help with fit.</p><h2>Can I place a real order online?</h2><p>{mode==='cod'?'Yes. Place your order online and pay on delivery.':mode==='demo'?'Online checkout is in demo mode. Call the showroom to ask about purchasing.':'Call the showroom to ask about purchasing.'}</p><h2>What are the showroom hours?</h2><p>{s.hours}</p></main>;
-  else if (route==='policies'&&slug&&policyTitle(slug,s)) content=<main className="wrap prose"><h1>{policyTitle(slug,s)}</h1><p style={{whiteSpace:'pre-line'}}>{s[slug]}</p><a href="/contact">Contact the showroom</a></main>;
+  else if (route==='policies'&&slug&&policyTitle(slug,s)) content=<main className="wrap prose"><h1>{policyTitle(slug,s)}</h1><p style={{whiteSpace:'pre-line'}}>{s[slug]}</p>
+    {slug==='privacy'&&<section>
+      <h2>{language==='gu'?'આ બ્રાઉઝરમાં સાચવેલી માહિતી':'Data on this browser'}</h2>
+      <p>{language==='gu'?'બૅગ, પસંદ કરેલી વસ્તુઓ અને ભાષાની કુકી ૩૦ દિવસ માટે અને ઑફરની કુકી એક કલાક માટે રહે છે. કુકી કાઢવાથી તમારા ઓર્ડર બદલાશે નહીં.':'Bag, saved items and language cookies last 30 days. The offer cookie lasts one hour. Clearing these cookies leaves your orders unchanged.'}</p>
+      <form method="post" action="/api/privacy/clear"><button className="outline">{language==='gu'?'ખરીદીની કુકી કાઢો':'Clear shopping cookies'}</button></form>
+      {q.cleared==='1'&&<p role="status">Shopping cookies cleared. ખરીદીની કુકી કાઢી છે.</p>}
+      <p>{language==='gu'?'છેલ્લે જોયેલી પાંચ વસ્તુઓ આ બ્રાઉઝરમાં રહે છે. આ વિકલ્પ બંધ કરવાથી યાદી કાઢી નાખવામાં આવશે.':'Up to five recently viewed products stay on this browser until cleared. Turning this off removes the list and saves your preference.'}</p>
+      <HistoryPreference gu={language==='gu'}/>
+    </section>}
+    <a href="/contact">Contact the showroom</a></main>;
   else notFound();
   const home=!route ? publicOrigin() : null;
   return <Frame language={language} back={route==='order-confirmation'?'':back} bagPreview={bagPreview} mode={mode} s={s} q={q}>
