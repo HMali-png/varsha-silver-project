@@ -172,11 +172,13 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   const offer=mode==='disabled'?0:promotion(s,jar.get('varsha_offer')?.value);
   const lines=Object.entries(bag).map(([id,quantity])=>{
     const row=get("SELECT v.size,v.stock,v.active,p.name,p.slug,p.price,p.pricing,p.is_sample,p.status FROM variants v JOIN products p ON p.id=v.product WHERE v.id=? AND v.active=1 AND p.status='published'",Number(id));
-    if (row) row.price=offerPrice(row.price,Boolean(row.pricing),offer);
+    const original=row?.price??0;
+    if (row) row.price=offerPrice(original,Boolean(row.pricing),offer);
     const available=Boolean(row?.active&&row.status==='published'&&row.stock>=quantity&&!(mode==='cod'&&row.is_sample));
-    return {id,quantity,row,available};
+    return {id,quantity,row,available,savings:available?(original-row.price)*quantity:0};
   });
   const ready=lines.length>0&&lines.every(line=>line.available);
+  const savings=lines.reduce((total,line)=>total+line.savings,0);
   const subtotal=lines.reduce((total,{row,quantity})=>total+(row?.price||0)*quantity,0);
   const shipping=deliveryCharge(subtotal,s);
   const bagPreview=<BagDrawer count={count} gu={language==='gu'}>
@@ -356,7 +358,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         <form action="/api/bag/set" method="post">{hidden('variant',id)}{hidden('quantity',0)}{hidden('back','/cart')}<button className="quiet with-icon"><Icon name="trash"/>Remove</button></form></>}
       </article>)}
       <p>Subtotal <strong>{money(subtotal)}</strong></p>
-      {offer>0&&<p>{offer}% off eligible fixed-price items. Prices above include the discount.</p>}
+      {savings>0&&<p data-offer-savings={savings}>You save {money(savings)} with {offer}% off eligible fixed-price items. Prices above include the discount.</p>}
       {mode!=='disabled'&&route==='cart'&&s.offerCode&&<form method="post" action="/api/coupon/apply" className="inline">
         <label>Coupon code<input name="code" maxLength={32}/></label><button>Apply</button>
         {offer>0&&<small>Apply an empty code to remove the discount.</small>}

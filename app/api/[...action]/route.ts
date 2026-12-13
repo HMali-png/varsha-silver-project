@@ -883,6 +883,15 @@ export async function POST(req:NextRequest,{params}:Context) {
           recordOwnerActivity('Record COD collection','order',id);
         });
       } else if (action==='settings') {
+        const editableKeys=Object.keys(defaults).filter(key=>key!=='bannerPhoto');
+        for(const key of [...editableKeys,'image','settingsRevision','fullSettings']){
+          const entries=form.getAll(key);
+          if(entries.length>1) fail('Submit each store setting only once.');
+          if(!entries.length || key==='image') continue;
+          const max=key==='instagram'?500:key==='localPins'?1000:8000;
+          if(typeof entries[0]!=='string'||entries[0].length>max)
+            fail('Check the length and format of the store settings.');
+        }
         const fee=scaledDecimal(clean(form,'shippingFee') || '0',2,10_000_000);
         const free=scaledDecimal(clean(form,'freeShippingThreshold') || '0',2,100_000_000);
         const returnWindow=Number(clean(form,'returnWindowDays') || '0');
@@ -904,10 +913,6 @@ export async function POST(req:NextRequest,{params}:Context) {
         const code=clean(form,'offerCode').toUpperCase();
         if ((percent&&!/^[1-9]\d?$/.test(percent)) || (code&&(!percent||!/^[A-Z0-9_-]{1,32}$/.test(code))))
           fail('Check the discount and coupon code.');
-        const editableKeys=Object.keys(defaults).filter(key=>key!=='bannerPhoto');
-        for(const key of [...editableKeys,'image','settingsRevision','fullSettings']){
-          if(form.getAll(key).length>1) fail('Submit each store setting only once.');
-        }
         for(const key of ['shippingDays','localDays']){
           const days=String(form.get(key)??'').trim();
           if(!days) continue;

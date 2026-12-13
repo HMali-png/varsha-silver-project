@@ -35,8 +35,11 @@ export const photoThumb = (photo: {id:number,source?:string|null}) => photo.sour
 export function instagramLink(value: string): string | null {
   const url = URL.parse(value);
   if (!url || url.protocol !== 'https:' || !['instagram.com','www.instagram.com'].includes(url.hostname) ||
-      url.username || url.password || url.port || url.pathname === '/') return null;
-  return url.href;
+      url.username || url.password || url.port ||
+      !/^\/[a-z0-9_](?:[a-z0-9._]{0,28}[a-z0-9_])?\/?$/i.test(url.pathname) ||
+      url.pathname.includes('..')) return null;
+  // Keep share parameters and fragments out of the public footer.
+  return url.origin+url.pathname;
 }
 
 export function recordStock(variant: number, previous: number, quantity: number, reason: string, reference: string | null = null) {

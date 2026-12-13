@@ -737,6 +737,24 @@ test('parallel stock receipts, order retries and private responses with checkout
     assert.match(html,/Unavailable item/);
   }
   assert.equal((await a('/products/moonstone-ring',undefined,bag)).status,404);
+  const save=values=>a('/api/admin/settings',{back:'/admin/settings',...values});
+  const profile='https://www.instagram.com/fixture_01/';
+  const message='Fixture business hours & directions';
+  assert.equal(errorOf(await save({instagram:profile+'?share=private-fixture#fragment',hours:message,
+    announcement:'<b>Fixture announcement</b>',privacy:'Fixture privacy',returns:'Fixture returns',shipping:'Fixture shipping'})),null);
+  for(const [route,expected] of [['/contact','Fixture business hours &amp; directions'],['/','&lt;b&gt;Fixture announcement&lt;/b&gt;'],
+    ['/policies/privacy','Fixture privacy'],['/policies/shipping','Fixture shipping'],['/policies/returns','Fixture returns']]){
+    const html=await (await a(route,undefined,'')).text();
+    assert.ok(html.includes(expected),route);
+    assert.ok(html.includes('href="'+profile+'"'),route);
+    assert.ok(!html.includes('private-fixture')&&!html.includes('<b>Fixture announcement</b>'));
+  }
+  for(const instagram of ['https://instagram.com/p/item','https://instagram.com/','https://instagram.com/one..two','https://example.invalid/fixture'])
+    assert.match(errorOf(await save({instagram})),/Instagram/);
+  assert.match(errorOf(await save({privacy:'a'.repeat(8001),hours:'changed'})),/length/);
+  assert.equal(db.prepare("SELECT value FROM settings WHERE key='hours'").get().value,message);
+  assert.equal(errorOf(await save({instagram:''})),null);
+  assert.ok(!(await (await a('/',undefined,'')).text()).includes(profile));
   for(const route of ['/','/admin/login','/admin/products/new','/contact','/policies/privacy']){
     const res=await a(route,undefined,route==='/admin/products/new'?cookie:'');
     assert.equal(res.status,200,route);
@@ -817,6 +835,22 @@ test('delivery snapshots and private browsing controls on isolated demo orders',
     await delay(100);
   }
   const urls=[];
+  const productId=db.prepare('SELECT product FROM variants WHERE id=?').get(variant).product;
+  const original=db.prepare('SELECT price FROM products WHERE id=?').get(productId).price;
+  const price=value=>db.prepare('UPDATE products SET price=? WHERE id=?').run(value,productId);
+  const selection='varsha_bag='+encodeURIComponent(JSON.stringify({[variant]:2}));
+  setting.run('offerPercent','10');
+  price(10005);
+  assert.match(await (await send('/cart',undefined,selection)).text(),/data-offer-savings="2002"/);
+  price(1);
+  assert.doesNotMatch(await (await send('/cart',undefined,selection)).text(),/data-offer-savings|include the discount/);
+  price(original);
+  setting.run('offerPercent','');
+  for(const field of ['paid','payment','success','transactionId','screenshot']){
+    const res=await send('/api/checkout/place',{mode:'demo',[field]:'yes',request:randomBytes(32).toString('hex')},selection);
+    assert.match(new URL(res.headers.get('location')).searchParams.get('error'),/Unexpected checkout/);
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM orders').get().n,0);
   for(const deliveryMethod of ['shipping','local','pickup']){
     const add=await send('/api/bag/add',{variant,quantity:1,back:'/cart'});
     const bag=add.headers.get('set-cookie').split(';')[0];
@@ -891,4 +925,5 @@ test('delivery snapshots and private browsing controls on isolated demo orders',
     t.diagnostic('Edge 320px history preference, persistence, re-enable and Gujarati cookie clearing passed');
   }
   assert.equal(db.prepare("SELECT count(*) n FROM orders WHERE mode='demo'").get().n,3);
+  assert.equal(db.prepare("SELECT count(*) n FROM orders WHERE payment='paid'").get().n,0);
 });
