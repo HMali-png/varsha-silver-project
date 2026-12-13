@@ -16,6 +16,7 @@ type Props = {
 
 export function CheckoutFields({pickupAvailable,localAvailable,demo,shippingLabel,shippingInfo,shippingDays,localDays,shippedTotal,pickupTotal}:Props) {
   const [method,setMethod]=useState('shipping');
+  const [offers,setOffers]=useState(false);
   const pickup=method==='pickup';
   const days=method==='local'?localDays:shippingDays;
   return <>
@@ -27,14 +28,14 @@ export function CheckoutFields({pickupAvailable,localAvailable,demo,shippingLabe
       </select>
     </label>}
     <label>Full name<input name="name" autoComplete="name" required maxLength={300}/></label>
-    <label>Email<input name="email" type="email" autoComplete="email" required maxLength={300}/></label>
+    <label>Email {offers?'(required for offers)':'(optional)'}<input name="email" type="email" autoComplete="email" required={offers} maxLength={300}/></label>
     <label>Mobile number<input name="phone" type="tel" autoComplete="tel" required maxLength={300}/></label>
     {Object.entries({address:['Street address','address-line1'],city:['City','address-level2'],state:['State','address-level1'],pin:['PIN code','postal-code']}).map(([key,[label,autocomplete]])=>
       <label key={key} style={pickup?{display:'none'}:undefined}>{label}
         <input name={key} disabled={pickup} required={!pickup} autoComplete={'shipping '+autocomplete}
           inputMode={key==='pin'?'numeric':undefined} pattern={key==='pin'?'[1-9][0-9]{5}':undefined} maxLength={key==='pin'?6:300}/>
       </label>)}
-    {!demo&&<label className="wide check"><input type="checkbox" name="marketing"/>
+    {!demo&&<label className="wide check"><input type="checkbox" name="marketing" checked={offers} onChange={event=>setOffers(event.target.checked)}/>
       I would like occasional showroom offers by email. Optional. Withdraw from the private order page.</label>}
     <details className="wide"><summary>Use a different billing address</summary>
       <label>Billing address, including city, state and PIN<textarea name="billingAddress" autoComplete="billing street-address" maxLength={500}/></label>

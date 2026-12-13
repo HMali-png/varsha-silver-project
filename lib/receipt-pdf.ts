@@ -5,6 +5,7 @@ import { join } from 'node:path';
 type Receipt = {
   number:string; placed:string; mode:string; payment:string; payment_method:string; fulfilment:string;
   delivery_method:string; subtotal:number; shipping:number;
+  localDelivery?:string; deliveryDays?:string;
 };
 type Line = { name:string; size:string; quantity:number; price:number };
 type Adjustment = { kind:string; name:string; quantity:number; amount:number; refunded_at:string|null };
@@ -41,7 +42,10 @@ export function receiptPdf(order:Receipt, lines:Line[], adjustments:Adjustment[]
   document.fillColor(ink).fontSize(12).text(order.mode==='demo'?'Demo order receipt':'Order receipt');
   document.moveDown(.8);
   detail('Order '+order.number+'  |  '+date(order.placed));
-  detail('Fulfilment: '+order.fulfilment+'  |  '+(order.delivery_method==='pickup'?'Showroom pickup':'Shipping'));
+  const pickup=order.delivery_method==='pickup';
+  detail('Fulfilment: '+order.fulfilment+'  |  '+(pickup?'Showroom pickup':order.localDelivery==='yes'?'Local delivery':'Shipping'));
+  if(!pickup && order.deliveryDays && !['cancelled','delivered'].includes(order.fulfilment))
+    detail('Estimated delivery in '+order.deliveryDays+(order.deliveryDays==='1'?' day':' days')+' after dispatch.');
   detail(order.mode==='demo'?'No payment collected.':('Payment: '+order.payment_method.toUpperCase()+' - '+order.payment));
   rule();
   heading('Items');

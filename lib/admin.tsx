@@ -638,16 +638,29 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   else if (page==='inventory') content=<Inventory q={q}/>;
   else if (page==='reports') content=<Reports q={q}/>;
   else if (page==='orders') content=<Orders id={id} q={q}/>;
-  else if (page==='privacy') content=<><h1>Order privacy requests</h1>
+  else if (page==='privacy') {
+    const limit=50;
+    const {total,pending}=get("SELECT count(*) total,count(*) FILTER (WHERE status='pending') pending FROM privacy_requests");
+    const last=Math.max(1,Math.ceil(total/limit));
+    const current=Math.min(last,Math.max(1,Math.floor(Number(q.page)||1)));
+    const link=(n:number)=>'/admin/privacy?page='+n;
+    content=<><h1>Order privacy requests</h1>
     <p>Confirm the customer's identity and respond through your normal support channel before resolving a request.</p>
+    <p role="status">{pending} pending · {total} total</p>
     <div className="list">{all(`SELECT r.id,r.order_id,r.kind,r.status,r.created,o.number FROM privacy_requests r
-      JOIN orders o ON o.id=r.order_id ORDER BY r.status='resolved',r.id DESC LIMIT 100`).map(row=><article key={row.id}>
+      JOIN orders o ON o.id=r.order_id ORDER BY r.status='resolved',r.id DESC LIMIT ? OFFSET ?`,limit,(current-1)*limit).map(row=><article key={row.id}>
       <a href={'/admin/orders/'+row.order_id}>{row.number}</a><span>{row.kind} · {row.status}</span><span>{formatDate(row.created)}</span>
-      {row.status==='pending'&&<form className="inline" action="/api/admin/resolve-privacy" method="post">{hidden('/admin/privacy',row.id)}
+      {row.status==='pending'&&<form className="inline" action="/api/admin/resolve-privacy" method="post">{hidden(link(current),row.id)}
         <label className="check"><input type="checkbox" name="confirm" required/>Response sent securely</label><button>Mark resolved</button>
       </form>}
     </article>)}</div>
-  </>;
+    {last>1&&<nav className="inline" aria-label="Privacy request pages">
+      {current>1&&<a href={link(current-1)}>Previous page</a>}
+      <span>Page {current} of {last}</span>
+      {current<last&&<a href={link(current+1)}>Next page</a>}
+    </nav>}
+    </>;
+  }
   else if (page==='security') content=<><h1>Owner security</h1>
     <p>Two-factor authentication: {get('SELECT totp_secret IS NOT NULL AS enabled FROM owners WHERE id=1')?.enabled?'Enabled':'Not configured'}.</p>
     <p>Sessions expire after 30 minutes of inactivity or eight hours.</p>

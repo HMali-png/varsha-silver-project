@@ -128,7 +128,10 @@ export async function GET(req:NextRequest,{params}:Context) {
     return NextResponse.json({status:'ok'},{headers:noStore});
   }
   if (group==='receipt' && id && /^[a-f0-9]{64}$/.test(id) && !representation) {
-    const order=get('SELECT id,number,placed,mode,payment,payment_method,fulfilment,delivery_method,subtotal,shipping FROM orders WHERE secret=?',id);
+    const order=get(`SELECT id,number,placed,mode,payment,payment_method,fulfilment,delivery_method,subtotal,shipping,
+      CASE WHEN json_valid(customer) THEN json_extract(customer,'$.localDelivery') END AS localDelivery,
+      CASE WHEN json_valid(customer) THEN json_extract(customer,'$.deliveryDays') END AS deliveryDays
+      FROM orders WHERE secret=?`,id);
     if (!order) return error('Not found.',404);
     const lines=all('SELECT name,size,quantity,price FROM order_items WHERE order_id=? ORDER BY line_key',order.id);
     const pdf=await receiptPdf(order,lines,orderAdjustments(order.id));
@@ -446,12 +449,15 @@ export async function POST(req:NextRequest,{params}:Context) {
       }
       if (action==='resolve-privacy') {
         const id=Number(form.get('id'));
-        if (!form.has('confirm')) fail('Confirm that you have responded to this privacy request.');
+        if (form.getAll('id').length!==1 || !Number.isSafeInteger(id) || id<1 ||
+            form.getAll('confirm').length!==1 || !['1','on'].includes(String(form.get('confirm'))))
+          fail('Confirm that you have responded to this privacy request.');
         transaction(()=>{
+          if (!get('SELECT 1 FROM privacy_requests WHERE id=?',id)) fail('Privacy request not found.');
           const result=run("UPDATE privacy_requests SET status='resolved',resolved=? WHERE id=? AND status='pending'",new Date().toISOString(),id);
           if (result.changes) recordOwnerActivity('Resolve privacy request','privacy request',id);
         });
-        return redirect(origin,'/admin/privacy');
+        return redirect(origin,/^\/admin\/privacy\?page=\d+$/.test(back)?back:'/admin/privacy');
       }
       if (action==='receive-stock') {
         const variant=Number(form.get('variant'));
@@ -1012,19 +1018,22 @@ export async function POST(req:NextRequest,{params}:Context) {
       return response;
     }
     if (group==='privacy' && action==='request') {
-      const secret=clean(form,'receipt');
-      const kind=clean(form,'kind');
-      if (!/^[a-f0-9]{64}$/.test(secret) || !['access','correction','erasure','optout'].includes(kind)) return error('Order not found.',404);
-      const order=get("SELECT id FROM orders WHERE secret=? AND mode='live'",secret);
-      if (!order) return error('Order not found.',404);
-      transaction(()=>{
+      const secret=String(form.get('receipt')??'');
+      const kind=String(form.get('kind')??'');
+      if (Array.from(form.keys()).length!==2 || !/^[a-f0-9]{64}$/.test(secret) ||
+          !['access','correction','erasure','optout'].includes(kind)) return error('Order not found.',404);
+      const found=transaction(()=>{
+        const order=get("SELECT id FROM orders WHERE secret=? AND mode='live'",secret);
+        if (!order) return false;
         if (kind==='optout') {
           run("UPDATE orders SET customer=json_remove(customer,'$.marketingAt') WHERE id=?",order.id);
-          return;
+          return true;
         }
         run("INSERT OR IGNORE INTO privacy_requests(order_id,kind,status,created) VALUES (?,?,'pending',?)",
           order.id,kind,new Date().toISOString());
+        return true;
       });
+      if (!found) return error('Order not found.',404);
       if (req.headers.get('accept')==='application/json') return NextResponse.json({ok:true},{headers:noStore});
       return redirect(origin,'/order-confirmation/'+secret+'?privacy=1');
     }
@@ -1037,7 +1046,7 @@ export async function POST(req:NextRequest,{params}:Context) {
       const checkoutFields=new Set(['mode','request','offer','back','quotedSubtotal','quotedShipping','deliveryMethod',
         'name','phone','email','address','city','state','pin','billingAddress','marketing']);
       for(const [key,value] of form.entries()){
-        if(!checkoutFields.delete(key)||typeof value!=='string')
+        if(!checkoutFields.delete(key)||typeof value!=='string'||value.length>(key==='billingAddress'?500:300))
           fail('Unexpected checkout information. Review your order and try again.');
       }
       if (clean(form,'mode')!==mode) fail('Checkout has changed. Review your bag and try again.');
@@ -1054,15 +1063,27 @@ export async function POST(req:NextRequest,{params}:Context) {
       if (billing && (billing.length>500 || !/\b[1-9]\d{5}\b/.test(billing) || !/\p{L}/u.test(billing)))
         fail('Enter a billing address with a six-digit PIN code.');
       if (billing) customer.billingAddress=billing;
-      if (mode==='cod'&&form.get('marketing')==='on') customer.marketingAt=new Date().toISOString();
-      if (contact.some(key=>!customer[key]) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email) ||
+      if (form.has('marketing') && (mode!=='cod'||form.get('marketing')!=='on'||!customer.email))
+        fail('Email offers require an email address and explicit consent.');
+      if (form.has('marketing')) customer.marketingAt=new Date().toISOString();
+      if (!customer.name || (customer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) ||
           !/^(?:\+91|0)?[6-9]\d{9}$/.test(customer.phone.replace(/[ -]/g,''))) fail('Check the email and Indian mobile number.');
       if (!pickup && (address.some(key=>!customer[key]) || !/^[1-9]\d{5}$/.test(customer.pin)))
         fail('Enter the delivery address and six-digit PIN code.');
       const receipt=transaction(() => {
-        const existing=get('SELECT secret,mode FROM orders WHERE request=?',digest(request));
+        const entries=Object.entries(parseBag(req.cookies.get('varsha_bag')?.value));
+        const existing=get('SELECT id,secret,mode,customer,delivery_method,subtotal,shipping FROM orders WHERE request=?',digest(request));
         if (existing) {
           if (existing.mode!==orderMode) fail('Checkout has changed. Review your bag and try again.');
+          const saved=JSON.parse(existing.customer);
+          const method=saved.localDelivery==='yes'?'local':existing.delivery_method;
+          const items=all('SELECT variant,quantity FROM order_items WHERE order_id=? ORDER BY variant',existing.id);
+          // An identical retry can arrive after the browser has cleared the bag.
+          if (method!==deliveryMethod || [...contact,...address,'billingAddress'].some(key=>(saved[key]??'')!==(customer[key]??'')) ||
+              (entries.length && (items.length!==entries.length || entries.some(([id,n],i)=>items[i].variant!==Number(id)||items[i].quantity!==n))) ||
+              (form.has('quotedSubtotal') && String(existing.subtotal)!==form.get('quotedSubtotal')) ||
+              (!pickup && form.has('quotedShipping') && String(existing.shipping)!==form.get('quotedShipping')))
+            fail('Order details have changed. Review your bag before trying again.');
           return existing.secret;
         }
         const shopSettings=settings();
@@ -1080,7 +1101,6 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (!prefixes || (prefixes.length && !prefixes.some(prefix=>customer.pin.startsWith(prefix))))
             fail('This PIN code is outside our delivery area. Contact the showroom for help.');
         }
-        const entries=Object.entries(parseBag(req.cookies.get('varsha_bag')?.value));
         if (!entries.length) fail('Your bag is empty.');
         let subtotal=0;
         const lines=entries.map(([id,quantity])=>{

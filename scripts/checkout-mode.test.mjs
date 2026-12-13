@@ -139,6 +139,12 @@ test('production defaults to browsing and explicit cash on delivery records one 
           const street=form.getByLabel('Street address');
           await street.fill('Test lane',{timeout:3000});
           assert.equal(await form.locator('[name=marketing]').isChecked(),false);
+          const email=form.locator('[name=email]');
+          assert.equal(await email.evaluate(input=>input.required),false);
+          await form.locator('[name=marketing]').check();
+          assert.equal(await email.evaluate(input=>input.required&&!input.validity.valid),true);
+          await form.locator('[name=marketing]').uncheck();
+          assert.equal(await email.evaluate(input=>input.required),false);
           assert.ok((await form.innerText()).includes('75.25'));
           assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
           await method.selectOption('pickup');
@@ -179,6 +185,10 @@ test('production defaults to browsing and explicit cash on delivery records one 
 
     assert.match(html,/name="billingAddress"/);
     const fields = { ...delivery, request, mode: 'cod',billingAddress:'Private billing fixture, Ahmedabad 380049' };
+    for(const change of [{email:'',marketing:'on'},{marketing:'off'},{phone:'0'.repeat(301)},{name:'A'.repeat(301)}]){
+      const rejected=await send('/api/checkout/place',{...fields,...change});
+      assert.ok(new URL(rejected.headers.get('location')).searchParams.has('error'));
+    }
     for(const extra of [{payment:'paid'},{screenshot:'fixture'},{card:'fixture'},{upiPin:'fixture'},{cvv:'fixture'}]){
       const rejected=await send('/api/checkout/place',{...fields,...extra});
       assert.match(decodeURIComponent(rejected.headers.get('location')),/Unexpected checkout information/);
@@ -200,6 +210,20 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.match(receiptPath, /^\/order-confirmation\/[a-f0-9]{64}$/);
     const retry = await send('/api/checkout/place', fields);
     assert.equal(retry.headers.get('location'), order.headers.get('location'));
+    for(const change of [{phone:'9999999999'},{email:'other@example.invalid'},{name:'Other'},
+      {deliveryMethod:'pickup'},{billingAddress:'Different road 380049'},{quotedSubtotal:'1'}]){
+      const conflict=await send('/api/checkout/place',{...fields,...change});
+      const location=new URL(conflict.headers.get('location'));
+      assert.equal(location.pathname,'/checkout');
+      assert.match(location.searchParams.get('error'),/details have changed/);
+      assert.ok(!location.href.includes(receiptPath.split('/').at(-1)));
+      assert.equal(conflict.headers.get('set-cookie'),null);
+    }
+    const bagBefore=cookie;
+    cookie='varsha_bag='+encodeURIComponent(JSON.stringify({[variant.id]:99}));
+    const differentBag=await send('/api/checkout/place',fields);
+    assert.equal(new URL(differentBag.headers.get('location')).pathname,'/checkout');
+    cookie=bagBefore;
     const confirmation = await send(receiptPath);
     assert.equal(confirmation.status, 200);
     const receipt = await confirmation.text();
@@ -212,6 +236,12 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const marketing=()=>JSON.parse(db.prepare('SELECT customer FROM orders LIMIT 1').get().customer).marketingAt;
     assert.equal(marketing(),undefined);
     const privacyFields={receipt:receiptPath.split('/').at(-1),kind:'access'};
+    for (const change of [{receipt:randomBytes(32).toString('hex')},{kind:'unexpected'},{orderId:'2'}])
+      assert.equal((await send('/api/privacy/request',{...privacyFields,...change})).status,404);
+    const duplicateSecret=new URLSearchParams(privacyFields);
+    duplicateSecret.append('receipt',randomBytes(32).toString('hex'));
+    assert.equal((await send('/api/privacy/request',duplicateSecret)).status,404);
+    assert.equal(db.prepare('SELECT count(*) n FROM privacy_requests').get().n,0);
     assert.equal((await send('/api/privacy/request',{...privacyFields,receipt:'invalid'})).status,404);
     for (let retry=0;retry<2;retry++) assert.equal((await send('/api/privacy/request',privacyFields)).status,303);
     assert.equal(db.prepare('SELECT count(*) AS count FROM privacy_requests').get().count,1);
@@ -240,6 +270,11 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const privacyPage=await (await send('/admin/privacy')).text();
     assert.match(privacyPage,/Order privacy requests/);
     const privacyId=db.prepare("SELECT id FROM privacy_requests WHERE kind='access'").get().id;
+    for(const change of [{confirm:'0'},{id:999999}]){
+      const denied=await send('/api/admin/resolve-privacy',{...erase,...change});
+      assert.ok(new URL(denied.headers.get('location')).searchParams.has('error'));
+    }
+    assert.equal(db.prepare("SELECT status FROM privacy_requests WHERE id=?").get(erase.id).status,'pending');
     for (let i=0;i<2;i++) assert.equal((await send('/api/admin/resolve-privacy',erase)).status,303);
     assert.equal(db.prepare("SELECT status FROM privacy_requests WHERE id=?").get(erase.id).status,'resolved');
     assert.equal(db.prepare("SELECT count(*) n FROM owner_activity WHERE entity='privacy request' AND object_id=?").get(erase.id).n,1);
@@ -498,7 +533,11 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(JSON.parse(discountedOrder.customer).localDelivery,'yes');
     assert.equal(db.prepare('SELECT price FROM order_items WHERE order_id=?').get(partialId).price,expectedUnit);
     assert.ok(JSON.parse(discountedOrder.customer).marketingAt);
+    assert.equal((await send('/api/privacy/request',{...privacyFields,kind:'optout'})).status,303);
+    assert.ok(JSON.parse(db.prepare('SELECT customer FROM orders WHERE id=?').get(partialId).customer).marketingAt);
     assert.equal((await send('/api/privacy/request',{receipt:partialPath.split('/').at(-1),kind:'optout'})).status,303);
+    assert.equal(JSON.parse(db.prepare('SELECT customer FROM orders WHERE id=?').get(partialId).customer).marketingAt,undefined);
+    assert.equal(new URL((await send('/api/checkout/place',local)).headers.get('location')).pathname,partialPath);
     assert.equal(JSON.parse(db.prepare('SELECT customer FROM orders WHERE id=?').get(partialId).customer).marketingAt,undefined);
     const openCounts=await orderMetrics();
     assert.equal(openCounts['Open fulfilments'],1);
@@ -751,6 +790,21 @@ test('parallel stock receipts, order retries and private responses with checkout
     assert.match(errorOf(await b(adjust,{...cancel,...change})),/Reload/);
   assert.equal(stock(),variant.stock+15);
   assert.equal(db.prepare('SELECT count(*) n FROM order_adjustments').get().n,1);
+  const insertRequest=db.prepare("INSERT INTO privacy_requests(order_id,kind,status,created,resolved) VALUES (?,'access','resolved',?,?)");
+  for(let i=0;i<101;i++){
+    const date=new Date(1700000000000+i*1000).toISOString();
+    insertRequest.run(id,date,date);
+  }
+  const active=db.prepare("INSERT INTO privacy_requests(order_id,kind,status,created) VALUES (?,'correction','pending',?)").run(id,new Date().toISOString()).lastInsertRowid;
+  for(const [number,count] of [[1,50],[2,50],[3,2],[999,2]]){
+    const page=await (await a('/admin/privacy?page='+number)).text();
+    assert.equal((page.match(/<article>/g)||[]).length,count);
+    assert.equal(page.includes('Mark resolved'),number===1);
+    assert.equal(page.includes('Next page'),number<3);
+  }
+  const resolveRequest=await a('/api/admin/resolve-privacy',{id:active,confirm:'on',back:'/admin/privacy?page=1'});
+  assert.equal(new URL(resolveRequest.headers.get('location')).search,'?page=1');
+  assert.equal(db.prepare("SELECT count(*) n FROM privacy_requests WHERE status='pending'").get().n,0);
   const bag='varsha_bag='+encodeURIComponent(JSON.stringify({[variant.id]:1}));
   const hiddenName='Private catalogue '+token();
   db.prepare("UPDATE products SET name=?,status='draft' WHERE slug='moonstone-ring'").run(hiddenName);
@@ -926,7 +980,7 @@ test('delivery snapshots and private browsing controls on isolated demo orders',
     const add=await send('/api/bag/add',{variant,quantity:1,back:'/cart'});
     const bag=add.headers.get('set-cookie').split(';')[0];
     const res=await send('/api/checkout/place',{mode:'demo',deliveryMethod,request:randomBytes(32).toString('hex'),
-      name:'Demo Fixture',email:'fixture@example.invalid',phone:'9876543210',address:'Fixture lane',city:'Ahmedabad',state:'Gujarat',pin:'380049'},bag);
+      name:'Demo Fixture',email:deliveryMethod==='pickup'?'':'fixture@example.invalid',phone:'9876543210',address:'Fixture lane',city:'Ahmedabad',state:'Gujarat',pin:'380049'},bag);
     const location=new URL(res.headers.get('location'));
     assert.match(location.pathname,/^\/order-confirmation\//,location.search);
     urls.push(location.pathname);
@@ -942,6 +996,19 @@ test('delivery snapshots and private browsing controls on isolated demo orders',
     if(index===0) assert.match(html,/3-5 days after dispatch/);
     if(index===1) assert.match(html,/1 day after dispatch/);
     if(index===2) assert.doesNotMatch(html,/after dispatch/);
+    const receipt=path.split('/').at(-1);
+    assert.equal((await send('/api/privacy/request',{receipt,kind:'access'})).status,404);
+    const pdf=await send('/api/receipt/'+receipt);
+    assert.equal(pdf.status,200);
+    assert.match(pdf.headers.get('cache-control'),/no-store/);
+    if(env.VARSHA_CHECK_PDF==='1'){
+      const text=execFileSync('python',['-c','import sys,pymupdf; doc=pymupdf.open(stream=sys.stdin.buffer.read(),filetype="pdf"); print(" ".join(page.get_text() for page in doc))'],
+        {input:Buffer.from(await pdf.arrayBuffer()),encoding:'utf8',env:{...env,PYTHONIOENCODING:'utf-8'}});
+      assert.ok(text.includes(['3-5 days after dispatch','Local delivery','Showroom pickup'][index]));
+      if(index===1) assert.match(text,/1 day after dispatch/);
+      if(index===2) assert.doesNotMatch(text,/after dispatch/);
+      assert.doesNotMatch(text,/fixture@example.invalid|9876543210|Fixture lane/);
+    }
   }
   const cleared=await send('/api/privacy/clear',{});
   assert.deepEqual(cleared.headers.getSetCookie().map(value=>{
