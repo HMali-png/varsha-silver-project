@@ -33,7 +33,15 @@ try {
   execFileSync(process.execPath,['scripts/shop.mjs','owner','owner@example.invalid'],{env});
   const receiptSecret=randomBytes(32).toString('hex');
   const db=new DatabaseSync(env.SHOP_DB);
+  const stockCases=db.prepare(`SELECT p.id,p.name,v.id AS variant,v.size FROM products p
+    JOIN variants v ON v.product=p.id WHERE p.status='published' AND v.active=1
+    ORDER BY v.id LIMIT 3`).all();
+  assert.equal(stockCases.length,3);
   try {
+    for (const [stock,row] of stockCases.entries()) {
+      db.prepare('UPDATE products SET minimum_stock=1 WHERE id=?').run(row.id);
+      db.prepare('UPDATE variants SET stock=? WHERE id=?').run(stock,row.variant);
+    }
     db.exec(`INSERT INTO suppliers(name) VALUES ('Browser supplier');
       INSERT INTO stock_purchases(supplier,variant,request,quantity,unit_cost,reference,recorded)
       SELECT last_insert_rowid(),id,'browser-receipt',1,100,'Mobile receipt',datetime('now') FROM variants LIMIT 1`);
@@ -59,6 +67,15 @@ try {
   await page.getByLabel('Password').fill(env.OWNER_PASSWORD);
   await page.getByRole('button',{name:'Sign in'}).click();
   await page.waitForURL(origin+'/admin');
+  const alerts=page.getByRole('heading',{name:/Low-stock variants/}).locator('..').locator('li');
+  for (const [stock,row] of stockCases.entries()) {
+    const item=alerts.filter({hasText:row.name+' · '+row.size+' ·'});
+    assert.equal(await item.count(),stock>1?0:1);
+    if(stock<=1){
+      assert.ok((await item.innerText()).endsWith(stock?'1 left':'Out of stock'));
+      assert.equal(await item.locator('a').getAttribute('href'),'/admin/products/'+row.id);
+    }
+  }
   const menu=page.getByRole('button',{name:'Admin menu'});
   await menu.waitFor({timeout:5000});
   await menu.click();
@@ -203,6 +220,29 @@ try {
       }
     }
   }
+  for (const [width,height] of [[768,1024],[1366,768],[1920,1080]]) {
+    const device=await browser.newPage({viewport:{width,height},isMobile:width===768,hasTouch:width===768});
+    try {
+      await device.context().addCookies(await page.context().cookies(origin));
+      await device.goto(origin+'/admin/products');
+      const search=device.getByLabel('Find product');
+      if(width===768) await search.tap();
+      else await search.click();
+      await device.keyboard.type(sku);
+      await Promise.all([device.waitForNavigation(),device.keyboard.press('Enter')]);
+      const result=device.locator('.list article');
+      assert.equal(await result.count(),1);
+      assert.match(await result.innerText(),/Browser camera flow fixture/);
+      const edit=result.locator('a[href^="/admin/products/"]').first();
+      if(width===768) await edit.tap({timeout:5000});
+      else await edit.click({timeout:5000});
+      await device.waitForURL(/\/admin\/products\/\d+$/,{timeout:5000});
+      assert.equal(await device.locator('input[name="name"]').inputValue(),'Browser camera flow fixture');
+      assert.ok(await device.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    } finally {
+      await device.close();
+    }
+  }
   if (process.env.VARSHA_MP4_FIXTURE) {
     await page.goto(origin+'/products/browser-camera-flow-fixture');
     const player=page.locator('video.product-video');
@@ -231,6 +271,18 @@ try {
   await page.goto(origin+'/');
   await page.getByRole('button',{name:'ગુજરાતી'}).click();
   await page.getByRole('button',{name:'English'}).waitFor({timeout:5000});
+  for (const width of [320,375]) {
+    await page.setViewportSize({width,height:480});
+    await page.goto(origin+'/');
+    await checkReadable(page.locator('.announcement span[lang="gu"]'));
+    for(const link of await bottom.locator('a').all()) await checkReadable(link);
+    await page.getByLabel('ઘરેણાં શોધો').fill('ચાંદીની વીંટી');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/\/search\?/,{timeout:5000});
+    assert.equal(new URL(page.url()).searchParams.get('q'),'ચાંદીની વીંટી');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await page.setViewportSize({width:390,height:844});
   await page.getByRole('navigation',{name:'Mobile shortcuts'}).getByRole('link',{name:'ખરીદી'}).click();
   await page.getByRole('heading',{name:'કલેક્શન',exact:true}).waitFor({timeout:5000});
   await page.getByRole('button',{name:'English'}).click();

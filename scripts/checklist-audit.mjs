@@ -1,5 +1,5 @@
 ﻿import {execFileSync} from 'node:child_process'
-import {readFileSync} from 'node:fs'
+import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 const states=['Verified','Implemented but not verified','Partially implemented','Not implemented','Externally blocked','Not applicable']
@@ -15,7 +15,21 @@ for(const [id,,state,detail] of current){
   assert(states.includes(state),id)
   assert(detail.split('|').filter(s=>s.trim()).length>=2,id)
 }
-console.log(Object.fromEntries(states.map(s=>[s,current.filter(r=>r[2]===s).length])))
+const counts=Object.fromEntries(states.map(s=>[s,current.filter(r=>r[2]===s).length]))
+const report=readFileSync('COMPLETION_REPORT_GU.md','utf8')
+const checklist=readFileSync('MASTER_CHECKLIST.md','utf8')
+const summary=checklist.split(/\r?\n/)[2].split(/[,\.] /)
+const labels=['ચકાસાયેલ','અમલ થયો, ચકાસણી બાકી','આંશિક','અમલ બાકી','બહારની જરૂરિયાતને લીધે અટકેલા','લાગુ પડતા નથી']
+for(const [index,state] of states.entries()){
+  const label=state==='Not applicable'?'N/A':state
+  assert.ok(summary.includes(label+' '+counts[state]),state)
+  assert.ok(report.includes('| '+labels[index]+' | '+counts[state]+' |'),labels[index])
+}
+const percentage=(100*counts.Verified/current.length).toFixed(2)+'%'
+assert.ok(summary.includes(percentage),percentage)
+assert.ok(report.includes(counts.Verified+' / '+current.length+' = '+percentage),percentage)
+assert.ok(report.includes((current.length-counts.Verified)+' ખુલ્લા છે.'),'Open count')
+console.log(counts)
 for(const ref of ['d3c818d','efa2f8e']){
   const previous=rows(ref)
   let retained=0,added=0,removed=0
@@ -29,3 +43,30 @@ for(const ref of ['d3c818d','efa2f8e']){
   })
   console.log(ref,{retained,added,removed})
 }
+
+const statusFields={
+  'Verified':['Implemented','Recorded pass','No open gap recorded','Retest after changes'],
+  'Implemented but not verified':['Implemented','Evidence pending','Acceptance evidence missing','Run acceptance check'],
+  'Partially implemented':['Partial','Incomplete','Coverage incomplete','Resolve gap and retest'],
+  'Not implemented':['Missing','Pending','Feature unavailable','Assess implementation options'],
+  'Externally blocked':['See blocker','Blocked','External dependency','Obtain prerequisite and test'],
+  'Not applicable':['Not applicable','Not applicable','None','None']
+}
+const reportRows=[['ID','Feature name','Current status','Existing problems','Required improvements','Suggested priority','Implementation status','Testing status','Remaining work','Source','Evidence or gap']]
+for(const [id,target,state,detail] of current){
+  const [source,evidence]=detail.trim().slice(0,-1).split(' | ').map(value=>value.trim())
+  assert.ok(source&&evidence,id)
+  const [implementation,testing,problem,action]=statusFields[state]
+  const verified=state==='Verified'
+  const priority=verified?'Monitor':/^(03|07|08|09|10|15|16|17|19|20)\./.test(id)?'High':id==='05.030'?'Optional':'Normal'
+  const gap=!verified&&evidence!=='Acceptance test pending'?evidence:problem
+  const remaining=verified?'None recorded':action+' for '+target
+  reportRows.push([id,target,state,gap,action,priority,implementation,testing,remaining,source,evidence])
+}
+const csv='\uFEFF'+reportRows.map(row=>row.map(value=>{
+  assert.doesNotMatch(value,/^\s*[=+@-]/)
+  return '"'+value.replaceAll('"','""')+'"'
+}).join(',')).join('\n')+'\n'
+if(process.argv.includes('--write')) writeFileSync('FEATURE_AUDIT.csv',csv)
+assert.equal(readFileSync('FEATURE_AUDIT.csv','utf8').replaceAll('\r\n','\n')===csv,true,
+  'Refresh FEATURE_AUDIT.csv with node scripts/checklist-audit.mjs --write')

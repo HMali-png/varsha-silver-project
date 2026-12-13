@@ -56,3 +56,11 @@ DB = see BACKUP_RESTORE_GUIDE.md. LAN = ipconfig, Get-NetConnectionProfile, nets
 ## 13 December 2026 mobile checks
 
 Edge with JPEG and an isolated SQLite receipt passed 96 page width checks. At 320 and 375 CSS pixels checkReadable verified bounds, internal overflow and centre hit testing for the last stock metric, receipt timestamp and order timestamp. PDF and Receive stock passed Playwright trial taps only. Tapping the order opened its detail page. Physical phone, HEIC and MP4 were outside this run. All eight Node tests, lint and typecheck passed. Only the browser tests changed in this run.
+
+## 13 December 2026 expanded regression run
+
+All nine Node tests passed with the v20 snapshot enabled. Edge passed the HEIC, JPEG and MP4 fixture run, 96 layout cases, dashboard alert checks at stock 0, 1 and 2 with minimum 1, and SKU search through editor navigation at 768, 1366 and 1920 pixels. Gujarati announcement and shortcut bounds and search query round trips passed at 320 and 375 by 480. A reduced viewport does not exercise a real phone keyboard. No production database or public endpoint was used for browser tests.
+
+The saved 12 December Lighthouse homepage result recorded 3.3 s largest contentful paint, 60 ms total blocking time and 53 KiB estimated unused JavaScript. These are prior local measurements.
+
+Run node scripts/checklist-audit.mjs --write after updating checklist rows and totals. Run without --write to check the CSV against the source. Import ID as text to preserve trailing zeros. Suggested priorities flag open pricing, stock, order, payment, delivery, authentication, data, privacy, hosting and sample-data work as High. Background removal is Optional. Other open items are Normal. Monitor denotes a recorded pass. Status fields reflect provisional classifications. Generic actions still require case-level review.

@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 81, Verified 442, Implemented but not verified 141, Externally blocked 36, Not implemented 1. N/A 0. 63.05%. Provisional review.
+Partially implemented 80, Verified 459, Implemented but not verified 125, Externally blocked 36, Not implemented 1. N/A 0. 65.48%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -18,22 +18,22 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 00.008 | Identify incomplete functionality. | Verified | REMAINING_WORK.md + 05.030 | Identified missing optional background removal and pending off-host restore evidence. |
 | 00.009 | Identify UI/UX problems. | Verified | lib/product-photo-picker.tsx ProductEditGuard + scripts/browser.test.mjs guardActive | Product edits could be lost on navigation. Edge verified the prior fix for name changes, price edits and undo. |
 | 00.010 | Identify mobile responsiveness issues. | Partially implemented | scripts/browser.test.mjs checkReadable | No clipping found on sampled report and receipt fields at 320 and 375. Check physical phone keyboards and long translated labels. |
-| 00.011 | Identify performance issues. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.011 | Identify performance issues. | Verified | scripts/lighthouse.mjs + TEST_REPORT.md | Prior local mobile homepage trace recorded 3.3 s LCP and estimated 53 KiB unused JS. Production speed unmeasured. |
 | 00.012 | Identify database integrity issues. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | DB |
 | 00.013 | Identify security vulnerabilities. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
 | 00.014 | Identify incorrect calculations. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
 | 00.015 | Identify broken links. | Verified | scripts/checkout-mode.test.mjs links | Internal anchors on ten routes and all sitemap locations returned 200 on loopback fixture. External sites excluded. |
 | 00.016 | Identify duplicate or unnecessary code. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
 | 00.017 | Identify missing validation. | Verified | scripts/shop.mjs snapshot + scripts/backup.test.mjs | Fixed automatic pre-backup migration and missing input validation. Missing and blank sources fail without rotating good copies. |
-| 00.018 | Identify production deployment problems. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.018 | Identify production deployment problems. | Verified | DEPLOYMENT_GUIDE.md + scripts/acceptance.test.mjs | Local robots disallows crawling. Public HTTPS origin, persistent SQLite storage and off-host restore must be validated before launch. |
 | 00.019 | Check existing sample products, orders and images. | Verified | TEST_REPORT.md local inventory | Read-only totals 40 sample products, 0 orders, 40 source photos. All 40 public assets identical to separate backup. |
-| 00.020 | Feature name | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
-| 00.021 | Current status | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.020 | Feature name | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Feature name column populated for all rows from provisional checklist. |
+| 00.021 | Current status | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Current status column populated for all rows from provisional checklist. |
 | 00.022 | Existing problems | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
 | 00.023 | Required improvements | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
-| 00.024 | Priority | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
-| 00.025 | Implementation status | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
-| 00.026 | Testing status | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.024 | Priority | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Suggested priority column populated for all rows from provisional checklist. |
+| 00.025 | Implementation status | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Implementation status column populated for all rows from provisional checklist. |
+| 00.026 | Testing status | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Testing status column populated for all rows from provisional checklist. |
 | 00.027 | Remaining work | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
 | 00.028 | Create a verified database and image backup before changes. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | DB |
 | 00.029 | Create a Git checkpoint. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Git d3c818d |
@@ -96,51 +96,51 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 |---|---|---|---|---|
 | 02.001 | Implement or improve the complete product management system. | Partially implemented | lib/admin.tsx ProductEditor + API POST | Incomplete coverage. Trace missing cases and test |
 | 02.002 | Product name | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
-| 02.003 | Automatic unique SKU | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
-| 02.004 | Barcode, if required | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: internal barcode saved in owner editor and omitted from storefront |
+| 02.003 | Automatic unique SKU | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor |
+| 02.004 | Barcode, if required | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: internal barcode saved in owner editor and omitted from storefront |
 | 02.005 | Product category | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
-| 02.006 | Subcategory | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner subcategory renders on published product |
+| 02.006 | Subcategory | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: owner subcategory renders on published product |
 | 02.007 | Collection | Verified | ProductEditor + API POST product | A special loop and formatPhotos. Three collections with cover images. |
 | 02.008 | Product description | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
-| 02.009 | Product specifications | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner-provided product specifications render publicly |
+| 02.009 | Product specifications | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: owner-provided product specifications render publicly |
 | 02.010 | Silver purity | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
 | 02.011 | Hallmark details, where applicable | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
-| 02.012 | Certificate details | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: certificate reference rendered from owner input |
-| 02.013 | Certificate image | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: certificate image requires owner or explicit sharing on a published product |
+| 02.012 | Certificate details | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: certificate reference rendered from owner input |
+| 02.013 | Certificate image | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: certificate image requires owner or explicit sharing on a published product |
 | 02.014 | Gross weight | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
 | 02.015 | Net silver weight | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
-| 02.016 | Stone weight, if applicable | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: stone weight stored, validated and rendered |
+| 02.016 | Stone weight, if applicable | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: stone weight stored, validated and rendered |
 | 02.017 | Size | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
-| 02.018 | Length | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: product length renders in millimetres |
-| 02.019 | Width | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: product width renders in millimetres |
-| 02.020 | Design | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner-provided product design renders |
-| 02.021 | Colour | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: colour specification and filter verified |
-| 02.022 | Finish | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: finish specification and filter verified |
+| 02.018 | Length | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: product length renders in millimetres |
+| 02.019 | Width | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: product width renders in millimetres |
+| 02.020 | Design | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: owner-provided product design renders |
+| 02.021 | Colour | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: colour specification and filter verified |
+| 02.022 | Finish | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: finish specification and filter verified |
 | 02.023 | Product variants | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
-| 02.024 | Purchase cost | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: private purchase cost and valuation match recorded cost |
+| 02.024 | Purchase cost | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: private purchase cost and valuation match recorded cost |
 | 02.025 | Selling price | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.026 | Discount | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
 | 02.027 | Making charges | Verified | API POST product + silverPriceBreakdown | A dbPrice. Gross 11000 mg, net 10000 mg, purity 9250 bp, purchase-specific discount and making charge. |
 | 02.028 | Available stock | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.029 | Minimum stock level | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.030 | Product images | Verified | ProductEditor + API POST product | A special loop and formatPhotos. Three collections with cover images. |
-| 02.031 | Product video | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A Edge: valid MP4 uploaded and played from a published product |
-| 02.032 | Supplier details | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner creates supplier and assigns it to a product |
-| 02.033 | Rack or storage location | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner sees storage location, storefront does not expose it |
+| 02.031 | Product video | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A Edge: valid MP4 uploaded and played from a published product |
+| 02.032 | Supplier details | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: owner creates supplier and assigns it to a product |
+| 02.033 | Rack or storage location | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: owner sees storage location, storefront does not expose it |
 | 02.034 | Featured product status | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.035 | Product publication status | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
-| 02.036 | Create product | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
+| 02.036 | Create product | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor |
 | 02.037 | Edit product | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
-| 02.038 | Duplicate product | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: draft copy has gallery, zero stock and replay-safe creation |
-| 02.039 | Preview product | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
-| 02.040 | Save draft | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
-| 02.041 | Publish product | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 |
+| 02.038 | Duplicate product | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: draft copy has gallery, zero stock and replay-safe creation |
+| 02.039 | Preview product | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor |
+| 02.040 | Save draft | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor |
+| 02.041 | Publish product | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor |
 | 02.042 | Unpublish product | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.043 | Archive product | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.044 | Restore archived product | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.045 | Bulk product editing | Verified | lib/admin.tsx Admin + API POST bulk-collection | A bulkPath. Two products assigned and cleared, stale batch rolled back, shopper denied. Scope is collection edits. |
-| 02.046 | Bulk product import | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: CSV upload, draft creation, atomic invalid-file rejection and retry |
-| 02.047 | Excel export | Verified | lib/admin.tsx ProductEditor + API POST | A 92-309,345-355 · A HTTP: owner native XLSX export returns a workbook and anonymous access is rejected |
+| 02.046 | Bulk product import | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: CSV upload, draft creation, atomic invalid-file rejection and retry |
+| 02.047 | Excel export | Verified | lib/admin.tsx ProductEditor + API POST | A Acceptance Moon Ring product, upload and revisionFor · A HTTP: owner native XLSX export returns a workbook and anonymous access is rejected |
 | 02.048 | Category management | Verified | API POST category + ProductEditor | A categoryForm Gujarati category add, duplicate rejection, rename, URL stability. Damage action visible on product. |
 | 02.049 | Variant management | Verified | ProductEditor + API POST product | A lifecycle. Draft, publish, archive and restore with DB fields, two stock sizes and public photo visibility. |
 | 02.050 | Product activity history | Verified | API POST category + ProductEditor | A categoryForm Gujarati category add, duplicate rejection, rename, URL stability. Damage action visible on product. |
@@ -151,27 +151,27 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 03.001 | Fixed Price | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.002 | Silver Rate Based Price | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.003 | Manual daily silver rate management. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.004 | Silver rate per gram. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.005 | Configurable purity adjustment. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.006 | Product weight-based pricing. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.007 | Fixed making charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.008 | Percentage-based making charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.009 | Per-gram making charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.010 | Stone or additional component charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.011 | Product-specific discounts. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
+| 03.001 | Fixed Price | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.002 | Silver Rate Based Price | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.003 | Manual daily silver rate management. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.004 | Silver rate per gram. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.005 | Configurable purity adjustment. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.006 | Product weight-based pricing. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.007 | Fixed making charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.008 | Percentage-based making charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.009 | Per-gram making charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.010 | Stone or additional component charges. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.011 | Product-specific discounts. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
 | 03.012 | Tax configuration where legally applicable. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
 | 03.013 | Price history. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
 | 03.014 | Silver rate update history. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
 | 03.015 | Automatic recalculation preview. | Verified | API POST silver-rate + ratePreview | A dbPrice, nextRate. Synthetic tax input, rate 100 to 200, preview and history 209914 paise. No business tax activated. |
-| 03.016 | Owner confirmation before bulk price updates. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
+| 03.016 | Owner confirmation before bulk price updates. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
 | 03.017 | Product-specific pricing overrides. | Verified | API POST quick-price | A quick-price edit and silver-rate update leave previous receipt unchanged. |
-| 03.018 | Accurate server-side price calculations. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
-| 03.019 | Appropriate currency rounding using integer paise or precise decimal arithmetic. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U |
+| 03.018 | Accurate server-side price calculations. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
+| 03.019 | Appropriate currency rounding using integer paise or precise decimal arithmetic. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
 | 03.020 | Do not assume a particular tax registration status. | Partially implemented | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | Incomplete coverage. Trace missing cases and test |
-| 03.021 | Show customers transparent pricing according to owner settings. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A 126-147,407-410 + U · A/U HTTP: owner-enabled price component breakdown matches selling price |
+| 03.021 | Show customers transparent pricing according to owner settings. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal · A/U HTTP: owner-enabled price component breakdown matches selling price |
 
 ### મૂળ ફેઝ 4
 
@@ -179,9 +179,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 |---|---|---|---|---|
 | 04.001 | iPhone | Externally blocked | lib/admin.tsx Admin + app/style.css | Physical phone required for verification |
 | 04.002 | Android | Externally blocked | lib/admin.tsx Admin + app/style.css | Physical phone required for verification |
-| 04.003 | Tablet | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.004 | Laptop | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
-| 04.005 | Desktop | Implemented but not verified | lib/admin.tsx Admin + app/style.css | Acceptance test pending |
+| 04.003 | Tablet | Verified | lib/admin.tsx + scripts/browser.test.mjs | Edge simulated 768x1024 with touch and keyboard. SKU search returned one product, opened correct editor and checked page width. |
+| 04.004 | Laptop | Verified | lib/admin.tsx + scripts/browser.test.mjs | Edge simulated 1366x768 with mouse and keyboard. SKU search returned one product, opened correct editor and checked page width. |
+| 04.005 | Desktop | Verified | lib/admin.tsx + scripts/browser.test.mjs | Edge simulated 1920x1080 with mouse and keyboard. SKU search returned one product, opened correct editor and checked page width. |
 | 04.006 | Mobile-first dashboard. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.007 | Large touch-friendly buttons. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
 | 04.008 | Collapsible navigation. | Verified | Admin, AdminMenu, ProductPhotoPicker | B mobile 390px. Menu opens and collapses, 44px links, order processing, category, settings, banner, weekly report navigation, failed upload and retry. |
@@ -266,7 +266,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 06.010 | Clear connection failure messages. | Verified | AdminConnection + AdminMenu | B offline warning shown, cleared when reconnected. Admin links navigated. |
 | 06.011 | Support iPhone Safari Add to Home Screen and compatible Android installation. | Externally blocked | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Phone + trusted HTTPS required for verification |
 | 06.012 | Do not cache sensitive customer information, private admin data, authentication tokens or confidential API responses in service workers. | Verified | next.config.mjs headers | A protectedHeaders. Admin page no-store. No offline storage of customer data in draft helper. |
-| 06.013 | Do not claim offline functionality unless properly implemented and tested. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
+| 06.013 | Do not claim offline functionality unless properly implemented and tested. | Verified | lib/admin-connection.tsx + MOBILE_ADMIN_GUIDE_GU.md | B setOffline shows reconnect warning and clears it online. Guide requires a connection for saves. |
 
 ### મૂળ ફેઝ 7
 
@@ -275,68 +275,68 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 07.001 | Product-wise inventory. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.002 | Variant-wise inventory. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.003 | Size-wise inventory. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
-| 07.004 | Low stock alerts. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
-| 07.005 | Out-of-stock alerts. | Implemented but not verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | Acceptance test pending |
+| 07.004 | Low stock alerts. | Verified | lib/admin.tsx Dashboard + B stockCases | At minimum 1, one unit showed 1 left and linked to its editor. Two units excluded. |
+| 07.005 | Out-of-stock alerts. | Verified | lib/admin.tsx Dashboard + B stockCases | Zero units showed Out of stock once with the correct product editor link. |
 | 07.006 | Stock adjustment. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
-| 07.007 | Stock movement history. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C Edge અથવા isolated HTTP/DB test |
-| 07.008 | Purchase stock entry. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: one supplier receipt increases stock once on replay |
-| 07.009 | Supplier records. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: supplier can be assigned to a purchase and appears in private ledger |
+| 07.007 | Stock movement history. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C Edge અથવા isolated HTTP/DB test |
+| 07.008 | Purchase stock entry. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C HTTP: one supplier receipt increases stock once on replay |
+| 07.009 | Supplier records. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C HTTP: supplier can be assigned to a purchase and appears in private ledger |
 | 07.010 | Damaged stock. | Verified | lib/admin.tsx ProductEditor + API POST damaged-stock | A damagePath. Concurrent identical requests deduct once. Excess, changed replay and shopper rejected. |
 | 07.011 | Returned stock. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.012 | Reserved stock. | Verified | lib/admin.tsx Inventory | C reserved. One open unit then zero at shipment and cancellation. |
 | 07.013 | Available stock. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.014 | Stock audit. | Partially implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | Incomplete coverage. Trace missing cases and test |
 | 07.015 | Stock count. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
-| 07.016 | Inventory valuation. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: known purchase costs generate a verified stock valuation |
+| 07.016 | Inventory valuation. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C HTTP: known purchase costs generate a verified stock valuation |
 | 07.017 | Product storage location. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.018 | Automatic SKU generation. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
-| 07.019 | Stock reports. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: owner stock snapshot, purchase totals and XLSX report |
-| 07.020 | Prevent negative inventory. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
-| 07.021 | Prevent overselling. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
-| 07.022 | Prevent duplicate stock deductions. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
-| 07.023 | Use atomic database transactions. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
-| 07.024 | Handle simultaneous orders safely. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
+| 07.019 | Stock reports. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C HTTP: owner stock snapshot, purchase totals and XLSX report |
+| 07.020 | Prevent negative inventory. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
+| 07.021 | Prevent overselling. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
+| 07.022 | Prevent duplicate stock deductions. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
+| 07.023 | Use atomic database transactions. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
+| 07.024 | Handle simultaneous orders safely. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
 | 07.025 | Release reserved stock when appropriate. | Verified | API POST order + Inventory | C partial and final cancellation release reserved stock once. No pre-checkout hold. |
 | 07.026 | Maintain complete inventory history. | Partially implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | Incomplete coverage. Trace missing cases and test |
-| 07.027 | Record reasons for stock adjustments. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C HTTP: owner reason recorded for stock adjustment |
-| 07.028 | Reconcile stock after cancellations, returns and exchanges. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation · A/C Isolated HTTP: atomic same-item exchange, return and partial-to-full cancellation reconciliation |
-| 07.029 | Separate demo inventory from real inventory. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A 339-374,401-409 + C 121-247 + A valuation |
+| 07.027 | Record reasons for stock adjustments. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C HTTP: owner reason recorded for stock adjustment |
+| 07.028 | Reconcile stock after cancellations, returns and exchanges. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C Isolated HTTP: atomic same-item exchange, return and partial-to-full cancellation reconciliation |
+| 07.029 | Separate demo inventory from real inventory. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
 
 ### મૂળ ફેઝ 8
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 08.001 | Unique order number. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
+| 08.001 | Unique order number. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
 | 08.002 | Order confirmation. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.003 | Order status. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.004 | Pending orders. | Verified | API POST place | C orders() shows pending COD on creation. |
 | 08.005 | Confirmed orders. | Verified | API POST order + Orders | C confirmed state through processing and packed, history checked in order and backward transition rejected. |
 | 08.006 | Processing orders. | Verified | API POST order | C fulfilment loop processing persisted. |
 | 08.007 | Packed orders. | Verified | API POST order | C packed saved and reverse transition rejected. |
-| 08.008 | Shipped orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
-| 08.009 | Delivered orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
-| 08.010 | Cancelled orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B Isolated HTTP: full cancellation after partial cancellation returns remaining stock once |
+| 08.008 | Shipped orders. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
+| 08.009 | Delivered orders. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
+| 08.010 | Cancelled orders. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print · C/A/B Isolated HTTP: full cancellation after partial cancellation returns remaining stock once |
 | 08.011 | Returned orders. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
-| 08.012 | Exchange orders. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B HTTP: same-product exchange shows on the private receipt and stock stays consistent |
-| 08.013 | Refund status. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
+| 08.012 | Exchange orders. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print · C/A/B HTTP: same-product exchange shows on the private receipt and stock stays consistent |
+| 08.013 | Refund status. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
 | 08.014 | Customer details. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.015 | Shipping address. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.016 | Billing address. | Verified | Page checkout + API POST place + Orders | C invalidBilling and private billing fixture. PIN validation and owner-only rendering. |
-| 08.017 | Courier details. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
-| 08.018 | Tracking number. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
-| 08.019 | Private order tracking link. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
+| 08.017 | Courier details. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
+| 08.018 | Tracking number. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
+| 08.019 | Private order tracking link. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
 | 08.020 | Order notes. | Verified | lib/admin.tsx Orders + API POST order-note | C note. Deny shopper, deduplicate retries, escape HTML and omit from receipt. |
 | 08.021 | Payment status. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.022 | Order history. | Verified | API POST order + Orders | C confirmed state through processing and packed, history checked in order and backward transition rejected. |
-| 08.023 | Invoice or receipt generation. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B HTTP: private customer receipt and historical prices |
-| 08.024 | PDF download. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B HTTP: private PDF download, 404 for unknown token, visual checks on bilingual fixture |
-| 08.025 | Order printing. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print · C/A/B Edge: print button invokes browser and print layout hides site chrome |
-| 08.026 | Implement partial and complete cancellation, return, exchange and refund workflows. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
-| 08.027 | Prevent duplicate refunds. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
+| 08.023 | Invoice or receipt generation. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print · C/A/B HTTP: private customer receipt and historical prices |
+| 08.024 | PDF download. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print · C/A/B HTTP: private PDF download, 404 for unknown token, visual checks on bilingual fixture |
+| 08.025 | Order printing. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print · C/A/B Edge: print button invokes browser and print layout hides site chrome |
+| 08.026 | Implement partial and complete cancellation, return, exchange and refund workflows. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
+| 08.027 | Prevent duplicate refunds. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
 | 08.028 | Prevent incorrect refund calculations. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.029 | Preserve original order details. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
 | 08.030 | Validate return and refund eligibility. | Verified | Orders + API POST adjustments | C receipt, adminPath, tracking, disabledReturn, excessive, adjustment.amount and first.payment. A receipt after price changes. |
-| 08.031 | Do not perform real refunds during testing. | Verified | lib/admin.tsx Orders + API POST | C 110-247 + A receipt + B print |
+| 08.031 | Do not perform real refunds during testing. | Verified | lib/admin.tsx Orders + API POST | C orderFields, returnFields and exchange + B print |
 
 ### મૂળ ફેઝ 9
 
@@ -438,15 +438,15 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 |---|---|---|---|---|
 | 13.001 | Unique page titles. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
 | 13.002 | Meta descriptions. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
-| 13.003 | Product metadata. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
-| 13.004 | Open Graph metadata. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
+| 13.003 | Product metadata. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C productHtml, sitemap and robots.txt + A Disallow |
+| 13.004 | Open Graph metadata. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C productHtml, sitemap and robots.txt + A Disallow |
 | 13.005 | Social sharing images. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
-| 13.006 | Canonical URLs. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
-| 13.007 | SEO-friendly product URLs. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
+| 13.006 | Canonical URLs. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C productHtml, sitemap and robots.txt + A Disallow |
+| 13.007 | SEO-friendly product URLs. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C productHtml, sitemap and robots.txt + A Disallow |
 | 13.008 | Category URLs. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
-| 13.009 | XML sitemap. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
-| 13.010 | robots.txt. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
-| 13.011 | Product structured data. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C 251-270 + A robots |
+| 13.009 | XML sitemap. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C productHtml, sitemap and robots.txt + A Disallow |
+| 13.010 | robots.txt. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C productHtml, sitemap and robots.txt + A Disallow |
+| 13.011 | Product structured data. | Verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | C productHtml, sitemap and robots.txt + A Disallow |
 | 13.012 | Organization structured data. | Verified | Page JsonLd | C schemas. Parsed homepage Organization with synthetic origin. |
 | 13.013 | Local business structured data. | Verified | Page JsonLd | C org.location. JewelryStore with address and no invented rating. |
 | 13.014 | Breadcrumb structured data. | Verified | Page JsonLd | C breadcrumbs. Verified three positions and product URL. |
@@ -509,7 +509,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.008 | Brute-force protection. | Verified | lib/shop.ts owner + API POST | C locked. Repeated bad credentials trigger timed lockout. |
 | 15.009 | Login history. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
 | 15.010 | Failed login history. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
-| 15.011 | Admin activity history. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | A 409-416 + C 164-165. Trace remaining account mutations |
+| 15.011 | Admin activity history. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | A/C owner_activity assertions. Trace remaining account mutations |
 | 15.012 | Automatic session timeout. | Verified | lib/shop.ts owner + API POST | C signIn. Idle and absolute expiry deny reports. |
 | 15.013 | Automatic session lock. | Verified | lib/admin-connection.tsx AdminConnection + lib/shop.ts sessionRemaining | B shortened session expiry redirects to login. C expired token denied. |
 | 15.014 | Secure logout. | Verified | lib/shop.ts owner + API POST | C logout and A stolen. Revoked cookie denied. |
@@ -775,14 +775,14 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 24.001 | Total requirements identified. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
+| 24.001 | Total requirements identified. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | 701 original IDs and targets in original order reconciled against checklist. |
 | 24.002 | Total existing issues found. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
 | 24.003 | Total issues fixed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
 | 24.004 | Total features completed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.005 | Total features partially completed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.006 | Total features remaining. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
+| 24.005 | Total features partially completed. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | Partial count reconciled against checklist. |
+| 24.006 | Total features remaining. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | Open count including blocked items reconciled against checklist. |
 | 24.007 | Total requirements verified by tests. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.008 | Completion percentage based on verified requirements. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
+| 24.008 | Completion percentage based on verified requirements. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | Verified share of all requirements reconciled against checklist. |
 | 24.009 | Tests passed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
 | 24.010 | Tests failed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
 | 24.011 | Security improvements. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
