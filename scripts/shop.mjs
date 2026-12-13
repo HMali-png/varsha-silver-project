@@ -25,12 +25,12 @@ if (command==='backup-auto'||command==='backup') {
         const slug = slugify(category);
         run('INSERT OR IGNORE INTO categories VALUES (?,?)', slug, category);
         names.forEach((name,index) => {
-          const existing = get('SELECT id,name FROM products WHERE slug=?',slugify(name));
+          const existing = get('SELECT id,name,is_sample FROM products WHERE slug=?',slugify(name));
           const { lastInsertRowid } = alreadySeeded || existing ? {lastInsertRowid:existing?.id} : run('INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,is_sample) VALUES (?,?,?,?,?,?,?,?,1)',
             slugify(name),name,slug, (899+index*350)*100, name+'. Part of the Varsha Silver sample catalogue.', 'published', Number(index===0), Number(index===1));
           if (!alreadySeeded && !existing) for (const size of category === 'Rings' ? ['12','14','16'] : ['Standard'])
             run('INSERT INTO variants(product,size,stock) VALUES (?,?,?)',lastInsertRowid,size,8-index);
-          if (!photoSeeded && lastInsertRowid && (!existing || existing.name===name) && !get('SELECT 1 FROM photos WHERE product=?',lastInsertRowid))
+          if (!photoSeeded && lastInsertRowid && (!existing || (existing.is_sample===1 && existing.name===name)) && !get('SELECT 1 FROM photos WHERE product=?',lastInsertRowid))
             run('INSERT INTO photos(product,alt,position,cover,source) VALUES (?,?,0,1,?)',lastInsertRowid,name+' on a warm ivory backdrop','/catalogue/'+photoIndex+'.jpg');
           photoIndex++;
         });

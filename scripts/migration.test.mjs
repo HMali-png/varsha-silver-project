@@ -143,3 +143,36 @@ test('database, demo and backup paths reject public, build and Git folders befor
     }
   }
 });
+
+test('sample seeding preserves same-name owner records and never assigns them stock or photos',t=>{
+  const dir=mkdtempSync(join('data','seed-boundary-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,'fixture.sqlite');
+  const env={...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'disabled'};
+  const cli=command=>execFileSync(process.execPath,['scripts/shop.mjs',command],{env});
+  cli('migrate');
+  const db=new DatabaseSync(file);
+  try {
+    db.exec(`INSERT INTO categories(slug,name) VALUES ('rings','Rings');
+      INSERT INTO products(slug,name,category,price,description,status,featured,bestseller)
+        VALUES ('moonstone-ring','Moonstone Ring','rings',18377,'Owner fixture','draft',0,0),
+        ('hammered-band','Hammered Band','rings',43210,'Owner with photo','published',0,0);
+      INSERT INTO variants(product,size,stock) VALUES (1,'Custom',3),(2,'Custom',4);
+      INSERT INTO photos(product,alt,position,cover,image) VALUES (2,'Owner photo',0,1,x'12345678');
+      INSERT INTO settings(key,value) VALUES ('hours','Fixture only');`);
+    const records=()=>[
+      db.prepare('SELECT * FROM products WHERE id IN (1,2) ORDER BY id').all(),
+      db.prepare('SELECT * FROM variants WHERE product IN (1,2) ORDER BY id').all(),
+      db.prepare('SELECT * FROM photos WHERE product IN (1,2) ORDER BY id').all(),
+      db.prepare("SELECT value FROM settings WHERE key='hours'").get()
+    ];
+    const before=records();
+    for(let attempt=0;attempt<2;attempt++){
+      cli('seed');
+      assert.equal(db.prepare('SELECT count(*) n FROM photos WHERE product=1').get().n,0);
+      assert.deepEqual(records(),before);
+      assert.equal(db.prepare('SELECT count(*) n FROM products WHERE is_sample=1').get().n,38);
+      assert.equal(db.prepare("SELECT count(*) n FROM photos f JOIN products p ON p.id=f.product WHERE f.source IS NOT NULL AND p.is_sample=0").get().n,0);
+    }
+  } finally {db.close();}
+});
