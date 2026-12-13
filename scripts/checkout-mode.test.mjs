@@ -662,21 +662,38 @@ test('parallel stock receipts, order retries and private responses with checkout
   const endpoints=[];
   let cookie='';
   for(let i=0;i<2;i++){
-    const port=await availablePort(), origin='http://127.0.0.1:'+port;
-    const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',port],{
+    const port=i===0&&env.VARSHA_CHECK_LOCAL_LINKS==='1'?'3000':await availablePort();
+    const origin='http://127.0.0.1:'+port;
+    const {scripts}=JSON.parse(readFileSync('package.json','utf8'));
+    assert.equal(scripts.dev,'next dev --hostname 127.0.0.1');
+    assert.equal(scripts.start,'next start --hostname 127.0.0.1');
+    const server=spawn(process.execPath,['node_modules/next/dist/bin/next',...scripts.start.split(' ').slice(1),'-p',port],{
       env:{...env,SHOP_ORIGIN:origin},stdio:['ignore','pipe','pipe']});
     servers.push(server);
-    for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs+=chunk;});
+    let boot='';
+    for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{
+      logs+=chunk;
+      if(!boot.includes('Ready in')) boot+=chunk;
+    });
     const send=(path,fields,session=cookie)=>fetch(origin+path,{headers:{origin,cookie:session},
       method:fields?'POST':'GET',body:fields?new URLSearchParams(fields):undefined,redirect:'manual',signal:AbortSignal.timeout(9000)});
     for(let attempt=0;;attempt++){
-      try {if((await send('/admin/login')).ok) break;} catch { /* booting */ }
+      try {if(boot.includes('Ready in') && (await send('/admin/login')).ok && server.exitCode===null) break;} catch { /* booting */ }
       assert.ok(attempt<60 && server.exitCode===null,'server startup');
       await delay(100);
     }
     endpoints.push(send);
   }
   const [a,b]=endpoints;
+  for(const page of ['','/products','/products/new','/pricing','/categories','/suppliers','/inventory','/orders','/reports','/settings','/security','/privacy']){
+    const denied=await a('/admin'+page);
+    assert.equal(denied.status,307,page);
+    assert.equal(new URL(denied.headers.get('location'),denied.url).pathname,'/admin/login');
+  }
+  const store=await a('/');
+  assert.equal(store.status,200);
+  t.diagnostic(new URL(store.url).origin+' customer home 200, 12 protected admin pages redirect to login');
+  assert.equal((await a('/api/checkout/place',{})).status,403);
   const login=await a('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
   assert.equal(login.status,303);
   cookie=login.headers.getSetCookie().find(v=>v.startsWith('varsha_owner=')).split(';')[0];

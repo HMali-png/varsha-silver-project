@@ -114,3 +114,32 @@ test('demo refuses business database aliases and SQLite sidecar collisions befor
   migrate(join(dir,'ok.sqlite'))
   assert.deepEqual(readFileSync(file),original)
 })
+
+test('database, demo and backup paths reject public, build and Git folders before creation',t=>{
+  const dir=mkdtempSync(join('data','private-storage-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const root=resolve(dir);
+  const cli=resolve('scripts/shop.mjs');
+  const run=(settings)=>execFileSync(process.execPath,[cli,'migrate'],{
+    env:{...process.env,SHOP_CHECKOUT_MODE:'disabled',...settings},cwd:root,stdio:'pipe'
+  });
+  const business=join(root,'private.sqlite');
+  run({SHOP_DB:business});
+  const sentinel=readFileSync(business);
+  for(const name of ['public','.next','.git']){
+    const target=join(root,name);
+    mkdirSync(target);
+    const alias=join(root,'alias-'+name);
+    symlinkSync(target,alias,'junction');
+    for(const folder of [target,alias]){
+      const path=join(folder,'nested','test.sqlite');
+      assert.throws(()=>run({SHOP_DB:path}),/private directory/);
+      assert.throws(()=>run({SHOP_DB:business,SHOP_CHECKOUT_MODE:'demo',SHOP_DEMO_DB:path}),/private directory/);
+      assert.throws(()=>execFileSync(process.execPath,[cli,'backup',path],{
+        env:{...process.env,SHOP_DB:business,SHOP_CHECKOUT_MODE:'disabled'},cwd:root,stdio:'pipe'
+      }),/private directory/);
+      assert.throws(()=>readFileSync(path),{code:'ENOENT'});
+      assert.deepEqual(readFileSync(business),sentinel);
+    }
+  }
+});

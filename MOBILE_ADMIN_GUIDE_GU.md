@@ -31,24 +31,9 @@
 ~~~powershell
 $env:SHOP_ORIGIN='http://127.0.0.1:3000'
 $env:SHOP_CHECKOUT_MODE='disabled'
-npm.cmd start -- --hostname 127.0.0.1 --port 3000
+npm.cmd start -- --port 3000
 ~~~
 
-Wi-Fi IPv4 192.168.1.3 મળ્યું. Windows profile Public હોવાથી LAN listener ચાલુ નથી. નીચેના URL અને QR અત્યારે ફોનમાં નહીં ખૂલે. જૂના QRનો ઉપયોગ ન કરવો.
-
-- ગ્રાહક http://192.168.1.3:3000/
-- Admin http://192.168.1.3:3000/admin
-- QR [માત્ર ખાનગી Wi-Fi માટે](data/admin-private-only.png)
-
-પોતાના વિશ્વસનીય ખાનગી Wi-Fi પર PC અને ફોન જોડો. Windows Settings → Network & Internet → Wi-Fi માં સાચું નેટવર્ક જ Private છે તેની ખાતરી કરો. જાહેર Wi-Fiને Private ન બનાવવું. ipconfig માં IP બદલાયું હોય તો કમાન્ડ, URL અને QR સુધારો. જૂનો સર્વર બંધ કર્યા પછી, આ IP એ જ હોય અને Private profile હોય ત્યારે જ ચલાવો.
-
-~~~powershell
-if ((Get-NetConnectionProfile -InterfaceAlias 'Wi-Fi').NetworkCategory -ne 'Private') { throw 'Private Wi-Fi required' }
-$env:SHOP_ORIGIN='http://192.168.1.3:3000'
-$env:SHOP_CHECKOUT_MODE='disabled'
-npm.cmd start -- --hostname 192.168.1.3 --port 3000
-~~~
-
-Firewall બંધ ન કરવો. LAN access rule અને router isolation ફરી ચકાસવા. ફોનમાં પહેલા login page સુધી તપાસો. HTTP traffic encrypted નથી. નિયમિત લૉગિન અને PWA માટે વિશ્વસનીય HTTPS વાપરો. iPhone Safari → Share → Add to Home Screen. Android Chrome → Menu → Install અથવા Add to Home Screen.
+ફોન માટે જૂનાં સરનામાં અને QR કોડ વાપરશો નહીં. સ્થાનિક સર્વર ફક્ત આ કમ્પ્યુટર પર જ ઉપલબ્ધ છે. ફોન માટે માલિકે મંજૂર કરેલું સુરક્ષિત HTTPS સરનામું જરૂરી છે. ફાયરવૉલ ચાલુ રાખો અને રાઉટરમાં પોર્ટ ખોલશો નહીં.
 
 Admin → Products → Add product → Take photo → Use Photo. Galleryમાંથી બીજો ફોટો પસંદ કરો. Rotate, crop, cover અને ક્રમ તપાસો. સાચી વિગતો ભરો. Draft સાચવો. Previewમાં બંને ફોટા જુઓ. ફરી ખોલીને ફોટા યથાવત છે તે તપાસો. ફક્ત મંજૂર વસ્તુ Publish કરો. ગ્રાહક પાને સાચો ભાવ, stock અને ફોટા તપાસો. Save & Add Nextથી નવું ખાલી form ખૂલે તે જુઓ.

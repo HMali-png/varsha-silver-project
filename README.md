@@ -24,7 +24,7 @@ For local use, start one server. Stop it with Ctrl+C before switching builds.
 ```powershell
 $env:SHOP_ORIGIN='http://127.0.0.1:3000'
 $env:SHOP_CHECKOUT_MODE='disabled'
-npm run dev -- --hostname 127.0.0.1 --port 3000
+npm run dev -- --port 3000
 ```
 
 Open http://127.0.0.1:3000 for the store and http://127.0.0.1:3000/admin for the owner panel. Open the admin URL directly in a browser tab so the form and API share the same address and port. For a separate disposable catalogue only, `npm run db:seed` adds 40 sample products across ten collections and fills missing settings.
@@ -64,6 +64,8 @@ Set **Instagram profile link** in Admin → Settings to show the account in the 
 The logo asset is `public/varsha-logo.webp` and its wordmark is in `lib/brand.tsx`. Bootstrap Icons are bundled locally.
 
 ## Build and deploy
+
+Both start scripts bind to 127.0.0.1 by default. Keep checkout disabled for local use. An approved deployment would require a reverse proxy on the same host or an explicitly reviewed network configuration.
 
 ```powershell
 npm run build

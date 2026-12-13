@@ -1,6 +1,7 @@
 import {execFile} from 'node:child_process';
 import {mkdirSync,readdirSync,realpathSync} from 'node:fs';
-import {resolve,relative,isAbsolute,sep} from 'node:path';
+import {resolve} from 'node:path';
+import {assertPrivateStorage} from '../lib/storage-paths.mjs';
 import {promisify} from 'node:util';
 import {pathToFileURL} from 'node:url';
 
@@ -9,13 +10,10 @@ const day=24*60*60*1000;
 const stamp=/^varsha-scheduled-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z-[a-f0-9]{8}\.sqlite$/;
 
 export function privateFolder(directory,create=false) {
+  assertPrivateStorage(directory);
   if(create) mkdirSync(directory,{recursive:true,mode:0o700});
   const path=realpathSync(directory);
-  for (const name of ['public','.next','.git']) {
-    const rel=relative(resolve(name),path);
-    if (!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep))
-      throw Error('Backups require a private directory outside public, build and Git folders.');
-  }
+  assertPrivateStorage(path);
   return path;
 }
 

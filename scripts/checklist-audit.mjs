@@ -23,8 +23,12 @@ for(const [id,file] of current.filter(([id])=>/^23\.0(0[1-9]|10)$/.test(id))){
 }
 assert.equal(guides.size,10)
 const admin=readFileSync('lib/admin.tsx','utf8')+readFileSync('lib/product-photo-picker.tsx','utf8')
+const scripts=JSON.parse(readFileSync('package.json','utf8')).scripts
+assert.equal(scripts.dev,'next dev --hostname 127.0.0.1')
+assert.equal(scripts.start,'next start --hostname 127.0.0.1')
+assert.doesNotMatch(guides.get('MOBILE_ADMIN_GUIDE_GU.md'),/http:\/\/(?:192\.168\.|0\.0\.0\.0)/)
 const guideChecks=[
-  ['README.md','npm run dev -- --hostname 127.0.0.1','Test-Path -LiteralPath .env'],
+  ['README.md','npm run dev -- --port 3000','Test-Path -LiteralPath .env'],
   ['README.md','http://127.0.0.1:3000/admin'],
   ['MOBILE_ADMIN_GUIDE_GU.md','HTTPS','/admin','127.0.0.1'],
   ['MOBILE_ADMIN_GUIDE_GU.md','Admin PWA','Safari','Chrome','Add to Home Screen'],
