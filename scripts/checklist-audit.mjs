@@ -1,6 +1,7 @@
 ﻿import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {reviewPlan} from './audit-plans.mjs'
 
 const states=['Verified','Implemented but not verified','Partially implemented','Not implemented','Externally blocked','Not applicable']
 function rows(ref){
@@ -92,9 +93,9 @@ for(const [id,target,state,detail] of current){
   const [implementation,testing,problem,action]=statusFields[state]
   const verified=state==='Verified'
   const priority=verified?'Monitor':/^(03|07|08|09|10|15|16|17|19|20)\./.test(id)?'High':id==='05.030'?'Optional':'Normal'
-  const gap=!verified&&evidence!=='Acceptance test pending'?evidence:problem
-  const remaining=verified?'None recorded':action+' for '+target
-  reportRows.push([id,target,state,gap,action,priority,implementation,testing,remaining,source,evidence])
+  const plan=verified?{gap:problem,action}:reviewPlan(id)
+  const remaining=verified?'None recorded':target+' — '+plan.action
+  reportRows.push([id,target,state,plan.gap,plan.action,priority,implementation,testing,remaining,source,evidence])
 }
 const csv='\uFEFF'+reportRows.map(row=>row.map(value=>{
   assert.doesNotMatch(value,/^\s*[=+@-]/)

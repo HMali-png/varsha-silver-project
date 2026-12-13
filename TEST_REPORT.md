@@ -76,3 +76,7 @@ Build, lint, typecheck, nine Node tests including v20 restore and full Edge run 
 ## Owner guide checks · 13 December 2026
 
 The checklist audit reads the ten files named by 23.001–010, checks paired code fences and tests the fifteen topics in 23.011–025. The product and order guide labels are matched to admin and photo picker source. These checks establish written coverage only. No physical installation or hosted login was performed.
+
+## Open requirement plans
+
+The CSV generator requires a problem and review action for each open ID. Requirements sharing evidence can share an action. Priorities and proposed checks are provisional. Phase 24 records documentation coverage separately from product functionality. Device installation, external service validation and off-host restoration remain open.

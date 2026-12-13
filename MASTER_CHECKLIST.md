@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 78, Verified 495, Implemented but not verified 91, Externally blocked 36, Not implemented 1. N/A 0. 70.61%. Provisional review.
+Partially implemented 78, Verified 519, Implemented but not verified 67, Externally blocked 36, Not implemented 1. N/A 0. 74.04%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -29,12 +29,12 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 00.019 | Check existing sample products, orders and images. | Verified | TEST_REPORT.md local inventory | Read-only totals 40 sample products, 0 orders, 40 source photos. All 40 public assets identical to separate backup. |
 | 00.020 | Feature name | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Feature name column populated for all rows from provisional checklist. |
 | 00.021 | Current status | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Current status column populated for all rows from provisional checklist. |
-| 00.022 | Existing problems | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
-| 00.023 | Required improvements | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.022 | Existing problems | Verified | FEATURE_AUDIT.csv + scripts/audit-plans.mjs | Existing problems present for each open ID. Shared evidence needs grouped. Plans are provisional. |
+| 00.023 | Required improvements | Verified | FEATURE_AUDIT.csv + scripts/audit-plans.mjs | Required improvements present for each open ID. Shared evidence needs grouped. Plans are provisional. |
 | 00.024 | Priority | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Suggested priority column populated for all rows from provisional checklist. |
 | 00.025 | Implementation status | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Implementation status column populated for all rows from provisional checklist. |
 | 00.026 | Testing status | Verified | FEATURE_AUDIT.csv + scripts/checklist-audit.mjs | Testing status column populated for all rows from provisional checklist. |
-| 00.027 | Remaining work | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.027 | Remaining work | Verified | FEATURE_AUDIT.csv + scripts/audit-plans.mjs | Remaining work present for each open ID. Shared evidence needs grouped. Plans are provisional. |
 | 00.028 | Create a verified database and image backup before changes. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | DB |
 | 00.029 | Create a Git checkpoint. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Git d3c818d |
 | 00.030 | Do not delete existing working features or business data. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
@@ -731,13 +731,13 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 22.011 | Provide the exact mobile Customer Website URL. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md | Trusted private Wi-Fi required for verification |
 | 22.012 | Provide the laptop Admin Panel URL. | Verified | MOBILE_ADMIN_GUIDE_GU.md | LAN |
 | 22.013 | Provide a QR code for opening the mobile Admin Panel if practical. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md | Trusted private Wi-Fi required for verification |
-| 22.014 | Provide iPhone Add to Home Screen instructions. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
-| 22.015 | Provide Android installation instructions. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
-| 22.016 | Provide instructions for restarting the server. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
-| 22.017 | Explain that local network access requires the computer and application server to remain running. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
-| 22.018 | If HTTPS is required for advanced browser features, provide an appropriate secure testing approach. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
+| 22.014 | Provide iPhone Add to Home Screen instructions. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Safari home screen steps documented. No network changes or physical installation claimed. |
+| 22.015 | Provide Android installation instructions. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Chrome installation steps documented. No network changes or physical installation claimed. |
+| 22.016 | Provide instructions for restarting the server. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Ctrl+C and loopback restart documented. No network changes or physical installation claimed. |
+| 22.017 | Explain that local network access requires the computer and application server to remain running. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Computer awake and server running documented. No network changes or physical installation claimed. |
+| 22.018 | If HTTPS is required for advanced browser features, provide an appropriate secure testing approach. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Separate HTTPS fixture and disabled checkout documented. No network changes or physical installation claimed. |
 | 22.019 | Do not open router ports or expose the development server to the public internet. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
-| 22.020 | If remote access is required, recommend a secure authenticated solution or production deployment and explain the configuration. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
+| 22.020 | If remote access is required, recommend a secure authenticated solution or production deployment and explain the configuration. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Private authenticated VPN, HTTPS and logout checks documented. No network changes or physical installation claimed. |
 | 22.021 | Never disable the Windows Firewall or bypass authentication. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
 | 22.022 | Do not provide an example IP address as the actual final URL. Detect the actual address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md | Trusted private Wi-Fi required for verification |
 
@@ -783,25 +783,25 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 24.006 | Total features remaining. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | Open count including blocked items reconciled against checklist. |
 | 24.007 | Total requirements verified by tests. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
 | 24.008 | Completion percentage based on verified requirements. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | Verified share of all requirements reconciled against checklist. |
-| 24.009 | Tests passed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.010 | Tests failed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.011 | Security improvements. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.012 | Performance improvements. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.013 | Database improvements. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.014 | Mobile improvements. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.015 | Backup verification results. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.016 | Production readiness status. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.017 | Git checkpoint or commit ID. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
+| 24.009 | Tests passed. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Nine Node tests and Edge suite passed. Reporting requirement only. |
+| 24.010 | Tests failed. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Zero outstanding failures in executed suites after rerun. Reporting requirement only. |
+| 24.011 | Security improvements. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Owner access and private receipt checks. Reporting requirement only. |
+| 24.012 | Performance improvements. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Prior measured search and homepage improvements. Reporting requirement only. |
+| 24.013 | Database improvements. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Schema upgrade and read-only backup improvements. Reporting requirement only. |
+| 24.014 | Mobile improvements. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Mobile navigation and photo workflow changes. Reporting requirement only. |
+| 24.015 | Backup verification results. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Local restore and remaining off-host drill. Reporting requirement only. |
+| 24.016 | Production readiness status. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Public sales explicitly on hold. Reporting requirement only. |
+| 24.017 | Git checkpoint or commit ID. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Local checkpoints 07b6dc4 and 4e76439. Reporting requirement only. |
 | 24.018 | Actual customer website link. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
 | 24.019 | Actual owner admin link. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
 | 24.020 | Actual mobile admin link. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
 | 24.021 | Actual mobile customer website link. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.022 | Remaining owner actions. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.023 | Remaining external credentials or services required. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.024 | Physical-device testing still required. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.025 | Recommended next steps. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.026 | Use actual test results and evidence. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.027 | Do not invent completion percentages or test results. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
+| 24.022 | Remaining owner actions. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Business data, policy and launch decisions. Reporting requirement only. |
+| 24.023 | Remaining external credentials or services required. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Provider sandbox, hosting and HTTPS needs. Reporting requirement only. |
+| 24.024 | Physical-device testing still required. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Camera, keyboard and installation checklist. Reporting requirement only. |
+| 24.025 | Recommended next steps. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Device and recovery checks before launch. Reporting requirement only. |
+| 24.026 | Use actual test results and evidence. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Test scopes tied to local reports. Reporting requirement only. |
+| 24.027 | Do not invent completion percentages or test results. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Provisional percentage checked by script. Reporting requirement only. |
 
 ### મૂળ માસ્ટર નિયમો
 
