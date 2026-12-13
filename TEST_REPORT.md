@@ -64,3 +64,7 @@ All nine Node tests passed with the v20 snapshot enabled. Edge passed the HEIC, 
 The saved 12 December Lighthouse homepage result recorded 3.3 s largest contentful paint, 60 ms total blocking time and 53 KiB estimated unused JavaScript. These are prior local measurements.
 
 Run node scripts/checklist-audit.mjs --write after updating checklist rows and totals. Run without --write to check the CSV against the source. Import ID as text to preserve trailing zeros. Suggested priorities flag open pricing, stock, order, payment, delivery, authentication, data, privacy, hosting and sample-data work as High. Background removal is Optional. Other open items are Normal. Monitor denotes a recorded pass. Status fields reflect provisional classifications. Generic actions still require case-level review.
+
+## 13 December 2026 inventory reports
+
+Production build, lint, typecheck, nine Node tests and full Edge suite passed. Three published non-sample rings had stock by size of 0/1/2, 0/0/0 and 1/1/1. With minimum 1 and an inactive 99-unit size, reports showed six units, two low products and one empty product. HTML showed four low and four empty variants. Excel numeric cells and PDF text agreed with product totals and the valuation of INR 1,35,001.62. For PDF text checks set VARSHA_CHECK_PDF=1 with PyMuPDF available to Python. This checks extracted values only.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { unzipSync, strFromU8 } from 'fflate';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -35,9 +36,20 @@ try {
   const db=new DatabaseSync(env.SHOP_DB);
   const stockCases=db.prepare(`SELECT p.id,p.name,v.id AS variant,v.size FROM products p
     JOIN variants v ON v.product=p.id WHERE p.status='published' AND v.active=1
-    ORDER BY v.id LIMIT 3`).all();
+    AND p.id IN (SELECT product FROM variants GROUP BY product HAVING count(*)=3)
+    ORDER BY p.id,v.id LIMIT 3`).all();
   assert.equal(stockCases.length,3);
   try {
+    const rings=db.prepare(`SELECT product FROM variants JOIN products ON products.id=product
+      WHERE products.status='published' AND active=1 GROUP BY product HAVING count(*)=3
+      ORDER BY product LIMIT 3`).all();
+    assert.equal(rings.length,3);
+    assert.equal(stockCases[0].id,rings[0].product);
+    for(const [index,{product}] of rings.entries()){
+      db.prepare('UPDATE products SET is_sample=0, minimum_stock=1, purchase_cost=2250027 WHERE id=?').run(product);
+      db.prepare('UPDATE variants SET stock=? WHERE product=?').run(index===2?1:0,product);
+    }
+    db.prepare("INSERT INTO variants(product,size,stock,active) VALUES (?,'Archived',99,0)").run(rings[1].product);
     for (const [stock,row] of stockCases.entries()) {
       db.prepare('UPDATE products SET minimum_stock=1 WHERE id=?').run(row.id);
       db.prepare('UPDATE variants SET stock=? WHERE id=?').run(stock,row.variant);
@@ -101,6 +113,33 @@ try {
   await page.getByRole('heading',{name:'Mobile banner fixture'}).waitFor({timeout:5000});
   assert.ok(await page.locator('.hero img').evaluate(img=>img.decode().then(()=>img.src.endsWith('/api/banner')&&img.naturalWidth>0)));
   await page.goto(origin+'/admin/reports');
+  // Mixed 0/1/2, sold out 0/0/0, and low 1/1/1. Exclude inactive and sample stock.
+  const stockSection=page.getByRole('heading',{name:'Stock on hand'}).locator('..');
+  const metrics=await stockSection.locator('.metrics > div').evaluateAll(cards=>
+    Object.fromEntries(cards.map(card=>[card.lastChild.textContent.trim(),card.querySelector('strong').textContent])));
+  assert.deepEqual(metrics,{
+    'Units in stock':'6','Inventory value at recorded purchase cost':'₹1,35,001.62',
+    'Published products':'3','Low-stock products':'2','Out-of-stock products':'1',
+    'Low-stock variants':'4','Out-of-stock variants':'4'
+  });
+  const workbook=await page.request.get(origin+'/api/admin/reports.xlsx');
+  assert.equal(workbook.status(),200);
+  const inventoryXml=strFromU8(unzipSync(await workbook.body())['xl/worksheets/sheet2.xml']);
+  const inventoryRows=inventoryXml.match(/<row\b[^>]*>.*?<\/row>/gs);
+  const totals={'Published products':3,'Low-stock products':2,'Out-of-stock products':1,'Units available':6};
+  for(const [label,value] of Object.entries({...totals,'Inventory value (INR)':135001.62})){
+    assert.ok(inventoryRows.some(row=>row.includes('>'+label+'<')&&row.includes('<v>'+value+'</v>')),label);
+  }
+  if(process.env.VARSHA_CHECK_PDF==='1'){
+    const pdf=await page.request.get(origin+'/api/admin/reports.pdf');
+    assert.equal(pdf.status(),200);
+    const content=execFileSync('python',['-c',
+      'import sys,pymupdf; doc=pymupdf.open(stream=sys.stdin.buffer.read(),filetype="pdf"); print(" ".join(page.get_text() for page in doc))'
+    ],{input:await pdf.body(),encoding:'utf8',env:{...process.env,PYTHONIOENCODING:'utf-8'}});
+    for(const [label,value] of Object.entries({...totals,'Inventory valuation':'INR 1,35,001.62'})){
+      assert.ok(content.includes(label+': '+value),label);
+    }
+  }
   await page.getByRole('link',{name:'This week'}).click();
   await page.waitForURL(/reports\?from=/,{timeout:5000});
   await page.goto(origin+'/admin/orders/1');

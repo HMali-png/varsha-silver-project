@@ -70,13 +70,19 @@ export function salesReport(from?: string, to?: string) {
     totals.net+=item.net;
     categories.set(item.category,totals);
   }
-  const stock=get(`SELECT coalesce(sum(v.stock),0) AS units,
-    coalesce(sum(v.stock*p.purchase_cost),0) AS valuation,
-    coalesce(sum(v.stock) FILTER (WHERE p.purchase_cost IS NULL),0) AS unknown,
-    count(*) FILTER (WHERE v.stock=0) AS empty,
-    count(*) FILTER (WHERE v.stock>0 AND v.stock<=p.minimum_stock) AS low
+  const stock=get(`WITH per_product AS (
+    SELECT p.id, sum(v.stock) AS units, p.purchase_cost,
+      count(*) FILTER (WHERE v.stock=0) AS empty,
+      count(*) FILTER (WHERE v.stock>0 AND v.stock<=p.minimum_stock) AS low
     FROM variants v JOIN products p ON p.id=v.product
-    WHERE v.active=1 AND p.status='published' AND p.is_sample=0`);
+    WHERE v.active=1 AND p.status='published' AND p.is_sample=0
+    GROUP BY p.id
+  ) SELECT coalesce(sum(units),0) AS units,
+    coalesce(sum(units*purchase_cost),0) AS valuation,
+    coalesce(sum(units) FILTER (WHERE purchase_cost IS NULL),0) AS unknown,
+    coalesce(sum(empty),0) AS empty, coalesce(sum(low),0) AS low,
+    count(*) AS products, count(*) FILTER (WHERE units=0) AS emptyProducts,
+    count(*) FILTER (WHERE low>0) AS lowProducts FROM per_product`);
   const refunds=get("SELECT coalesce(sum(a.amount),0) AS amount FROM order_adjustments a JOIN orders o ON o.id=a.order_id WHERE o.mode='live' AND a.refunded_at>=? AND a.refunded_at<?",startTime,endTime);
   const purchases=get('SELECT count(*) AS receipts, coalesce(sum(quantity),0) AS units, coalesce(sum(quantity*unit_cost),0) AS cost FROM stock_purchases WHERE recorded>=? AND recorded<?',startTime,endTime);
   return {methods,gross,expense,net,start,end,sales,paid,best,items,categories,startTime,endTime,stock,refunds,purchases};

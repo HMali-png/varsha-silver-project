@@ -275,8 +275,11 @@ function Reports({q}:{q:Query}) {
       <div><strong>{purchases.units}</strong>Units received</div><div><strong>{money(purchases.cost)}</strong>Recorded purchase cost</div></div></section>
     <section><h2>Stock on hand</h2><div className="metrics"><div><strong>{stock.units}</strong>Units in stock</div>
       <div><strong>{stock.unknown ? 'Incomplete' : money(stock.valuation)}</strong>Inventory value at recorded purchase cost{stock.unknown>0&&<p>{stock.unknown} in-stock units have no purchase cost.</p>}</div>
+      <div><strong>{stock.products}</strong>Published products</div>
+      <div><strong>{stock.lowProducts}</strong>Low-stock products</div>
+      <div><strong>{stock.emptyProducts}</strong>Out-of-stock products</div>
       <div><strong>{stock.low}</strong>Low-stock variants</div><div><strong>{stock.empty}</strong>Out-of-stock variants</div>
-    </div></section>
+    </div><p>Counts exclude samples and inactive variants. A product is low when any available variant is at or below its minimum. It is out of stock when all active variants are empty.</p></section>
   </>;
 }
 

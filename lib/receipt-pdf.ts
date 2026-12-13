@@ -94,6 +94,7 @@ export function salesReportPdf(report:ReturnType<typeof salesReport>) {
   ]);
   section('Inventory',[
     ['Units available',stock.units],['Low-stock variants',stock.low],['Out-of-stock variants',stock.empty],
+    ['Published products',stock.products],['Low-stock products',stock.lowProducts],['Out-of-stock products',stock.emptyProducts],
     ['Inventory valuation',stock.unknown?'Incomplete - some stock has no recorded cost':currency(stock.valuation)]
   ]);
   section('Purchase receipts',[

@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 80, Verified 459, Implemented but not verified 125, Externally blocked 36, Not implemented 1. N/A 0. 65.48%. Provisional review.
+Partially implemented 80, Verified 463, Implemented but not verified 121, Externally blocked 36, Not implemented 1. N/A 0. 66.05%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -471,9 +471,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 14.006 | Pending orders. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
 | 14.007 | Delivered orders. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
 | 14.008 | Cancelled orders. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
-| 14.009 | Total inventory. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.010 | Low stock products. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
-| 14.011 | Out-of-stock products. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
+| 14.009 | Total inventory. | Verified | lib/reports.ts salesReport + B stockSection, inventoryRows and VARSHA_CHECK_PDF | 6 units across 3 products. Samples and inactive stock excluded. |
+| 14.010 | Low stock products. | Verified | lib/reports.ts salesReport + B stockSection, inventoryRows and VARSHA_CHECK_PDF | 4 low variants across 2 products counted once per product. |
+| 14.011 | Out-of-stock products. | Verified | lib/reports.ts salesReport + B stockSection, inventoryRows and VARSHA_CHECK_PDF | 4 empty variants but only 1 product with all sizes empty. |
 | 14.012 | Best-selling products. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
 | 14.013 | Category-wise sales. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |
 | 14.014 | Payment method report. | Verified | salesReport methods + API GET reports.xlsx | C methodSheet. Paid COD total equals snapshot price plus delivery. |
@@ -490,7 +490,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 14.025 | Excel exports. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads · C/A HTTP: owner period XLSX report, denied to anonymous requests |
 | 14.026 | PDF reports. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads · C/A HTTP plus visual bilingual PDF rendering and restricted download |
 | 14.027 | Use Asia/Kolkata timezone. | Verified | lib/reports.ts reportPeriods + Reports | C periods. Today, Monday through today, month and year to date. All links fetched. IST midnight tested by checkRefund. |
-| 14.028 | Use Indian currency formatting. | Implemented but not verified | lib/reports.ts salesReport + API GET | Acceptance test pending |
+| 14.028 | Use Indian currency formatting. | Verified | lib/reports.ts salesReport + B stockSection, inventoryRows and VARSHA_CHECK_PDF | HTML ₹1,35,001.62 and PDF INR 1,35,001.62. XLSX numeric 135001.62. |
 | 14.029 | Verify calculations. | Verified | lib/reports.ts salesReport + API GET reports.xlsx | C orderMetrics. Excel total, active, delivered, cancelled, COD outstanding before and after payment and discount. |
 | 14.030 | Do not represent incomplete cost data as accurate profit. | Verified | lib/reports.ts salesReport | C readEarnings. Missing snapshot withholds gross and net. No expense confirmation withholds net. |
 | 14.031 | Protect confidential reports from unauthorized users. | Verified | lib/reports.ts salesReport + API GET | C reports.xlsx + A valuation/downloads |

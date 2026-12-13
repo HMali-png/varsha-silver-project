@@ -155,6 +155,7 @@ export async function GET(req:NextRequest,{params}:Context) {
         ]},
         {name:'Inventory',rows:[
           ['Units available',stock.units],['Variants low in stock',stock.low],['Out-of-stock variants',stock.empty],
+          ['Published products',stock.products],['Low-stock products',stock.lowProducts],['Out-of-stock products',stock.emptyProducts],
           ['Inventory value (INR)',stock.unknown?'Incomplete':stock.valuation/100],['Units missing cost',stock.unknown],
           ['Purchase receipts',purchases.receipts],['Units received',purchases.units],['Purchase cost (INR)',purchases.cost/100]
         ]},
