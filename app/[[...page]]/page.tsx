@@ -1,4 +1,5 @@
 import { CheckoutFields } from '../../lib/deferred-forms';
+import { gallerySlots,videoPath } from '../../lib/video-gallery';
 import {storeLabels} from '../../lib/store-labels';
 import Image from 'next/image';
 import { publicSpecFields, readSpecs } from '../../lib/product-specs';
@@ -279,7 +280,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const sizes=variants(product.id);
     const gallery=photos(product.id);
     const specs=readSpecs(product.specifications);
-    const video=Boolean(get('SELECT 1 FROM product_videos WHERE product=?',product.id));
+    const videos=gallerySlots(product.id);
     const category=categories().find(c=>c.slug===product.category);
     const recommended=items.filter(p=>p.category!==product.category && !p.is_sample &&
       (p.featured||p.bestseller||(p.collection&&p.collection===product.collection)))
@@ -305,7 +306,13 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
           {'@type':'ListItem',position:3,name:product.name,item:url}
         ]
       }}/>}<p className="crumb"><a href="/">Home</a> / <a href={categoryLink(product.category)}>{category?.name}</a> / {product.name}</p>
-      <div className="product-detail"><div><ProductGallery images={gallery.map(photo=>({id:photo.id,src:photoUrl(photo),thumb:photoThumb(photo),alt:photo.alt}))}/>{video&&<video className="product-video" controls playsInline preload="none" aria-label={product.name+' video'} src={'/api/video/'+product.id}/>}</div>
+      <div className="product-detail"><div><ProductGallery images={gallery.map(photo=>({id:photo.id,src:photoUrl(photo),thumb:photoThumb(photo),alt:photo.alt}))}/>
+        {videos.length>0&&<section aria-label="Product videos">
+          {videos.map((slot,index)=><video key={slot} className="product-video" controls playsInline preload="none"
+            aria-label={product.name+' video '+(index+1)+' of '+videos.length} src={videoPath(product.id,slot)}>
+            <a href={videoPath(product.id,slot)}>Open video {index+1}</a>
+          </video>)}
+        </section>}</div>
         <div><h1>{product.name}</h1>{Boolean(product.is_sample)&&<p className="tag">Sample item · not available for live orders</p>}<p className="price">{money(product.price)}</p>
         {breakdown?.final===product.price&&<details><summary>Price breakdown</summary><dl>
           <dt>Silver value</dt><dd>{money(breakdown.silver)}</dd><dt>Making charges</dt><dd>{money(breakdown.making)}</dd>

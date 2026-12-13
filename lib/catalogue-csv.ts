@@ -2,13 +2,24 @@ export const catalogueColumns=['name','category','price','size','stock','descrip
 
 export function readCatalogueCsv(source: string): string[][] {
   const text=source.replace(/^\uFEFF/,'');
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) throw new Error('Invalid CSV text.');
   const rows:string[][]=[];
   let row:string[]=[];
   let cell='';
   let quoted=false;
   let closed=false;
-  function endCell() { row.push(cell); cell=''; closed=false; }
-  function endRow() { endCell(); if (row.some(Boolean)) rows.push(row); row=[]; }
+  function endCell() {
+    if(row.length>=catalogueColumns.length||cell.length>7000) throw new Error('Invalid CSV column.');
+    row.push(cell); cell=''; closed=false;
+  }
+  function endRow() {
+    endCell();
+    if (row.some(Boolean)) {
+      if(rows.length>=201) throw new Error('Import up to 200 products per file.');
+      rows.push(row);
+    }
+    row=[];
+  }
   for (let i=0;i<text.length;i++) {
     const char=text[i];
     if (quoted) {
@@ -22,7 +33,6 @@ export function readCatalogueCsv(source: string): string[][] {
       if (cell) throw new Error('Use doubled quotation marks inside a quoted CSV value.');
       quoted=true;
     } else cell+=char;
-    if (row.length>catalogueColumns.length || rows.length>201) throw new Error('Import up to 200 products per file.');
   }
   if (quoted) throw new Error('A quoted CSV value is missing its closing quotation mark.');
   endRow();

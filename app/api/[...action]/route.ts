@@ -1,5 +1,6 @@
 import { publicSpecFields, type ProductSpecs } from '../../../lib/product-specs';
 import { byteRange, isProductMp4 } from '../../../lib/product-video';
+import { galleryRevision,removeClip,saveClip,videoSlots } from '../../../lib/video-gallery';
 import { makeWorkbook, readWorkbook } from '../../../lib/workbook';
 import { reportFailure } from '../../../lib/report-failure.mjs';
 import { salesReport,validDay } from '../../../lib/reports';
@@ -190,9 +191,13 @@ export async function GET(req:NextRequest,{params}:Context) {
       return error('Not found.',404);
     return new NextResponse(new Uint8Array(certificate.image),{headers:{...noStore,'Content-Type':'image/webp','X-Robots-Tag':'noindex, nofollow'}});
   }
-  if (group==='video' && id && /^\d+$/.test(id) && !representation) {
-    const video=get('SELECT v.clip,p.status FROM product_videos v JOIN products p ON p.id=v.product WHERE v.product=?',Number(id));
-    if (!video || (video.status!=='published'&&!owner(req.cookies.get(sessionName)?.value))) return error('Not found.',404);
+  if (group==='video' && id && /^\d+$/.test(id) && !extra.length) {
+    const slot=representation===undefined?1:Number(representation);
+    if(!videoSlots.includes(slot)||String(slot)!==(representation??'1')) return error('Not found.',404);
+    const video=get(`SELECT v.clip FROM video_gallery v JOIN products p ON p.id=v.product
+      WHERE v.product=? AND v.slot=? AND (p.status='published' OR ?=1)`,
+      Number(id),slot,Number(owner(req.cookies.get(sessionName)?.value)));
+    if (!video) return error('Not found.',404);
     const size=video.clip.length;
     const headers={...noStore,'Content-Type':'video/mp4','Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff'};
     const requested=req.headers.get('range');
@@ -454,15 +459,19 @@ export async function POST(req:NextRequest,{params}:Context) {
       if (action==='import-products') {
         const upload=form.get('catalogue');
         const request=clean(form,'request');
-        if (!(upload instanceof File) || !upload.size || upload.size>500_000 ||
-          !/^[a-f0-9]{64}$/.test(request) || !form.has('confirm')) fail('Choose and confirm an Excel or CSV file under 500 KB.');
+        if (!(upload instanceof File) || form.getAll('catalogue').length!==1 || !upload.size || upload.size>500_000 ||
+          !/\.(xlsx|csv)$/i.test(upload.name) || !/^[a-f0-9]{64}$/.test(request) ||
+          form.get('confirm')!=='1') fail('Choose and confirm one .xlsx or .csv file under 500 KB.');
         const input=upload as File;
         let rows:string[][];
-        try { rows=/\.xlsx$/i.test(input.name) ? readWorkbook(new Uint8Array(await input.arrayBuffer())) : readCatalogueCsv(await input.text()); } catch (cause) {
-          return fail(cause instanceof Error ? cause.message : 'The spreadsheet could not be read.');
+        try {
+          const bytes=new Uint8Array(await input.arrayBuffer());
+          rows=/\.xlsx$/i.test(input.name) ? readWorkbook(bytes) : readCatalogueCsv(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+        } catch {
+          return fail('Cannot read the file. Use the Excel template without formulas or a UTF-8 CSV with six columns.');
         }
         const headers=rows.shift();
-        if (headers?.map(cell=>cell.trim().toLowerCase()).join(',')!==catalogueColumns.join(',')||
+        if (headers?.length!==catalogueColumns.length || headers.some((cell,i)=>cell.trim().toLowerCase()!==catalogueColumns[i]) ||
             !rows.length||rows.length>200) fail('Use the import template and include up to 200 products.');
         const categorySet=new Set(all('SELECT slug FROM categories').map(row=>row.slug));
         const products=rows.map((row,index)=>{
@@ -473,10 +482,20 @@ export async function POST(req:NextRequest,{params}:Context) {
             fail('Check the columns, category slug, price and stock for import record '+String(index+2)+'.');
           return {name,category,money,size,stock:Number(stock),description};
         });
+        const batch='import:'+digest(request)+':';
+        const fingerprint=digest(JSON.stringify(products));
         transaction(() => {
+          // Store the normalized batch identity in the existing unique creation key.
+          const previous=get('SELECT creation_request FROM products WHERE creation_request GLOB ? LIMIT 1',batch+'*');
+          if(previous){
+            if(!previous.creation_request.startsWith(batch+fingerprint+':'))
+              fail('This import form was already used for different rows. Reload Products before importing a new file.');
+            return;
+          }
+          if(get('SELECT id FROM products WHERE creation_request=?',digest(request+':0')))
+            fail('This older import was already processed. Check the drafts before starting another import.');
           for (const [index,product] of products.entries()) {
-            const key=digest(request+':'+index);
-            if (get('SELECT id FROM products WHERE creation_request=?',key)) continue;
+            const key=batch+fingerprint+':'+index;
             const slug=(slugify(product.name).slice(0,100)||'jewellery')+'-'+token().slice(0,12);
             const {lastInsertRowid}=run(`INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,creation_request)
               VALUES (?,?,?,?,?,'draft',0,0,?)`,slug,product.name,product.category,product.money,product.description,key);
@@ -607,7 +626,16 @@ export async function POST(req:NextRequest,{params}:Context) {
             recordOwnerActivity('Change collection to '+target,'product',id);
           }
         });
-        return redirect(origin,'/admin/products?updated=1');
+        const list=new URL('/admin/products',origin);
+        const prior=new URL(back,origin);
+        if(prior.pathname===list.pathname){
+          for(const key of ['q','page']){
+            const value=prior.searchParams.get(key);
+            if(value) list.searchParams.set(key,value.slice(0,100));
+          }
+        }
+        list.searchParams.set('updated','1');
+        return redirect(origin,list.pathname+list.search);
       }
       if (action==='archive-samples') {
         if (!form.has('confirm')) fail('Confirm sample catalogue archiving.');
@@ -644,10 +672,29 @@ export async function POST(req:NextRequest,{params}:Context) {
         });
       } else if (action==='product-video') {
         const id=Number(form.get('id'));
+        const slot=Number(form.get('slot')??1);
+        if(!videoSlots.includes(slot)||form.getAll('slot').length>1) fail('Choose a video position from 1 to 6.');
+        const checkGallery=()=>{
+          if((form.get('galleryRevision')??'0')!==galleryRevision(id))
+            fail('The gallery changed. Refresh and try again.');
+        };
         if (!get('SELECT 1 FROM products WHERE id=?',id)) fail('Product not found.');
-        if (form.has('remove')) {
+        if(form.has('swap')){
+          const other=Number(form.get('swap'));
+          if(!videoSlots.includes(other)||other===slot||form.has('remove')) fail('Choose two different videos.');
+          transaction(()=>{
+            checkGallery();
+            const first=get('SELECT clip FROM video_gallery WHERE product=? AND slot=?',id,slot);
+            const second=get('SELECT clip FROM video_gallery WHERE product=? AND slot=?',id,other);
+            if(!first||!second) fail('The gallery changed. Refresh and try again.');
+            saveClip(id,slot,second.clip);
+            saveClip(id,other,first.clip);
+            recordOwnerActivity('Reorder product videos','product',id);
+          });
+        } else if (form.has('remove')) {
           transaction(() => {
-            if (run('DELETE FROM product_videos WHERE product=?',id).changes) recordOwnerActivity('Remove product video','product',id);
+            checkGallery();
+            if (removeClip(id,slot).changes) recordOwnerActivity('Remove product video','product',id);
           });
         } else {
           const clip=form.get('clip');
@@ -656,7 +703,11 @@ export async function POST(req:NextRequest,{params}:Context) {
           const bytes=new Uint8Array(await (clip as File).arrayBuffer());
           if (!isProductMp4(bytes)) fail('Choose a valid MP4 video. H.264 gives the widest mobile compatibility.');
           transaction(() => {
-            if (run('INSERT INTO product_videos(product,clip) VALUES (?,?) ON CONFLICT(product) DO UPDATE SET clip=excluded.clip',id,bytes).changes) recordOwnerActivity('Upload product video','product',id);
+            checkGallery();
+            if(form.get('replace')!=='1'&&get('SELECT 1 FROM video_gallery WHERE product=? AND slot=?',id,slot))
+              fail('This position already has a video. Confirm replacement or choose another position.');
+            saveClip(id,slot,bytes);
+            recordOwnerActivity('Upload product video','product',id);
           });
         }
       } else if (action==='photo') {

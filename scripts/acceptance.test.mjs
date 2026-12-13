@@ -269,12 +269,32 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const invalidCsv=await send(owner,'/api/admin/import-products',csv(batchCsv+'Invalid fixture,rings,1,Standard,-1,invalid\r\n',randomBytes(32).toString('hex')));
     assert.match(decodeURIComponent(invalidCsv.headers.get('location')),/import record 3/);
     assert.doesNotMatch(await body(owner,'/admin/products?q=CSV'),/139.50/);
-    for (let retry=0;retry<2;retry++)
-      assert.equal(location(await send(owner,'/api/admin/import-products',csv(batchCsv))),'/admin/products');
+    const importPath='/api/admin/import-products';
+    const importFailure=async(form,pattern)=>{
+      const result=await send(owner,importPath,form);
+      assert.equal(result.status,303);
+      assert.match(new URL(result.headers.get('location'),origin).searchParams.get('error'),pattern);
+    };
+    const ambiguousFile=csv(batchCsv);
+    ambiguousFile.append('catalogue',new Blob([batchCsv]),'another.csv');
+    await importFailure(ambiguousFile,/one .xlsx or .csv/);
+    const wrongExtension=csv(batchCsv);
+    wrongExtension.set('catalogue',new Blob([batchCsv]),'wrong.txt');
+    await importFailure(wrongExtension,/one .xlsx or .csv/);
+    await importFailure(csv(Buffer.from([0xff,0xfe,0x01])),/UTF-8 CSV/);
+    await importFailure(csv(batchCsv.replace('name,category','"name,category"')),/import template/);
+    await importFailure(csv(batchCsv.replace('fixture','fixture\0')),/UTF-8 CSV/);
+    await importFailure(csv(csvHeader+'Draft,rings,1,S,0,ok\n'.repeat(201).trimEnd()),/UTF-8 CSV/);
+    assert.equal((await send(shopper,importPath,csv(batchCsv))).status,401);
+    for (const response of await Promise.all([send(owner,importPath,csv(batchCsv)),send(owner,importPath,csv(batchCsv))]))
+      assert.equal(new URL(response.headers.get('location'),origin).search,'?imported=1');
+    await importFailure(csv(batchCsv+'Unwanted draft,rings,1,S,1,extra\r\n'),/different rows/);
+    await importFailure(csv(batchCsv.replace('139.50','200.00')),/different rows/);
     const catalogueExport=await send(owner,'/api/admin/catalogue.csv');
     assert.match(catalogueExport.headers.get('content-type'),/text\/csv/);
     const exported=await catalogueExport.text();
     assert.equal((exported.match(/CSV ""Silver"" fixture/g)||[]).length,1);
+    assert.doesNotMatch(exported,/Unwanted draft/);
     assert.match(exported,/"A description, with a comma","VS-\d+","draft"/);
     assert.equal((await send(shopper,'/api/admin/catalogue.csv')).status,401);
     const supplierPath='/admin/suppliers';
@@ -291,6 +311,9 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(readWorkbook(stockWorkbook)[1][0],'Native workbook fixture');
     const formulaFixture=zipSync({'xl/worksheets/sheet1.xml':strToU8('<worksheet><sheetData><row><c r="C1"><f>1+2</f><v>3</v></c></row></sheetData></worksheet>')});
     assert.throws(()=>readWorkbook(formulaFixture),/Replace formulas/);
+    const badBook=csv(batchCsv);
+    badBook.set('catalogue',new Blob([formulaFixture]),'formula.xlsx');
+    await importFailure(badBook,/without formulas/);
     const importWorkbook=new FormData();
     for (const [key,value] of Object.entries({request:randomBytes(32).toString('hex'),back:'/admin/products',confirm:'1'}))
       importWorkbook.set(key,value);
@@ -339,6 +362,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(updated,/Acceptance side view/);
     await stop();
     await start();
+    const galleryRevision=async()=> (await body(owner,edit)).match(/name="galleryRevision" value="(\d+)"/)[1];
     if (process.env.VARSHA_MP4_FIXTURE) {
       const videoForm=(bytes,name='test-video.mp4')=>{
         const form=new FormData();
@@ -350,6 +374,11 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       const invalidVideo=await send(owner,'/api/admin/product-video',videoForm('This is not MP4.'));
       assert.match(decodeURIComponent(invalidVideo.headers.get('location')),/valid MP4/);
       const video=readFileSync(process.env.VARSHA_MP4_FIXTURE);
+      const audioOnly=Buffer.from(video);
+      assert.ok(audioOnly.indexOf('vide')>0);
+      audioOnly.write('soun',audioOnly.indexOf('vide'));
+      const rejectedAudio=await send(owner,'/api/admin/product-video',videoForm(audioOnly));
+      assert.match(decodeURIComponent(rejectedAudio.headers.get('location')),/valid MP4/);
       const wrongType=videoForm(video);
       wrongType.set('clip',new Blob([video],{type:'text/plain'}),'incorrect.mp4');
       const ambiguous=videoForm(video);
@@ -366,6 +395,31 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       assert.equal(range.status,206);
       assert.equal(range.headers.get('content-range'),'bytes 1-12/'+video.length);
       assert.deepEqual(Buffer.from(await range.arrayBuffer()),video.subarray(1,13));
+      const galleryPath='/api/admin/product-video';
+      const secondClip=Buffer.concat([video,Buffer.from([0,0,0,8,102,114,101,101])]);
+      const extra=videoForm(secondClip);
+      extra.set('slot','2');
+      extra.set('galleryRevision',await galleryRevision());
+      assert.equal((await send(shopper,galleryPath,extra)).status,401);
+      assert.equal(location(await send(owner,galleryPath,extra)),edit);
+      const videoUrl='/api/video/'+id;
+      assert.equal((await send(shopper,videoUrl+'/2')).status,404);
+      assert.equal((await send(owner,videoUrl+'/7')).status,404);
+      assert.equal((await send(owner,videoUrl+'/2/extra')).status,404);
+      assert.deepEqual(Buffer.from(await (await send(owner,videoUrl+'/2')).arrayBuffer()),secondClip);
+      const staleVideo=await send(owner,galleryPath,extra);
+      assert.match(decodeURIComponent(staleVideo.headers.get('location')),/gallery changed/);
+      extra.set('galleryRevision',await galleryRevision());
+      const conflict=await send(owner,galleryPath,extra);
+      assert.match(decodeURIComponent(conflict.headers.get('location')),/already has a video/);
+      const swap={id,slot:'2',swap:'1',back:edit,galleryRevision:await galleryRevision()};
+      assert.equal(location(await send(owner,galleryPath,swap)),edit);
+      assert.deepEqual(Buffer.from(await (await send(owner,videoUrl)).arrayBuffer()),secondClip);
+      assert.deepEqual(Buffer.from(await (await send(owner,videoUrl+'/2')).arrayBuffer()),video);
+      assert.match(decodeURIComponent((await send(owner,galleryPath,swap)).headers.get('location')),/gallery changed/);
+      const invalid=await send(owner,galleryPath,{...swap,swap:'6',galleryRevision:await galleryRevision()});
+      assert.match(decodeURIComponent(invalid.headers.get('location')),/gallery changed/);
+      assert.deepEqual(Buffer.from(await (await send(owner,videoUrl)).arrayBuffer()),secondClip);
     }
     const certFile=upload({id,back:edit},readFileSync('public/catalogue/12.jpg'),'certificate-test.jpg','image/jpeg');
     assert.equal(location(await send(owner,'/api/admin/product-certificate',certFile)),edit);
@@ -406,9 +460,13 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
 
     if (process.env.VARSHA_MP4_FIXTURE) {
       assert.equal((await send(shopper,'/api/video/'+id)).headers.get('content-type'),'video/mp4');
+      assert.equal((await send(shopper,'/api/video/'+id+'/2')).status,200);
       assert.equal((await fetch(origin+'/api/video/'+id,{headers:{range:'bytes=9999999-'}})).status,416);
-      await send(owner,'/api/admin/product-video',{id,remove:'1',back:edit});
+      await send(owner,'/api/admin/product-video',{id,remove:'1',back:edit,galleryRevision:await galleryRevision()});
       assert.equal((await send(shopper,'/api/video/'+id)).status,404);
+      assert.equal((await send(shopper,'/api/video/'+id+'/2')).status,200);
+      await send(owner,'/api/admin/product-video',{id,slot:'2',remove:'1',back:edit,galleryRevision:await galleryRevision()});
+      assert.equal((await send(shopper,'/api/video/'+id+'/2')).status,404);
     }
     const lifecycle=['draft','published','archived','published'];
     for (const status of lifecycle) {
@@ -700,6 +758,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(archived.prepare("SELECT count(*) n FROM products WHERE is_sample=1 AND status='archived'").get().n,sampleCount);
     assert.equal(archived.prepare('SELECT status FROM products WHERE id=?').get(id).status,'published');
     archived.close();
+    await checkLargeCatalogue(env.SHOP_DEMO_DB,path=>body(owner,path));
     const stolen=new Map(owner);
     await send(owner,'/api/admin/logout',{});
     assert.equal(location(await send(stolen,orderPath)),'/admin/login');
@@ -728,4 +787,56 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     await stop();
     rmSync(folder,{recursive:true,force:true});
   }
+});
+
+async function checkLargeCatalogue(filename,read) {
+  const fixture=new DatabaseSync(filename);
+  let sku;
+  try {
+    fixture.exec(`BEGIN;
+      WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<3000)
+      INSERT INTO products(slug,name,category,price,description,status,featured,bestseller)
+      SELECT 'scale-'||n,printf('Scale & Silver %04d',n),'rings',10000,'Fixture','draft',0,0 FROM seq;
+      INSERT INTO variants(product,size,stock) SELECT id,'Standard',1 FROM products WHERE slug LIKE 'scale-%';
+      COMMIT;`);
+    sku=fixture.prepare("SELECT sku FROM products WHERE slug='scale-1'").get().sku;
+  } finally {fixture.close();}
+  const prefix='/admin/products?q='+encodeURIComponent('Scale & Silver');
+  const measured=async path=>{
+    const start=performance.now();
+    const html=await read(path);
+    console.log('Catalogue probe',path,Math.round(performance.now()-start),'ms',Buffer.byteLength(html),'bytes');
+    return html;
+  };
+  const first=await measured(prefix);
+  const exact=await measured('/admin/products?q='+encodeURIComponent(sku));
+  assert.ok(exact.includes('Scale &amp; Silver 0001'));
+  const names=html=>[...html.matchAll(/>Scale &amp; Silver (\d{4})<\/a>/g)].map(match=>match[1]);
+  assert.equal(names(first).length,100);
+  assert.equal(names(first)[0],'3000');
+  assert.ok(Buffer.byteLength(first)<500000);
+  const next=first.match(/href="([^"]+)">Next page<\/a>/)?.[1].replaceAll('&amp;','&');
+  assert.ok(next?.startsWith('/admin/products?'));
+  const second=await read(next);
+  assert.equal(names(second)[0],'2900');
+  assert.equal(new Set([...names(first),...names(second)]).size,200);
+  assert.match(second,/Previous page/);
+  const last=await measured(prefix+'&page=30');
+  assert.equal(names(last).at(-1),'0001');
+  assert.doesNotMatch(last,/>Next page<\/a>/);
+  assert.deepEqual(names(await read(prefix+'&page=99999')),names(last));
+  assert.deepEqual(names(await read(prefix+'&page=-1')),names(first));
+}
+
+test('catalogue workbook keeps Gujarati text and rejects conflicting cells and invalid references',()=>{
+  const book=(xml,strings='')=>zipSync({
+    'xl/worksheets/sheet1.xml':strToU8('<worksheet><sheetData>'+xml+'</sheetData></worksheet>'),
+    'xl/sharedStrings.xml':strToU8('<sst><si><t>'+strings+'</t></si></sst>')
+  });
+  assert.deepEqual(readWorkbook(book('<row r="2"><c r="A2" t="s"><v>0</v></c><c r="F2" t="inlineStr"><is><t>Silver</t><t> ring</t></is></c></row>','વીંટી')),
+    [['વીંટી','','','','','Silver ring']]);
+  for(const xml of ['<c r="A1"><v>1</v></c><c r="A1"><v>2</v></c>',
+    '<c r="A2"><v>1</v></c>','<c r="A1" t="s"><v></v></c>',
+    '<c r="A1" t="s"><v>3</v></c>','<c r="A1"><v>1</v><v>2</v></c>'])
+    assert.throws(()=>readWorkbook(book('<row r="1">'+xml+'</row>')));
 });

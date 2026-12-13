@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { unzipSync, strFromU8 } from 'fflate';
+import sharp from 'sharp';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -237,7 +238,14 @@ try {
   assert.equal(await page.getByLabel('Product name',{exact:true}).inputValue(),'Browser camera flow fixture');
   await page.getByLabel('Fixed price in INR').fill('1299.50');
   await page.getByLabel('Variants and stock').fill('Standard | 4');
-  await page.getByLabel('Choose from gallery').setInputFiles(fixture ? [fixture,'public/catalogue/8.jpg'] : ['public/catalogue/8.jpg','public/catalogue/9.jpg']);
+  const chartPath=join(folder,'colour-chart.jpg');
+  const patches=[[55,62,74],[180,184,190],[209,162,94],[235,230,225]];
+  const pixels=Buffer.alloc(1600*1000*3);
+  const strip=Buffer.alloc(1600*3);
+  patches.forEach((rgb,index)=>strip.fill(Buffer.from(rgb),index*1200,(index+1)*1200));
+  pixels.fill(strip);
+  await sharp(pixels,{raw:{width:1600,height:1000,channels:3}}).jpeg({quality:100}).toFile(chartPath);
+  await page.getByLabel('Choose from gallery').setInputFiles([fixture||'public/catalogue/8.jpg',chartPath]);
   await page.getByRole('button',{name:'Rotate',exact:true}).nth(1).waitFor();
   await page.getByRole('button',{name:'Rotate',exact:true}).first().click();
   await page.getByRole('button',{name:'Rotate',exact:true}).first().locator('xpath=..').locator('button:enabled').first().waitFor();
@@ -283,9 +291,13 @@ try {
   await priceField.fill(priorPrice);
   assert.equal(await guardActive(),false);
   if (process.env.VARSHA_MP4_FIXTURE) {
-    await page.getByLabel('Upload or replace MP4').setInputFiles(process.env.VARSHA_MP4_FIXTURE);
-    await Promise.all([page.waitForResponse(response=>response.url().endsWith('/api/admin/product-video')&&response.status()===303),
-      page.getByRole('button',{name:'Save video'}).click()]);
+    for(const slot of [1,2]){
+      assert.equal(await page.getByLabel('Video position').inputValue(),String(slot));
+      await page.getByLabel('Upload or replace MP4').setInputFiles(process.env.VARSHA_MP4_FIXTURE);
+      await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Save video'}).click()]);
+      assert.equal(await page.locator('video.product-video').count(),slot);
+    }
+    await Promise.all([page.waitForNavigation(),page.getByRole('button',{name:'Move video 2 earlier'}).click()]);
   }
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('varsha.new-product.description')),null);
   await page.locator('select[name=status]').selectOption('published');
@@ -369,19 +381,58 @@ try {
   }
   if (process.env.VARSHA_MP4_FIXTURE) {
     await page.goto(origin+'/products/browser-camera-flow-fixture');
-    const player=page.locator('video.product-video');
-    await player.evaluate(async video=>{
-      video.muted=true;
-      await video.play();
-    });
-    assert.ok(await player.evaluate(video=>video.videoWidth>0&&video.duration>0&&!video.paused));
+    const players=page.locator('video.product-video');
+    assert.equal(await players.count(),2);
+    for(const player of await players.all()){
+      assert.ok(await player.evaluate(async video=>{
+        video.muted=true;
+        await video.play();
+        const playable=video.videoWidth>0&&video.duration>0&&!video.paused;
+        video.pause();
+        return playable;
+      }));
+    }
   }
   await page.setViewportSize({width:390,height:844});
   await page.goto(origin+'/products/browser-camera-flow-fixture');
   await page.waitForLoadState('networkidle');
   const zoom=page.locator('a[aria-label^="View larger"]').first();
   await zoom.click();
-  await page.locator('dialog.gallery-dialog[open]').waitFor({timeout:5000});
+  const gallery=page.locator('dialog.gallery-dialog[open]');
+  await gallery.waitFor({timeout:5000});
+  await page.keyboard.press('ArrowRight');
+  await gallery.getByText('2 / 2',{exact:true}).waitFor({timeout:5000});
+  const detail=gallery.locator('.gallery-viewport img');
+  await detail.evaluate(img=>img.decode());
+  const detailUrl=await detail.getAttribute('src');
+  assert.match(detailUrl,/^\/api\/photo\/\d+$/);
+  const full=await page.request.get(origin+detailUrl);
+  const chart=sharp(await full.body());
+  const decoded=await chart.removeAlpha().raw().toBuffer({resolveWithObject:true});
+  assert.equal(decoded.info.width,1600);
+  assert.equal(decoded.info.height,1000);
+  const deviations=patches.map((rgb,i)=>Math.max(...rgb.map((v,c)=>Math.abs(decoded.data[(500*1600+200+i*400)*3+c]-v))));
+  console.log('Maximum RGB deviations at four chart centres',deviations);
+  assert.ok(deviations.every(value=>value<=8));
+  const thumbnail=await page.request.get(origin+detailUrl+'/thumb');
+  assert.equal((await sharp(await thumbnail.body()).metadata()).width,480);
+  for(const width of [320,390,768]){
+    await page.setViewportSize({width,height:700});
+    await gallery.getByRole('button',{name:'View actual size'}).tap();
+    await gallery.getByRole('button',{name:'Fit to screen'}).waitFor();
+    assert.ok(await detail.evaluate(img=>{
+      const box=img.parentElement;
+      return img.clientWidth===img.naturalWidth&&box.scrollLeft>0&&box.scrollTop>0&&box===document.activeElement;
+    }));
+    await gallery.getByRole('button',{name:'Fit to screen'}).tap();
+    await gallery.getByRole('button',{name:'View actual size'}).waitFor();
+    assert.ok(await detail.evaluate(img=>img.clientWidth<=img.parentElement.clientWidth&&img.clientHeight<=img.parentElement.clientHeight));
+  }
+  await page.setViewportSize({width:390,height:844});
+  await gallery.getByRole('button',{name:'View actual size'}).click();
+  await gallery.getByRole('button',{name:'Previous'}).click();
+  await gallery.getByText('1 / 2',{exact:true}).waitFor();
+  assert.ok(await gallery.getByRole('button',{name:'View actual size'}).isVisible());
   await page.keyboard.press('Escape');
   await page.locator('dialog.gallery-dialog').waitFor({state:'hidden'});
   assert.equal(await zoom.evaluate(node=>node===document.activeElement),true);

@@ -6,6 +6,41 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 const snapshot=process.env.VARSHA_V20_SNAPSHOT
+test('upgrade a schema 22 video fixture and back up both gallery positions',async t=>{
+  const dir=mkdtempSync(join('data','gallery-upgrade-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file=join(dir,'fixture.sqlite')
+  const env={...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'disabled'}
+  const prior=new DatabaseSync(file)
+  try {
+    prior.exec(`CREATE TABLE products(id INTEGER PRIMARY KEY);
+      CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+      CREATE TABLE product_videos(product INTEGER PRIMARY KEY REFERENCES products(id),clip BLOB NOT NULL);
+      INSERT INTO products VALUES (1);
+      INSERT INTO settings VALUES ('hours','Keep unchanged');
+      INSERT INTO product_videos VALUES (1,x'010203');
+      PRAGMA user_version=22;`)
+  } finally {prior.close()}
+  const migrate=()=>execFileSync(process.execPath,['scripts/shop.mjs','migrate'],{env})
+  migrate()
+  const upgraded=new DatabaseSync(file)
+  const saved=join(dir,'copy.sqlite')
+  try {
+    upgraded.exec("INSERT INTO additional_product_videos VALUES (1,2,x'040506')")
+    await backup(upgraded,saved)
+  } finally {upgraded.close()}
+  migrate()
+  for(const path of [file,saved]){
+    const db=new DatabaseSync(path,{readOnly:true})
+    try {
+      assert.equal(db.prepare('PRAGMA user_version').get().user_version,23)
+      assert.equal(db.prepare('SELECT value FROM settings').get().value,'Keep unchanged')
+      assert.deepEqual(db.prepare('SELECT hex(clip) AS clip FROM video_gallery ORDER BY slot').all().map(row=>row.clip),['010203','040506'])
+      assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+      assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+    } finally {db.close()}
+  }
+})
 for(const source of [null,...(snapshot?[snapshot]:[])]) {
   test(source?'restore schema 20 and preserve old columns':'initialize empty shop and repeat migration',async t=>{
     const folder=mkdtempSync(join('data','migration-check-'))
@@ -32,7 +67,7 @@ for(const source of [null,...(snapshot?[snapshot]:[])]) {
       execFileSync(process.execPath,['scripts/shop.mjs','migrate'],{env:{...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'disabled'}})
       const db=new DatabaseSync(file,{readOnly:true})
       try{
-        assert.equal(db.prepare('pragma user_version').get().user_version,22)
+        assert.equal(db.prepare('pragma user_version').get().user_version,23)
         assert.equal(db.prepare('pragma integrity_check').get().integrity_check,'ok')
         assert.equal(db.prepare('pragma foreign_key_check').all().length,0)
         const current=db.prepare('select name,sql from sqlite_master order by name').all()

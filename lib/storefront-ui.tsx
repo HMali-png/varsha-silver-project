@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Icon } from './icon';
 
 function isPlainClick(event: MouseEvent<HTMLElement>) {
@@ -80,6 +80,22 @@ type ProductImage = { id: number; src: string; thumb?: string; alt: string };
 export function ProductGallery({ images }: { images: ProductImage[] }) {
   const { dialog, titleId, open, restoreFocus } = useShopDialog();
   const [selected, setSelected] = useState(0);
+  const [actualSize,setActualSize]=useState(false);
+  const viewport=useRef<HTMLDivElement>(null);
+  const center=()=>{
+    const box=viewport.current;
+    if(box) box.scrollTo((box.scrollWidth-box.clientWidth)/2,(box.scrollHeight-box.clientHeight)/2);
+  };
+  useEffect(()=>{
+    if(actualSize){
+      center();
+      viewport.current?.focus({preventScroll:true});
+    }
+  },[actualSize]);
+  function step(delta:number){
+    setActualSize(false);
+    setSelected(index=>(index+delta+images.length)%images.length);
+  }
   const main = images[selected];
   if (!main) return <div className="no-photo">Photo coming soon</div>;
 
@@ -96,13 +112,27 @@ export function ProductGallery({ images }: { images: ProductImage[] }) {
         <img src={image.thumb ?? image.src} alt={image.alt} width="80" height="80" loading="lazy"/>
       </a>)}
     </div>}
-    <dialog className="shop-dialog gallery-dialog" ref={dialog} aria-labelledby={titleId} onClose={restoreFocus}>
+    <dialog className="shop-dialog gallery-dialog" ref={dialog} aria-labelledby={titleId}
+      onClose={()=>{setActualSize(false);restoreFocus();}}
+      onKeyDown={event=>{
+        if(actualSize||images.length<2||event.altKey||event.metaKey||event.ctrlKey) return;
+        if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+          event.preventDefault();
+          step(event.key==='ArrowLeft'?-1:1);
+        }
+      }}>
       <DialogHeader title="Product photos" titleId={titleId}/>
-      <img src={main.src} alt={main.alt} loading="lazy"/>
+      <div className="gallery-viewport" ref={viewport} data-actual={actualSize}
+        tabIndex={actualSize?0:-1} role="region" aria-label={actualSize?'Full size photo. Scroll to see details.':'Photo preview'}>
+        <img src={main.src} alt={main.alt} loading="lazy" onLoad={actualSize?center:undefined}/>
+      </div>
+      <button type="button" className="outline" onClick={()=>setActualSize(value=>!value)}>
+        {actualSize?'Fit to screen':'View actual size'}
+      </button>
       {images.length > 1 && <div className="gallery-controls">
-        <button type="button" className="outline" onClick={() => setSelected((selected + images.length - 1) % images.length)}>Previous</button>
+        <button type="button" className="outline" onClick={() => step(-1)}>Previous</button>
         <span aria-live="polite">{selected + 1} / {images.length}</span>
-        <button type="button" className="outline" onClick={() => setSelected((selected + 1) % images.length)}>Next</button>
+        <button type="button" className="outline" onClick={() => step(1)}>Next</button>
       </div>}
     </dialog>
   </>;

@@ -11,6 +11,7 @@ import { Brand } from './brand';
 import { Icon } from './icon';
 import { ProductEditGuard, ProductPhotoPicker } from './deferred-forms';
 import { AdminConnection,AdminMenu } from './admin-connection';
+import { galleryRevision,gallerySlots,videoPath,videoSlots } from './video-gallery';
 
 type Query = Record<string,string|undefined>;
 const statuses = ['pending','confirmed','processing','packed','shipped','delivered','cancelled'];
@@ -152,14 +153,7 @@ function ProductEditor({keyValue}:{keyValue:string}) {
         <div className="inline"><button>Save certificate</button><button className="outline" name="remove" value="1">Remove certificate</button></div>
       </form>
     </section>}
-    {product&&<section><h2>Product video</h2>
-      {get('SELECT 1 FROM product_videos WHERE product=?',product.id)&&<video className="product-video" controls playsInline preload="metadata" src={'/api/video/'+product.id}/>}
-      <form className="panel inline" method="post" action="/api/admin/product-video" encType="multipart/form-data">
-        {hidden(path,product.id)}<label>Upload or replace MP4<input name="clip" type="file" accept="video/mp4,.mp4"/></label>
-        <button>Save video</button><button className="outline" name="remove" value="1">Remove video</button>
-        <small>Choose a short MP4 under 6 MB. Use H.264 for broad device compatibility.</small>
-      </form>
-    </section>}
+    {product&&<VideoEditor product={product.id} path={path}/>}
     {product && <section><h2>Product photos</h2><p>Lower positions appear first after the cover image.</p>
       <div className="photo-admin">{productPhotos.map(photo=><form className="panel stack" key={photo.id} action="/api/admin/photo" method="post">
         {hidden(path,product.id)}<input type="hidden" name="photo" value={photo.id}/>
@@ -255,6 +249,39 @@ function StockAudit({q}:{q:Query}) {
     {rows.length>50&&<a className="button outline" href={'/admin/inventory?audit=1&before='+rows[49].id}>Older variants</a>}
   </>;
 }
+function VideoEditor({product,path}:{product:number;path:string}) {
+  const slots=gallerySlots(product);
+  const identity=<>{hidden(path,product)}<input type="hidden" name="galleryRevision" value={galleryRevision(product)}/></>;
+  const available=videoSlots.find(slot=>!slots.includes(slot));
+  return <section><h2>Product videos ({slots.length}/{videoSlots.length})</h2>
+    <p>Videos appear in position order. Upload one MP4 at a time, up to 6 MB each. H.264 works on most phones.</p>
+    {slots.map((slot,index)=><div key={slot} className="panel">
+      <h3>Position {slot}</h3>
+      <video className="product-video" controls playsInline preload="metadata" aria-label={'Video '+slot} src={videoPath(product,slot)}/>
+      {index>0&&<form method="post" action="/api/admin/product-video">
+        {identity}<input type="hidden" name="slot" value={slot}/>
+        <button className="outline" name="swap" value={slots[index-1]}>Move video {slot} earlier</button>
+      </form>}
+      <details><summary>Remove video {slot}</summary>
+        <form method="post" action="/api/admin/product-video">
+          {identity}<input type="hidden" name="slot" value={slot}/>
+          <button name="remove" value="1">Confirm removal of video {slot}</button>
+        </form>
+      </details>
+    </div>)}
+    <form className="panel inline" method="post" action="/api/admin/product-video" encType="multipart/form-data">
+      {identity}
+      <label>Video position<select name="slot" defaultValue={available??''} required>
+        <option value="" disabled>Choose a position</option>
+        {videoSlots.map(slot=><option key={slot} value={slot}>{slot} · {slots.includes(slot)?'Occupied':'Empty'}</option>)}
+      </select></label>
+      <label>Upload or replace MP4<input name="clip" type="file" required accept="video/mp4,.mp4"/></label>
+      {!!slots.length&&<label className="check"><input type="checkbox" name="replace" value="1"/>Replace the video if this position is occupied</label>}
+      <button>Save video</button>
+    </form>
+  </section>;
+}
+
 function Inventory({q}:{q:Query}) {
   if(q.audit==='1'||q.history!==undefined) return <StockAudit q={q}/>;
   const suppliers=all('SELECT id,name FROM suppliers ORDER BY name');
@@ -530,11 +557,23 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   else if (page==='products'&&id) content=<ProductEditor keyValue={id}/>;
   else if (page==='products') {
     const query=q.q?.trim().slice(0,100)||'';
-    const products=all(`SELECT id,name,price,status,sku,is_sample,collection,description,
+    const filter=query?'WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0':'';
+    const params=query?[query,query]:[];
+    const total=Number(get('SELECT count(*) AS n FROM products '+filter,...params)?.n??0);
+    const limit=100;
+    const lastPage=Math.max(1,Math.ceil(total/limit));
+    const pageNumber=Math.min(lastPage,/^[1-9]\d{0,8}$/.test(q.page??'')?Number(q.page):1);
+    const offset=(pageNumber-1)*limit;
+    const listPath=(n:number)=>{
+      const search=new URLSearchParams();
+      if(query) search.set('q',query);
+      if(n>1) search.set('page',String(n));
+      return '/admin/products'+(search.size?'?'+search:'');
+    };
+    const products=all(`SELECT id,name,price,status,sku,is_sample,collection,length(trim(description))>0 AS has_description,
       EXISTS(SELECT 1 FROM photos WHERE product=p.id) AS has_photo,
       EXISTS(SELECT 1 FROM variants WHERE product=p.id AND active=1) AS has_size
-      FROM products p WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0 ORDER BY id DESC`,
-      query,query);
+      FROM products p ${filter} ORDER BY id DESC LIMIT ? OFFSET ?`,...params,limit,offset);
     content=<><div className="split"><h1>Products</h1><a className="button" href="/admin/products/new">Add product</a></div>
     {q.imported==='1'&&<p role="status">Imported products saved as drafts.</p>}
     <details><summary>Import or export catalogue</summary>
@@ -549,13 +588,15 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
       </form>
     </details>
     {q.archived==='1'&&<p role="status">Published sample products archived.</p>}
-    <form className="panel inline" action="/admin/products"><label>Find product<input name="q" defaultValue={q.q} maxLength={100}/></label><button>Search</button></form>
+    <form className="panel inline" action="/admin/products"><label>Find product<input name="q" defaultValue={query} maxLength={100}/></label><button>Search</button>
+      {query&&total>0&&<a href="/admin/products">Clear search</a>}</form>
+    {total>0&&<p role="status">Showing {offset+1}–{offset+products.length} of {total} products</p>}
     <details><summary>Archive published sample products</summary><form className="panel inline" action="/api/admin/archive-samples" method="post">{hidden('/admin/products')}<label className="check"><input type="checkbox" name="confirm" required/>Archive all published samples</label><button>Confirm archive</button></form></details>
     {!products.length?<p className="panel" role="status">{query?
       <>No matching products. Try a different name or SKU. <a href="/admin/products">Clear search</a></>:
       <>No products yet. <a href="/admin/products/new">Create your first product</a></>}</p>:
     <form action="/api/admin/bulk-collection" method="post">
-      {hidden('/admin/products')}
+      {hidden(listPath(pageNumber))}
       {q.updated==='1'&&<p role="status">Collection changes saved.</p>}
       <details><summary>Change collection for selected products</summary>
         <div className="panel inline">
@@ -567,7 +608,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
         </div>
       </details>
       <div className="list">{products.map(row=>{
-          const missing=[!row.has_photo&&'photo',!row.description.trim()&&'description',!row.has_size&&'variant'].filter(Boolean);
+          const missing=[!row.has_photo&&'photo',!row.has_description&&'description',!row.has_size&&'variant'].filter(Boolean);
           return <article key={row.id}>
             <label className="check"><input type="checkbox" name="item" value={row.id+':'+(row.collection||'none')} aria-label={'Select '+row.sku}/>{row.sku}</label>
             <a href={'/admin/products/'+row.id}>{row.name}</a>
@@ -575,7 +616,12 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
             <small>{missing.length?'Missing: '+missing.join(', '):'Photo, description and variant added'}</small>
           </article>;
         })}</div>
-    </form>}</>;
+    </form>}
+    {lastPage>1&&<nav className="inline" aria-label="Catalogue pages">
+      {pageNumber>1&&<a className="button outline" href={listPath(pageNumber-1)}>Previous page</a>}
+      <span>Page {pageNumber} of {lastPage}</span>
+      {pageNumber<lastPage&&<a className="button outline" href={listPath(pageNumber+1)}>Next page</a>}
+    </nav>}</>;
   }
   else if (page==='categories') content=<><h1>Categories</h1><form className="panel inline" method="post" action="/api/admin/category">{hidden('/admin/categories')}<label>New category<input required name="name"/></label><button>Add category</button></form>
     <div className="list">{categories().map(row=><form className="panel inline" method="post" action="/api/admin/category" key={row.slug}>{hidden('/admin/categories')}<input type="hidden" name="slug" value={row.slug}/><label>Category name<input required name="name" defaultValue={row.name}/></label><button>Save</button></form>)}</div></>;
