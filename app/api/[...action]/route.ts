@@ -241,6 +241,20 @@ export async function POST(req:NextRequest,{params}:Context) {
     const form = await boundedForm(req);
     back = safePath(clean(form,'back'),'/');
     if (group==='admin') {
+      if (['receive-stock','damaged-stock','quick-stock','order-adjustment'].includes(action)) {
+        const seen=new Set<string>();
+        for(const [key,value] of form.entries()){
+          const max=key==='reason'&&action==='damaged-stock'?250:300;
+          if(seen.has(key) || typeof value!=='string' || value.length>max)
+            return fail('Submit each stock field once and check its length.');
+          seen.add(key);
+          if(['confirm','restock'].includes(key) && !['1','on'].includes(value))
+            fail('Review the confirmation and stock options.');
+          if(['id','line','variant','supplier','quantity','replacement'].includes(key) &&
+              !(key==='replacement' && value==='') && (!/^[1-9]\d*$/.test(value)||!Number.isSafeInteger(Number(value))))
+            fail('Review the selected item and quantity.');
+        }
+      }
       if (action==='login') {
         back='/admin/login';
         const email=clean(form,'email').toLowerCase();

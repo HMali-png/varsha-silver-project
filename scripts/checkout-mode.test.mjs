@@ -705,7 +705,13 @@ test('parallel stock receipts, order retries and private responses with checkout
     assert.match(res.headers.get('cache-control'),/no-store/);
     return new URL(res.headers.get('location')).searchParams.get('error');
   };
-  const start=performance.now();
+  for(const change of [{confirm:'0'},{quantity:'1e1'},{reference:'x'.repeat(301)},{supplier:'1.0'}])
+    assert.ok(errorOf(await a(path,{...receipt,...change})));
+  const ambiguous=new URLSearchParams(receipt);
+  ambiguous.append('quantity','4');
+  assert.match(errorOf(await a(path,ambiguous)),/once/);
+  assert.equal(db.prepare('SELECT count(*) n FROM stock_purchases').get().n,0);
+  const lockedAt=performance.now();
   db.exec('BEGIN IMMEDIATE');
   let pending;
   const reader=new DatabaseSync(env.SHOP_DB,{readOnly:true});
@@ -727,7 +733,7 @@ test('parallel stock receipts, order retries and private responses with checkout
     assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
     assert.deepEqual(restored.prepare('PRAGMA foreign_key_check').all(),[]);
   } finally {restored.close();}
-  t.diagnostic('12 writes across two servers including 150ms lock: '+Math.round(performance.now()-start)+'ms');
+  t.diagnostic('12 writes across two servers including 150ms lock: '+Math.round(performance.now()-lockedAt)+'ms');
   for(const change of [{quantity:3},{unitCost:'20'},{reference:'new'},{variant:99999},{supplier:99999}])
     assert.match(errorOf(await a(path,{...receipt,...change})),/different details/);
   assert.equal(db.prepare('SELECT count(*) n FROM stock_purchases').get().n,7);
