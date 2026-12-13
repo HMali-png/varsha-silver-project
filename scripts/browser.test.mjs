@@ -238,15 +238,30 @@ try {
   assert.equal(await page.getByLabel('Product name',{exact:true}).inputValue(),'Browser camera flow fixture');
   await page.getByLabel('Fixed price in INR').fill('1299.50');
   await page.getByLabel('Variants and stock').fill('Standard | 4');
-  const chartPath=join(folder,'colour-chart.jpg');
+  const chartPath=join(folder,'colour-chart.png');
   const patches=[[55,62,74],[180,184,190],[209,162,94],[235,230,225]];
   const pixels=Buffer.alloc(1600*1000*3);
   const strip=Buffer.alloc(1600*3);
   patches.forEach((rgb,index)=>strip.fill(Buffer.from(rgb),index*1200,(index+1)*1200));
   pixels.fill(strip);
-  await sharp(pixels,{raw:{width:1600,height:1000,channels:3}}).jpeg({quality:100}).toFile(chartPath);
+  const green=Buffer.from([5,205,12]);
+  for(let y=0;y<1000;y++){
+    const row=pixels.subarray(4800*y,4800*(y+1));
+    if(y<100||y>=900) row.fill(green);
+    else {row.fill(green,0,300);row.fill(green,4500);}
+  }
+  for(let y=40;y<100;y++) pixels.fill(245,(1600*y+500)*3,(1600*y+501)*3);
+  green.copy(pixels,(1600*400+400)*3);
+  await sharp(pixels,{raw:{width:1600,height:1000,channels:3}}).png().toFile(chartPath);
   await page.getByLabel('Choose from gallery').setInputFiles([fixture||'public/catalogue/8.jpg',chartPath]);
   await page.getByRole('button',{name:'Rotate',exact:true}).nth(1).waitFor();
+  const cutout=page.getByRole('button',{name:'Remove green screen',exact:true});
+  await cutout.first().click();
+  await page.getByText(/Photo unchanged/).waitFor({timeout:5000});
+  await cutout.nth(1).click();
+  await page.getByRole('button',{name:'Restore background'}).click();
+  await cutout.nth(1).click();
+  await page.getByRole('link',{name:'Inspect full size'}).waitFor();
   await page.getByRole('button',{name:'Rotate',exact:true}).first().click();
   await page.getByRole('button',{name:'Rotate',exact:true}).first().locator('xpath=..').locator('button:enabled').first().waitFor();
   await page.getByRole('button',{name:'Square crop',exact:true}).first().click();
@@ -408,6 +423,14 @@ try {
   assert.match(detailUrl,/^\/api\/photo\/\d+$/);
   const full=await page.request.get(origin+detailUrl);
   const chart=sharp(await full.body());
+  const rgba=await chart.clone().ensureAlpha().raw().toBuffer();
+  const alpha=(x,y)=>rgba[(1600*y+x)*4+3];
+  assert.equal(alpha(0,0),0);
+  assert.equal(alpha(499,60),0);
+  assert.equal(alpha(500,60),255);
+  assert.equal(alpha(501,60),0);
+  assert.equal(alpha(400,400),255);
+  console.log('Exterior transparency, single-pixel highlight and enclosed green detail passed after upload');
   const decoded=await chart.removeAlpha().raw().toBuffer({resolveWithObject:true});
   assert.equal(decoded.info.width,1600);
   assert.equal(decoded.info.height,1000);
@@ -511,7 +534,7 @@ try {
   await page.locator('.adminmain').waitFor({timeout:2500});
   await page.waitForURL(origin+'/admin/login',{timeout:8000});
   assert.deepEqual(pageErrors,[]);
-  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + JPEG':'JPEG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, '+(process.env.VARSHA_MP4_FIXTURE?'MP4 playback, ':'')+'and 96 viewport checks passed.');
+  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + PNG':'JPEG + PNG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, '+(process.env.VARSHA_MP4_FIXTURE?'MP4 playback, ':'')+'and 96 viewport checks passed.');
 } finally {
   if (browser) await browser.close();
   if (server && server.exitCode===null) {

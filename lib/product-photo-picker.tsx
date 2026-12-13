@@ -42,11 +42,45 @@ export function ProductEditGuard() {
   return <span ref={marker} role="status" className="wide" hidden={!dirty}>Unsaved product changes. Save before leaving.</span>;
 }
 
-type Selection = { original: File; file: File; url: string; turns: number; square: boolean };
+type Selection = { original: File; file: File; url: string; turns: number; square: boolean; cutout:boolean };
 const maxFiles = 8;
 const batchLimit = 6_000_000;
 
-async function preparePhoto(original: File, turns = 0, square = false): Promise<Selection> {
+class UnsuitableBackdrop extends Error {}
+
+// Restrict the edit to a continuous, uniform green screen around all four sides.
+function clearBackdrop(context:CanvasRenderingContext2D,width:number,height:number) {
+  const pixels=context.getImageData(0,0,width,height);
+  const {data}=pixels;
+  const total=width*height;
+  const [r,g,b]=data;
+  if (width<32 || height<32 || g<120 || g-Math.max(r,b)<90) throw new UnsuitableBackdrop();
+  const queue=new Uint32Array(total);
+  let end=0;
+  function visit(index:number){
+    const i=index*4;
+    if (!data[i+3] || Math.abs(data[i]-r)>35 || Math.abs(data[i+1]-g)>35 ||
+        Math.abs(data[i+2]-b)>35 || data[i+1]-Math.max(data[i],data[i+2])<75) return;
+    data[i+3]=0;
+    queue[end++]=index;
+  }
+  visit(0);
+  for(let at=0;at<end;at++){
+    const i=queue[at];
+    if(i>=width) visit(i-width);
+    if(i+width<total) visit(i+width);
+    if(i%width) visit(i-1);
+    if(i%width!==width-1) visit(i+1);
+  }
+  if(end<total*.1 || end>total*.998) throw new UnsuitableBackdrop();
+  for(let x=0;x<width;x++)
+    if(data[x*4+3]||data[(total-width+x)*4+3]) throw new UnsuitableBackdrop();
+  for(let y=0;y<height;y++)
+    if(data[y*width*4+3]||data[(y+1)*width*4-1]) throw new UnsuitableBackdrop();
+  context.putImageData(pixels,0,0);
+}
+
+async function preparePhoto(original: File, turns = 0, square = false, cutout=false): Promise<Selection> {
   if (original.size > 25_000_000) throw new Error('Choose a photo under 25 MB.');
   let source = URL.createObjectURL(original);
   try {
@@ -79,14 +113,16 @@ async function preparePhoto(original: File, turns = 0, square = false): Promise<
     context.fillRect(-outputWidth / 2, -outputHeight / 2, outputWidth, outputHeight);
     context.drawImage(image, (image.naturalWidth - width) / 2, (image.naturalHeight - height) / 2,
       width, height, -outputWidth / 2, -outputHeight / 2, outputWidth, outputHeight);
+    if(cutout) clearBackdrop(context,canvas.width,canvas.height);
     let blob: Blob | null = null;
     for (const quality of [.88, .75, .6, .45]) {
-      blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+      blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, cutout?'image/webp':'image/jpeg', quality));
       if (blob && blob.size <= batchLimit / maxFiles) break;
     }
     if (!blob || blob.size > batchLimit / maxFiles) throw new Error('Choose a smaller photo.');
-    const file = new File([blob], original.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
-    return { original, file, url: URL.createObjectURL(file), turns, square };
+    const extension=blob.type==='image/webp'?'.webp':blob.type==='image/png'?'.png':'.jpg';
+    const file = new File([blob], original.name.replace(/\.[^.]+$/, '') + extension, { type: blob.type });
+    return { original, file, url: URL.createObjectURL(file), turns, square, cutout };
   } finally {
     URL.revokeObjectURL(source);
   }
@@ -230,19 +266,20 @@ export function ProductPhotoPicker({single=false,newProduct=false}:{single?:bool
     setBusy(false);
   }
 
-  async function edit(index: number, rotate: boolean) {
+  async function edit(index: number, action:'rotate'|'crop'|'backdrop') {
     if (preparing.current || upload.current) return;
     const photo = selections.current[index];
     preparing.current = true;
     setBusy(true);
     try {
-      const next = await preparePhoto(photo.original, rotate ? (photo.turns + 1) % 4 : photo.turns, rotate ? photo.square : !photo.square);
+      const next = await preparePhoto(photo.original, action==='rotate' ? (photo.turns + 1) % 4 : photo.turns,
+        action==='crop' ? !photo.square : photo.square,action==='backdrop'?!photo.cutout:photo.cutout);
       URL.revokeObjectURL(photo.url);
       selections.current = selections.current.map((item, position) => position === index ? next : item);
       setPhotos(selections.current);
       setMessage('');
-    } catch {
-      setMessage('This photo could not be edited.');
+    } catch (cause) {
+      setMessage(cause instanceof UnsuitableBackdrop?'Use an even bright green background with space on all sides. Photo unchanged.':'This photo could not be edited.');
     } finally {
       preparing.current = false;
       setBusy(false);
@@ -268,11 +305,14 @@ export function ProductPhotoPicker({single=false,newProduct=false}:{single?:bool
     {busy && <p role="status">Preparing photos…</p>}
     {progress !== null && <label>{progress === 100 ? 'Saving product photos…' : 'Uploading photos'}<progress value={progress} max={100}/></label>}
     {message && <p role="status">{message}</p>}
-    {photos.length > 0 && <div className="photo-admin">{photos.map(({ file, url, square }, index) => <div key={url} className="stack">
+    {photos.length>0&&<small>Green screen removes only the outer green area. Avoid green stones or reflections. Check edges before saving. Keep the original on your device.</small>}
+    {photos.length > 0 && <div className="photo-admin">{photos.map(({ file, url, square, cutout }, index) => <div key={url} className="stack">
       <img src={url} alt={file.name} width={160} height={120}/>
       <div className="inline">
-        <button type="button" className="outline" onClick={() => edit(index, true)} disabled={disabled}>Rotate</button>
-        <button type="button" className="outline" onClick={() => edit(index, false)} disabled={disabled}>{square ? 'Undo crop' : 'Square crop'}</button>
+        <button type="button" className="outline" onClick={() => edit(index,'rotate')} disabled={disabled}>Rotate</button>
+        <button type="button" className="outline" onClick={() => edit(index,'crop')} disabled={disabled}>{square ? 'Undo crop' : 'Square crop'}</button>
+        <button type="button" className="outline" onClick={() => edit(index,'backdrop')} disabled={disabled}>{cutout?'Restore background':'Remove green screen'}</button>
+        {cutout&&<a href={url} target="_blank" rel="noreferrer">Inspect full size</a>}
         <button type="button" className="outline" onClick={() => remove(index)} disabled={disabled}>Remove</button>
       </div>
     </div>)}</div>}
