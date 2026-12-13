@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 72, Verified 538, Implemented but not verified 54, Externally blocked 36, Not implemented 1. N/A 0. 76.75%. Provisional review.
+Partially implemented 72, Verified 540, Implemented but not verified 52, Externally blocked 36, Not implemented 1. N/A 0. 77.03%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -246,7 +246,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.039 | Wearing photo | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
 | 05.040 | Do not require every type of photograph before saving a draft. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
 | 05.041 | Validate file signatures, file types, dimensions and file sizes on the server. | Verified | API image + productImages | A large, ignored and tooLarge. Invalid bytes, 7100×7100 and 6000001 bytes rejected. |
-| 05.042 | Prevent malicious file uploads. | Partially implemented | API image and product-video + A mismatch | Wrong type, duplicate clip, invalid MP4 and oversized images rejected. Further file review open. |
+| 05.042 | Prevent malicious file uploads. | Partially implemented | API image and product-video + A mismatch | Wrong type, duplicate clip, invalid MP4 and oversized images rejected. Rejected SVG labelled JPEG and truncated PNG/WebP. Independent review open. |
 | 05.043 | Ensure uploaded photos remain available after server restart, backup restore and production deployment. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
 | 05.044 | Audit existing SQLite image storage and improve it if necessary without losing existing photos. | Verified | scripts/acceptance.test.mjs mediaRows + BACKUP_RESTORE_GUIDE.md | Both restored snapshots matched all test BLOBs, thumbnails and photo fields. Separately compared 40 original static files. |
 
@@ -499,8 +499,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 15.001 | Secure owner authentication. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.002 | Strong password hashing. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.001 | Secure owner authentication. | Verified | scripts/acceptance.test.mjs | Local production build checked login, revoked sessions, TOTP enforcement, logout, replay denial and single-use recovery. Role scope tracked separately in 15.016. |
+| 15.002 | Strong password hashing. | Verified | lib/password.mjs + scripts/password.test.mjs | scrypt-v2 parameters, independent salts, legacy verification, wrong passwords and malformed records tested. |
 | 15.003 | Owner two-factor authentication using TOTP. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
 | 15.004 | Secure recovery codes. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
 | 15.005 | Password change. | Verified | scripts/shop.mjs recover-owner | C recover. Local host operator only. Wrong account rejected, sessions revoked, old password refused and new login accepted. |
@@ -547,7 +547,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 16.004 | Unique constraints. | Verified | lib/db.mjs migrate + DB | A unique SKU and duplicate creation, C unique order request and receipt access. Restored integrity and FK passed. |
 | 16.005 | Database transactions. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.006 | Indexes. | Verified | lib/db.mjs migrate + scripts/backup-schedule.mjs | scripts/backup.test.mjs. EXPLAIN uses four selected indexes. Three scheduled snapshots retained two, restart skipped a recent copy. Watcher requires running process. |
-| 16.007 | Query performance. | Partially implemented | lib/admin.tsx + scripts/acceptance.test.mjs | 3000 drafts, 100 per page. First and last 30/37 ms locally. Concurrent workload and other queries pending. |
+| 16.007 | Query performance. | Partially implemented | lib/admin.tsx + scripts/acceptance.test.mjs | 3000 drafts, 100 per page. First, SKU and last 28/15/26 ms locally. 12 concurrent reads matched serial results in 290 ms total. Mixed writes and deployment load pending. |
 | 16.008 | Safe database migrations. | Verified | lib/db.mjs migrate | DB v20 restore through v22. Existing table values match in both directions. integrity_check ok, FK 0. |
 | 16.009 | Automatic scheduled backups. | Verified | lib/db.mjs migrate + scripts/backup-schedule.mjs | scripts/backup.test.mjs. EXPLAIN uses four selected indexes. Three scheduled snapshots retained two, restart skipped a recent copy. Watcher requires running process. |
 | 16.010 | Manual backup. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |

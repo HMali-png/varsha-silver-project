@@ -31,6 +31,9 @@ test('mock only: signed capture, replay and refund reconciliation in paise',t=>{
   assert.deepEqual(ledger.reconcile([refund,capture]),{matched:true,missing:[],conflicts:[]});
   assert.deepEqual(ledger.reconcile([{...capture,amount:1}]),{matched:false,missing:['tx2'],conflicts:['tx1']});
   assert.equal(ledger.reconcile([capture,refund,refund]).matched,false);
+  for(const change of [{parent:'other'},{order:'different'},{mode:'live'},{currency:'USD'},{event:'other'}]){
+    assert.deepEqual(ledger.reconcile([capture,{...refund,...change}]),{matched:false,missing:[],conflicts:['tx2']});
+  }
   assert.equal(post(refund),'duplicate');
   assert.throws(()=>post({...refund,event:'evt3',txn:'tx3',amount:7501}));
   assert.deepEqual(ledger.summary(),{paid:12500,refunded:5000});

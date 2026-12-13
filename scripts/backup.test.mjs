@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {mkdtempSync,rmSync,readdirSync} from 'node:fs';
+import {mkdtempSync,rmSync,readdirSync,linkSync,mkdirSync,existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -60,4 +60,25 @@ test('scheduled local snapshots restore correctly, enforce retention and skip a 
       assert.equal(db.prepare('SELECT count(*) n FROM photos').get().n,40);
     } finally {db.close();}
   }
+});
+
+test('backup targets and rotation preserve active databases and their aliases',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'varsha-storage-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const folder=join(dir,'private');
+  mkdirSync(folder);
+  const source=join(folder,'varsha-scheduled-2000-01-01T00-00-00-000Z-aaaaaaaa.sqlite');
+  const alias=join(dir,'alias.sqlite');
+  const env={...process.env,SHOP_DB:source,SHOP_CHECKOUT_MODE:'disabled',SHOP_BACKUP_DIR:folder,SHOP_BACKUP_RETENTION:'2'};
+  const run=(args,settings=env)=>execFileSync(process.execPath,['scripts/shop.mjs',...args],{env:settings,stdio:'pipe'});
+  run(['seed']);
+  linkSync(source,alias);
+  assert.throws(()=>run(['backup',join(dir,'copy.sqlite')],{...env,SHOP_CHECKOUT_MODE:'demo',SHOP_DEMO_DB:alias}),/separate demo database/);
+  assert.throws(()=>run(['backup',source+'-journal']),/overlaps database/);
+  run(['backup-auto']);
+  run(['backup-auto']);
+  assert.ok(existsSync(source));
+  const restored=new DatabaseSync(source,{readOnly:true});
+  try {assert.ok(restored.prepare('SELECT count(*) n FROM products').get().n>0);}
+  finally {restored.close();}
 });

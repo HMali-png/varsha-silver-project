@@ -6,7 +6,7 @@ import { currentSilverRate, ratePreview } from './silver-rate';
 import { scaledDecimal } from './silver-price.mjs';
 import { notFound, redirect } from 'next/navigation';
 import { all,get } from './db.mjs';
-import { categories, localDay, money, orderAdjustments, owner, sessionRemaining, photos, photoUrl, settings, stockRevision, token, variants } from './shop';
+import { categories, localDay, money, orderAdjustments, owner, sessionRemaining, photos, photoUrl, settings, settingsRevision, stockRevision, token, variants } from './shop';
 import { Brand } from './brand';
 import { Icon } from './icon';
 import { ProductEditGuard, ProductPhotoPicker } from './deferred-forms';
@@ -508,7 +508,7 @@ function Orders({id,q}:{id?:string,q:Query}) {
 function Settings() {
   const values=settings();
   return <><h1>Store settings</h1><form className="panel fields" action="/api/admin/settings" method="post" encType="multipart/form-data">
-    {hidden('/admin/settings')}<input type="hidden" name="fullSettings" value="1"/>
+    {hidden('/admin/settings')}<input type="hidden" name="fullSettings" value="1"/><input type="hidden" name="settingsRevision" value={settingsRevision()}/>
       <label>Homepage announcement<input name="announcement" maxLength={180} defaultValue={values.announcement}/></label>
       <label>First product section<select name="homeOrder" defaultValue={values.homeOrder||'featured'}>
         <option value="featured">Featured jewellery</option><option value="new">New arrivals</option>
@@ -520,6 +520,9 @@ function Settings() {
       </details>
     {Object.entries({banner:'Banner heading',bannerBody:'Banner copy',address:'Showroom address',phone:'Showroom phone',whatsapp:'WhatsApp number with country code',hours:'Showroom hours',shippingFee:'Shipping fee (INR)'}).map(([key,label])=><label key={key}>{label}<input name={key} defaultValue={values[key]} type={key==='shippingFee'?'number':'text'} step={key==='shippingFee'?'.01':undefined} min={key==='shippingFee'?'0':undefined}/></label>)}
     <label>Banner photo<input type="file" name="image" accept="image/jpeg,image/png,image/webp"/></label>
+    {Object.entries({shippingDays:'Shipping estimate',localDays:'Local delivery estimate'}).map(([key,label])=>
+      <label key={key}>{label}<input name={key} maxLength={7} defaultValue={values[key]} aria-describedby="estimate-help"/></label>)}
+    <small className="wide" id="estimate-help">Enter calendar days after dispatch as one number or a range (1 to 365, for example 3-5). Leave blank to show no estimate.</small>
     <label>Return window from recorded delivery (days)<input name="returnWindowDays" type="number" min="0" max="365" step="1" defaultValue={values.returnWindowDays}/><small>Use zero until an owner-confirmed policy is ready.</small></label>
     <label className="check"><input type="checkbox" name="showPriceBreakdown" defaultChecked={values.showPriceBreakdown==='on'}/>Show calculated silver price breakdown</label>
     <label>Local delivery PIN codes<input name="localPins" maxLength={1000} defaultValue={values.localPins}/>

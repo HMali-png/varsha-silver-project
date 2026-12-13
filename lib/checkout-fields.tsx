@@ -8,13 +8,16 @@ type Props = {
   demo:boolean;
   shippingLabel:string;
   shippingInfo:string;
+  shippingDays:string;
+  localDays:string;
   shippedTotal:string;
   pickupTotal:string;
 };
 
-export function CheckoutFields({pickupAvailable,localAvailable,demo,shippingLabel,shippingInfo,shippedTotal,pickupTotal}:Props) {
+export function CheckoutFields({pickupAvailable,localAvailable,demo,shippingLabel,shippingInfo,shippingDays,localDays,shippedTotal,pickupTotal}:Props) {
   const [method,setMethod]=useState('shipping');
   const pickup=method==='pickup';
+  const days=method==='local'?localDays:shippingDays;
   return <>
     {(pickupAvailable||localAvailable)&&<label className="wide">Fulfilment
       <select name="deliveryMethod" value={method} onChange={event=>setMethod(event.target.value)}>
@@ -40,6 +43,7 @@ export function CheckoutFields({pickupAvailable,localAvailable,demo,shippingLabe
     <div className="wide" aria-live="polite" aria-atomic="true">
       {pickup?<p>Showroom pickup · No shipping charge. <a href="/contact" target="_blank" rel="noreferrer">Showroom details</a></p>:
         <p>{demo?'Demo shipping':'Shipping'} <strong>{shippingLabel}</strong> · <a href="/policies/shipping" target="_blank" rel="noreferrer">Shipping information</a></p>}
+      {!pickup&&days&&<p data-delivery-estimate="">Estimated delivery in {days} {days==='1'?'day':'days'} after dispatch.</p>}
       {!pickup&&<details><summary>Delivery timing</summary>
         <p style={{whiteSpace:'pre-line',overflowWrap:'anywhere'}}>{shippingInfo.trim()||'Contact the showroom for a delivery estimate before ordering.'}</p>
       </details>}

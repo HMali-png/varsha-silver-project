@@ -6,14 +6,14 @@ import { reportFailure } from '../../../lib/report-failure.mjs';
 import { salesReport,validDay } from '../../../lib/reports';
 import { receiptPdf, salesReportPdf } from '../../../lib/receipt-pdf';
 import { catalogueColumns, encodeCsv, readCatalogueCsv } from '../../../lib/catalogue-csv';
-import { curatedCollections } from '../../../lib/catalogue.mjs';
+import { curatedCollections,defaults } from '../../../lib/catalogue.mjs';
 import { decryptSecret, matchedStep, recoveryHash } from '../../../lib/totp.mjs';
 import { scaledDecimal, silverPrice } from '../../../lib/silver-price.mjs';
 import { currentSilverRate, ratePreview } from '../../../lib/silver-rate';
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { all,get,run,slugify,transaction,verify } from '../../../lib/db.mjs';
-import { applyStock,digest,instagramLink,owner,recordStock,recordOwnerActivity,orderAdjustments,sessionName,settings,stockRevision,token } from '../../../lib/shop';
+import { applyStock,digest,instagramLink,owner,recordStock,recordOwnerActivity,orderAdjustments,sessionName,settings,settingsRevision,stockRevision,token } from '../../../lib/shop';
 import { checkoutMode,deliveryCharge,deliveryPrefixes,promotion,offerPrice } from '../../../lib/checkout';
 
 export const dynamic = 'force-dynamic';
@@ -90,8 +90,15 @@ async function image(file:FormDataEntryValue|null) {
   if (!file.size) fail('The selected image is empty.');
   if (file.size>6_000_000 || !['image/jpeg','image/png','image/webp'].includes(file.type)) fail('Upload a JPEG, PNG or WebP under 6 MB.');
   try {
-    const source = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 50_000_000 });
-    const { format } = await source.metadata();
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const signature = bytes.subarray(0,3).equals(Buffer.from('ffd8ff','hex')) ? 'image/jpeg'
+      : bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')) ? 'image/png'
+      : bytes.toString('latin1',0,4)==='RIFF' && bytes.toString('latin1',8,12)==='WEBP' ? 'image/webp' : null;
+    if (!signature) fail('The image could not be read.');
+    if (signature !== file.type) fail('Upload a JPEG, PNG or WebP photo.');
+    const source = sharp(bytes, { limitInputPixels: 50_000_000 });
+    const { format, pages } = await source.metadata();
+    if (pages && pages > 1) fail('Upload a single still photo.');
     if (!format || !['jpeg','png','webp'].includes(format) || file.type!=='image/'+format) fail('Upload a JPEG, PNG or WebP photo.');
     return await source.rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true}).webp({quality:84}).toBuffer();
   } catch (cause) {
@@ -881,10 +888,22 @@ export async function POST(req:NextRequest,{params}:Context) {
         const code=clean(form,'offerCode').toUpperCase();
         if ((percent&&!/^[1-9]\d?$/.test(percent)) || (code&&(!percent||!/^[A-Z0-9_-]{1,32}$/.test(code))))
           fail('Check the discount and coupon code.');
-        const editableKeys=Object.keys(settings()).filter(key=>!['seeded','seeded_photos','bannerPhoto'].includes(key));
+        const editableKeys=Object.keys(defaults).filter(key=>key!=='bannerPhoto');
+        for(const key of [...editableKeys,'image','settingsRevision','fullSettings']){
+          if(form.getAll(key).length>1) fail('Submit each store setting only once.');
+        }
+        for(const key of ['shippingDays','localDays']){
+          const days=String(form.get(key)??'').trim();
+          if(!days) continue;
+          const [min,max=min]=days.split('-').map(Number);
+          if(!/^[1-9][0-9]{0,2}(-[1-9][0-9]{0,2})?$/.test(days)||max<min||max>365)
+            fail('Check the delivery estimate. Use 1 to 365 days in ascending order.');
+        }
         const values={...Object.fromEntries(editableKeys.map(key=>[key,clean(form,key,8000)])),offerCode:code,offerPercent:percent,localPins:localPins.join(', '),shippingPins:prefixes.join(', '),instagram:profile};
         const banner=await image(form.get('image'));
         transaction(() => {
+          if ((form.has('fullSettings')||form.has('settingsRevision'))&&form.get('settingsRevision')!==settingsRevision())
+            fail('Store settings changed. Reload and review before saving.');
           if (banner) run("INSERT INTO settings VALUES ('bannerPhoto',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",banner.toString('base64'));
           for (const [key,value] of Object.entries(values))
             if (form.has(key) || (form.has('fullSettings') && ['storePickup','showPriceBreakdown'].includes(key)))

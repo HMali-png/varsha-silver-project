@@ -396,6 +396,22 @@ test('production defaults to browsing and explicit cash on delivery records one 
     db.prepare('UPDATE order_adjustments SET refunded_at=? WHERE id=?').run(refundAt,adjustment.id);
     const pickupBag=await send('/api/bag/add',{variant:variant.id,quantity:1,back:'/cart'});
     cookie+='; '+pickupBag.headers.get('set-cookie').split(';')[0];
+    const readRevision=async()=> (await (await send('/admin/settings')).text()).match(/name="settingsRevision" value="([0-9]+)"/)[1];
+    const initialRevision=await readRevision();
+    const saveSettings=data=>send('/api/admin/settings',{back:'/admin/settings',...data});
+    assert.doesNotMatch(await (await send('/checkout')).text(),/data-delivery-estimate/);
+    for(const days of ['0','05','4-1','1-366','2.5','3-4-5']){
+      const bad=await saveSettings({shippingDays:'3-5',localDays:days,storePickup:''});
+      assert.match(bad.headers.get('location'),/error=/);
+    }
+    assert.equal(await readRevision(),initialRevision);
+    const estimates=await saveSettings({settingsRevision:initialRevision,shippingDays:'3-5',localDays:'1',localPins:'380049'});
+    assert.equal(estimates.headers.get('location').includes('error='),false);
+    const staleSettings=await saveSettings({settingsRevision:initialRevision,fullSettings:'1',shippingDays:'8'});
+    assert.match(staleSettings.headers.get('location'),/error=/);
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key='storePickup'").get().value,'on');
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key='shippingDays'").get().value,'3-5');
+    assert.match(await (await send('/checkout')).text(),/data-delivery-estimate/);
     let pickupReceipt;
     if(process.env.VARSHA_BROWSER){
       const {chromium}=createRequire(import.meta.url)(process.env.VARSHA_PLAYWRIGHT||'playwright-core');
@@ -406,8 +422,13 @@ test('production defaults to browsing and explicit cash on delivery records one 
         await page.context().addCookies([{name,value,url:origin}]);
         await page.goto(origin+'/checkout',{waitUntil:'networkidle'});
         const form=page.locator('form[action="/api/checkout/place"]');
+        const timing=form.locator('[data-delivery-estimate]');
+        assert.equal(await timing.innerText(),'Estimated delivery in 3-5 days after dispatch.');
+        await form.getByLabel('Fulfilment').selectOption('local');
+        assert.equal(await timing.innerText(),'Estimated delivery in 1 day after dispatch.');
         await form.getByLabel('Street address').fill('Do not store this pickup address');
         await form.getByLabel('Fulfilment').selectOption('pickup');
+        assert.equal(await timing.count(),0);
         for(const key of ['name','email','phone']) await form.locator('[name='+key+']').fill(delivery[key]);
         await form.getByRole('button',{name:'Place pickup order'}).tap({timeout:5000});
         await page.waitForURL(/\/order-confirmation\//,{timeout:5000});

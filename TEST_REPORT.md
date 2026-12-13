@@ -96,3 +96,9 @@ Cold decoded resource bytes from Edge Resource Timing on /, /collections and /pr
 - Build, lint, TypeScript અને 13/13 Node ટેસ્ટ પાસ. અલગ ડેટાબેઝમાં schema 20 અને 22થી 23, ખાલી ડેટાબેઝ અને ફરી migration તપાસ્યાં.
 - 3,000 ડ્રાફ્ટમાં પહેલા પાનાનું HTML 2,507,460થી 100,853 bytes થયું. છેલ્લા રનમાં પહેલું પાનું 30 ms, છેલ્લું 37 ms અને SKU શોધ 19 ms. આ સ્થાનિક માપ છે.
 - Edgeમાં 96 લેઆઉટ, બે વિડિયો અને ફોટો ઝૂમ પાસ. ચાર નમૂના રંગના કેન્દ્ર પર RGB તફાવત 1, 1, 1, 3 હતો. સાચા દાગીનાનો રંગ ચકાસવાનો બાકી છે. 320, 375 અને 430 પર અલગ checkout ટેસ્ટમાં રકમ, સરનામું અને સંમતિ તપાસ્યાં. નમૂના પિકઅપની પુષ્ટિ મળી.
+
+## 2026-12-13 local production build
+
+Build and lint passed. All 15 tests passed with the Edge and media fixture settings above. Edge passed 96 viewport checks, HEIC and JPEG editing, publishing, receipt printing and MP4 playback. Checkout passed at 320, 375 and 430 px with a pickup confirmation at 320. No physical camera was exercised.
+
+The acceptance suite passed again after adding a two-frame WebP rejection case. It also rejected an SVG labelled JPEG and incomplete PNG and WebP files. With 3,000 drafts, 12 simultaneous reads of the first, second and last pages and an exact SKU returned the same product names in the same order as serial reads. Three local batches took 290, 283 and 236 ms. Mixed writes and hosted capacity remain untested.

@@ -217,6 +217,19 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     } finally { dbPhotos.close(); }
     const mismatched=await send(owner,'/api/admin/product',upload(product,readFileSync('public/catalogue/1.jpg'),'false.png','image/png'));
     assert.match(mismatched.headers.get('location'),/error=/);
+    const animated=await sharp(Buffer.alloc(24).fill(255,12),{
+      raw:{width:2,height:4,channels:3,pageHeight:2}
+    }).webp({delay:[100,100]}).toBuffer();
+    const animationResult=await send(owner,'/api/admin/product',upload(product,animated,'two-frames.webp','image/webp'));
+    assert.match(new URL(animationResult.headers.get('location'),origin).searchParams.get('error'),/single still photo/);
+    for (const [type,bytes] of [
+      ['image/png',Buffer.from('89504e470d0a1a0a','hex')],
+      ['image/jpeg',Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>')],
+      ['image/webp',Buffer.from('RIFF0000WEBP')]
+    ]) {
+      const response=await send(owner,'/api/admin/product',upload(product,bytes,'fixture.'+type.slice(6),type));
+      assert.match(new URL(response.headers.get('location'),origin).searchParams.get('error'),/image could not be read/);
+    }
     const ratePage=await body(owner,'/admin/pricing?rate=100');
     const revisionFor=html=>html.match(/name="revision" value="([a-f0-9]{64})"/)[1];
     assert.equal(location(await send(owner,'/api/admin/silver-rate',{rate:'100',confirm:'1',revision:revisionFor(ratePage)})),'/admin/pricing');
@@ -826,6 +839,12 @@ async function checkLargeCatalogue(filename,read) {
   assert.doesNotMatch(last,/>Next page<\/a>/);
   assert.deepEqual(names(await read(prefix+'&page=99999')),names(last));
   assert.deepEqual(names(await read(prefix+'&page=-1')),names(first));
+  const queries=[[prefix,first],[next,second],[prefix+'&page=30',last],['/admin/products?q='+encodeURIComponent(sku),exact]];
+  const started=performance.now();
+  await Promise.all([...queries,...queries,...queries].map(async ([path,expected])=>{
+    assert.deepEqual(names(await read(path)),names(expected),path);
+  }));
+  console.log('12 concurrent catalogue reads',Math.round(performance.now()-started),'ms');
 }
 
 test('catalogue workbook keeps Gujarati text and rejects conflicting cells and invalid references',()=>{

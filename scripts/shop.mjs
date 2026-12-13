@@ -1,3 +1,4 @@
+import {overlapsStorage} from '../lib/storage-paths.mjs';
 import { randomBytes } from 'node:crypto';
 import { encryptSecret, generateTotpSecret, matchedStep, recoveryHash } from '../lib/totp.mjs';
 import { existsSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs';
@@ -96,11 +97,9 @@ async function snapshot(target) {
   const demo=process.env.SHOP_CHECKOUT_MODE?.trim()==='demo';
   const source=demo?process.env.SHOP_DEMO_DB?.trim():process.env.SHOP_DB||'data/shop.sqlite';
   if (!source) throw new Error('Missing source database.');
-  if (demo) {
-    const business=resolve(process.env.SHOP_DB||'data/shop.sqlite');
-    const same=process.platform==='win32'?resolve(source).toLowerCase()===business.toLowerCase():resolve(source)===business;
-    if (same) throw new Error('Demo backups require a separate demo database.');
-  }
+  const business=process.env.SHOP_DB||'data/shop.sqlite';
+  if (demo && overlapsStorage(source,business)) throw new Error('Demo backups require a separate demo database.');
+  if (protectedPath(target)) throw new Error('Backup path overlaps database storage.');
   const db=new DatabaseSync(source,{readOnly:true,timeout:5000});
   try {
     for (const table of ['products','photos','orders','settings']) {
@@ -109,6 +108,11 @@ async function snapshot(target) {
     }
     await backup(db,target);
   } finally { db.close(); }
+}
+
+function protectedPath(path){
+  return [process.env.SHOP_DB||'data/shop.sqlite',process.env.SHOP_DEMO_DB?.trim()]
+    .some(file=>file && overlapsStorage(path,file));
 }
 
 async function saveBackup() {
@@ -139,6 +143,9 @@ async function saveBackup() {
   }
   renameSync(staging,live);
   const verified=readdirSync(folder).filter(file=>/^varsha-scheduled-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[a-f0-9]{8}\.sqlite$/.test(file)).sort().reverse();
-  for (const old of verified.slice(keep)) unlinkSync(join(folder,old));
+  for (const old of verified.slice(keep)) {
+    const candidate=join(folder,old);
+    if(!protectedPath(candidate)) unlinkSync(candidate);
+  }
   console.log('Verified SQLite backup created.');
 }

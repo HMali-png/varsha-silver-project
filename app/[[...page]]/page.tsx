@@ -374,7 +374,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         <div className="wide"><h2>{mode==='demo'?'Test order':'Order details'}</h2>
           {mode==='demo'&&<p>Use sample contact details. No payment will be collected.</p>}
         </div>
-        <CheckoutFields pickupAvailable={s.storePickup==='on'} localAvailable={Boolean(s.localPins)} demo={mode==='demo'} shippingInfo={s.shipping}
+        <CheckoutFields pickupAvailable={s.storePickup==='on'} localAvailable={Boolean(s.localPins)} demo={mode==='demo'} shippingInfo={s.shipping} shippingDays={s.shippingDays} localDays={s.localDays}
           shippingLabel={money(shipping)} shippedTotal={money(subtotal+shipping)} pickupTotal={money(subtotal)}/>
       </form>}</div>}</main>;
   } else if (route==='order-confirmation') {

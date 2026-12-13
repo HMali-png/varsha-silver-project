@@ -21,6 +21,7 @@ export function sessionRemaining(session?:string) {
   const row=session&&get('SELECT expires,last_seen FROM sessions WHERE token=?',digest(session));
   return row?Math.max(0,Math.min(row.expires,row.last_seen+sessionIdleMs)-Date.now()):0;
 }
+export const settingsRevision=()=>String(get("SELECT max(id) AS latest FROM owner_activity WHERE entity='settings'")?.latest??0);
 export const settings = (): Record<string,string> => ({...defaults,...Object.fromEntries(all('SELECT key,value FROM settings').map(row => [row.key,row.value]))});
 export const categories = () => all('SELECT * FROM categories ORDER BY rowid');
 export const variants = (id: number) => all('SELECT * FROM variants WHERE product=? AND active=1 ORDER BY id',id);

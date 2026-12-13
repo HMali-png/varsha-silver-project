@@ -1,6 +1,6 @@
 ﻿import {DatabaseSync,backup} from 'node:sqlite'
-import {mkdtempSync,rmSync} from 'node:fs'
-import {join} from 'node:path'
+import {mkdtempSync,rmSync,linkSync,symlinkSync,readFileSync,mkdirSync} from 'node:fs'
+import {join,resolve} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -90,3 +90,27 @@ for(const source of [null,...(snapshot?[snapshot]:[])]) {
     }
   })
 }
+
+test('demo refuses business database aliases and SQLite sidecar collisions before opening',t=>{
+  const dir=mkdtempSync(join('data','demo-boundary-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const real=join(dir,'real')
+  mkdirSync(real)
+  const file=join(real,'business.sqlite')
+  const alias=join(dir,'alias.sqlite')
+  const junction=join(dir,'linked')
+  const base={...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'demo'}
+  const migrate=demo=>execFileSync(process.execPath,['scripts/shop.mjs','migrate'],{env:{...base,SHOP_DEMO_DB:demo},stdio:'pipe'})
+  const db=new DatabaseSync(file)
+  db.exec("CREATE TABLE sentinel (value TEXT); INSERT INTO sentinel VALUES ('untouched')")
+  db.close()
+  const original=readFileSync(file)
+  linkSync(file,alias)
+  symlinkSync(resolve(real),junction,'junction')
+  for(const path of [alias,join(junction,'business.sqlite'),file+'-wal',file+'-shm',file+'-journal']){
+    assert.throws(()=>migrate(path),/separate SHOP_DEMO_DB/)
+    assert.deepEqual(readFileSync(file),original)
+  }
+  migrate(join(dir,'ok.sqlite'))
+  assert.deepEqual(readFileSync(file),original)
+})
