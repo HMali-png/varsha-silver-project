@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 78, Verified 470, Implemented but not verified 116, Externally blocked 36, Not implemented 1. N/A 0. 67.05%. Provisional review.
+Partially implemented 78, Verified 495, Implemented but not verified 91, Externally blocked 36, Not implemented 1. N/A 0. 70.61%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -745,31 +745,31 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 23.001 | README.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.002 | work.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.003 | MASTER_CHECKLIST.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.004 | SECURITY_REPORT.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.005 | TEST_REPORT.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.006 | DEPLOYMENT_GUIDE.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.007 | MOBILE_ADMIN_GUIDE_GU.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.008 | PRODUCT_UPLOAD_GUIDE_GU.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.009 | BACKUP_RESTORE_GUIDE.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.010 | REMAINING_WORK.md | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.011 | How to start the website. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.012 | How to open Admin Panel on laptop. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.013 | How to open Admin Panel on phone. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.014 | How to install the Admin PWA. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.015 | How to directly take product photographs. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.016 | How to upload multiple photographs. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.017 | How to create products. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.018 | How to manage prices. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.019 | How to update the daily silver rate. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.020 | How to update stock. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.021 | How to publish products. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.022 | How to manage orders. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.023 | How to view reports. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.024 | How to create backups. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
-| 23.025 | How to securely access the website. | Implemented but not verified | README.md + *_GUIDE*.md | Acceptance test pending |
+| 23.001 | README.md | Verified | README.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.002 | work.md | Verified | work.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.003 | MASTER_CHECKLIST.md | Verified | MASTER_CHECKLIST.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.004 | SECURITY_REPORT.md | Verified | SECURITY_REPORT.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.005 | TEST_REPORT.md | Verified | TEST_REPORT.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.006 | DEPLOYMENT_GUIDE.md | Verified | DEPLOYMENT_GUIDE.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.007 | MOBILE_ADMIN_GUIDE_GU.md | Verified | MOBILE_ADMIN_GUIDE_GU.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.008 | PRODUCT_UPLOAD_GUIDE_GU.md | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.009 | BACKUP_RESTORE_GUIDE.md | Verified | BACKUP_RESTORE_GUIDE.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.010 | REMAINING_WORK.md | Verified | REMAINING_WORK.md + scripts/checklist-audit.mjs | Required document present, nonempty and code fences paired. |
+| 23.011 | How to start the website. | Verified | README.md + scripts/checklist-audit.mjs | Safe startup with existing configuration documented. Documentation coverage only. |
+| 23.012 | How to open Admin Panel on laptop. | Verified | README.md + scripts/checklist-audit.mjs | Laptop admin URL documented. Documentation coverage only. |
+| 23.013 | How to open Admin Panel on phone. | Verified | MOBILE_ADMIN_GUIDE_GU.md + scripts/checklist-audit.mjs | Phone access prerequisites documented. Documentation coverage only. |
+| 23.014 | How to install the Admin PWA. | Verified | MOBILE_ADMIN_GUIDE_GU.md + scripts/checklist-audit.mjs | Home screen installation instructions documented. Documentation coverage only. |
+| 23.015 | How to directly take product photographs. | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Camera selection documented. Control names checked against source. |
+| 23.016 | How to upload multiple photographs. | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Gallery batch upload documented. Control names checked against source. |
+| 23.017 | How to create products. | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Draft and preview documented. Control names checked against source. |
+| 23.018 | How to manage prices. | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Fixed-price changes documented. Control names checked against source. |
+| 23.019 | How to update the daily silver rate. | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Daily rate preview and confirmation documented. Control names checked against source. |
+| 23.020 | How to update stock. | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Stock changes and audit documented. Control names checked against source. |
+| 23.021 | How to publish products. | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Publish after preview documented. Control names checked against source. |
+| 23.022 | How to manage orders. | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Order and cash actions documented. Control names checked against source. |
+| 23.023 | How to view reports. | Verified | PRODUCT_UPLOAD_GUIDE_GU.md + scripts/checklist-audit.mjs | Report exports documented. Control names checked against source. |
+| 23.024 | How to create backups. | Verified | BACKUP_RESTORE_GUIDE.md + scripts/checklist-audit.mjs | Backup command and restore checks documented. Documentation coverage only. |
+| 23.025 | How to securely access the website. | Verified | MOBILE_ADMIN_GUIDE_GU.md + scripts/checklist-audit.mjs | Secure sign-in and sign-out documented. Documentation coverage only. |
 
 ### મૂળ ફેઝ 24
 

@@ -72,3 +72,7 @@ Production build, lint, typecheck, nine Node tests and full Edge suite passed. T
 ## Stock and account history · 13 December 2026
 
 Build, lint, typecheck, nine Node tests including v20 restore and full Edge run passed. A verified stock 2 after receipt and damage. B read 51 movements across two pages, detected a missing history, opening 2, one discontinuity and recorded 54 against current 99. B paged through 53 owner events. A and C tested account actions, guest restrictions and receipt links. Fixture databases only.
+
+## Owner guide checks · 13 December 2026
+
+The checklist audit reads the ten files named by 23.001–010, checks paired code fences and tests the fifteen topics in 23.011–025. The product and order guide labels are matched to admin and photo picker source. These checks establish written coverage only. No physical installation or hosted login was performed.

@@ -11,6 +11,39 @@ function rows(ref){
   return items
 }
 const current=rows()
+// Phase 23 covers written instructions. Device and deployment checks are separate.
+const guides=new Map()
+for(const [id,file] of current.filter(([id])=>/^23\.0(0[1-9]|10)$/.test(id))){
+  const content=readFileSync(file,'utf8')
+  assert.ok(content.trim().length>100,id+' '+file)
+  const fences=content.match(/^(?:`{3}|~{3})/gm)||[]
+  for(let i=0;i<fences.length;i+=2) assert.equal(fences[i],fences[i+1],file+' code block')
+  guides.set(file,content)
+}
+assert.equal(guides.size,10)
+const admin=readFileSync('lib/admin.tsx','utf8')+readFileSync('lib/product-photo-picker.tsx','utf8')
+const guideChecks=[
+  ['README.md','npm run dev -- --hostname 127.0.0.1','Test-Path -LiteralPath .env'],
+  ['README.md','http://127.0.0.1:3000/admin'],
+  ['MOBILE_ADMIN_GUIDE_GU.md','HTTPS','/admin','127.0.0.1'],
+  ['MOBILE_ADMIN_GUIDE_GU.md','Admin PWA','Safari','Chrome','Add to Home Screen'],
+  ...[
+    ['Take photo'],['Choose from gallery'],['Add product','Draft','Preview product'],
+    ['Fixed price or override','Update price'],['Preview price changes','Confirm rate and prices'],
+    ['Update stock','Receive stock','Review stock history and balances'],
+    ['Published','Save product'],['Filter orders','Update order','Record cash collected'],
+    ['Stock on hand','Download Excel report','Download PDF report']
+  ].map(labels=>['PRODUCT_UPLOAD_GUIDE_GU.md',...labels]),
+  ['BACKUP_RESTORE_GUIDE.md','npm run db:backup --','integrity_check','foreign_key_check'],
+  ['MOBILE_ADMIN_GUIDE_GU.md','HTTPS','Sign out','Security']
+]
+for(const [index,[file,...terms]] of guideChecks.entries()){
+  const id='23.0'+(11+index)
+  for(const term of terms){
+    assert.ok(guides.get(file).includes(term),id+' '+file+' '+term)
+    if(file==='PRODUCT_UPLOAD_GUIDE_GU.md') assert.ok(admin.includes(term),id+' UI '+term)
+  }
+}
 for(const [id,,state,detail] of current){
   assert(states.includes(state),id)
   assert(detail.split('|').filter(s=>s.trim()).length>=2,id)

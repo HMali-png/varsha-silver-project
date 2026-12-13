@@ -8,17 +8,28 @@ A Next.js storefront and private owner panel for Varsha Silver in Nikol, Ahmedab
 
 ## Run locally
 
-Use Node.js 24 or later. Run these commands from the project folder in PowerShell.
+Use Node.js 24 or later and PowerShell in the project folder. For an existing shop, keep its `.env` and check that `SHOP_DB` points to the expected database before starting. Back up an existing database before migrations. Do not run the sample seed against shop inventory.
+
+For a fresh installation, install dependencies and create the configuration only if it is missing.
 
 ```powershell
 npm ci
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+$env:SHOP_CHECKOUT_MODE='disabled'
 npm run db:migrate
-npm run db:seed
-npm run dev
 ```
 
-Open http://localhost:3000 for the store and http://localhost:3000/admin for the owner panel. If a preview frame shows “Request origin rejected,” open the admin URL directly in your browser and submit the form from that tab. The form must be served from the same address and port as its API. The catalogue seed is optional in a fresh production database and idempotent once it runs. It creates 40 sample products across ten collections and fills missing settings.
+For local use, start one server. Stop it with Ctrl+C before switching builds.
+
+```powershell
+$env:SHOP_ORIGIN='http://127.0.0.1:3000'
+$env:SHOP_CHECKOUT_MODE='disabled'
+npm run dev -- --hostname 127.0.0.1 --port 3000
+```
+
+Open http://127.0.0.1:3000 for the store and http://127.0.0.1:3000/admin for the owner panel. Open the admin URL directly in a browser tab so the form and API share the same address and port. For a separate disposable catalogue only, `npm run db:seed` adds 40 sample products across ten collections and fills missing settings.
+
+See the [mobile guide](MOBILE_ADMIN_GUIDE_GU.md), [product and order guide](PRODUCT_UPLOAD_GUIDE_GU.md), [backup guide](BACKUP_RESTORE_GUIDE.md) and [deployment guide](DEPLOYMENT_GUIDE.md). The [feature audit](FEATURE_AUDIT.csv) lists provisional status and evidence by requirement.
 
 The local SQLite database is `data/shop.sqlite` unless you set `SHOP_DB`. SQLite may also create `shop.sqlite-wal` and `shop.sqlite-shm` beside it while the application is running. Use the backup command below to make a consistent copy.
 
