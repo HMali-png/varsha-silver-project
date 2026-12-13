@@ -16,7 +16,7 @@ import type { ReactNode } from 'react';
 import { all,get } from '../../lib/db.mjs';
 import { categories, instagramLink, money, orderAdjustments, phoneLink, photos, photoThumb, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
 import { Admin } from '../../lib/admin';
-import { checkoutMode, deliveryCharge, promotion, offerPrice, type CheckoutMode } from '../../lib/checkout';
+import { parseBag, checkoutMode, deliveryCharge, promotion, offerPrice, type CheckoutMode } from '../../lib/checkout';
 import { BagDrawer, CollectionFilters, MobileShopMenu, ProductGallery, PrivacyRequest } from '../../lib/storefront-ui';
 import { Brand } from '../../lib/brand';
 import { Icon } from '../../lib/icon';
@@ -80,17 +80,18 @@ function Frame({children,bagPreview,mode,s,q,language,back}:{language:'gu'|'en';
   const instagram=instagramLink(s.instagram);
   const text=storeLabels[language];
   const categoryLinks=categories().map(row=><a href={categoryLink(row.slug)} key={row.slug}>{row.name}</a>);
-  return <><div className="announcement"><span lang={language}>{mode==='demo'?text.demo:mode==='cod'?text.cod:text.browse}</span>
+  return <><a className="skip-content" lang={language} href="#main-content">{language==='gu'?'મુખ્ય માહિતી પર જાઓ':'Skip to main content'}</a>
+    <div className="announcement"><span lang={language}>{mode==='demo'?text.demo:mode==='cod'?text.cod:text.browse}</span>
       {back&&<form method="post" action="/api/language/change">{hidden('back',back)}
         <button name="language" value={language==='gu'?'en':'gu'} lang={language==='gu'?'en':'gu'}>{language==='gu'?'English':'ગુજરાતી'}</button>
       </form>}</div><header className="shophead"><div className="head-inner">
     <Brand/>
-    <form action="/search" className="search"><input name="q" aria-label={text.searchLabel} placeholder={text.searchLabel} defaultValue={q.q}/><button className="with-icon"><Icon name="search"/>{text.search}</button></form>
-    <div className="head-links"><a className="with-icon header-action" href="/wishlist" aria-label="Wishlist"><Icon name="heart"/><span className="header-action-text">{text.wishlist}</span></a>{bagPreview}</div>
-  </div><nav aria-label="Shop navigation" lang={language}>
+    <form action="/search" className="search" role="search" lang={language}><input name="q" aria-label={text.searchLabel} placeholder={text.searchLabel} defaultValue={q.q}/><button className="with-icon"><Icon name="search"/>{text.search}</button></form>
+    <div className="head-links"><a className="with-icon header-action" href="/wishlist" lang={language} aria-label={text.wishlist}><Icon name="heart"/><span className="header-action-text">{text.wishlist}</span></a>{bagPreview}</div>
+  </div><nav aria-label={language==='gu'?'દુકાનનું મેનુ':'Shop navigation'} lang={language}>
     <details className="desktop-shop-nav"><summary>{text.categories}</summary><div className="dropdown">{categoryLinks}<a href="/collections">{text.all}</a></div></details>
     <a className="desktop-shop-nav" href="/new-arrivals">{text.arrivals}</a><a className="desktop-shop-nav" href="/bestsellers">{text.best}</a><a className="desktop-shop-nav" href="/contact">{text.showroom}</a>
-    <MobileShopMenu>
+    <MobileShopMenu gu={language==='gu'}>
       <a href="/new-arrivals">{text.arrivals}</a><a href="/bestsellers">{text.best}</a><a href="/contact">{text.showroom}</a>
       <h3>{text.categories}</h3>
       <a href="/collections">{text.all}</a>{categoryLinks}
@@ -98,7 +99,7 @@ function Frame({children,bagPreview,mode,s,q,language,back}:{language:'gu'|'en';
   </nav></header>
   {q.error&&<p className="wrap error" role="alert">{q.error}</p>}{children}
   <footer><div><Brand/><p>{s.address}</p><a href={phoneLink(s.phone)}>{s.phone}</a></div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{Object.entries(optionalPolicies).map(([key,label])=>s[key]?.trim()&&<a key={key} href={'/policies/'+key}>{label}</a>)}{instagram&&<a className="with-icon"  href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer>
-    <nav className="shop-bottom" aria-label="Mobile shortcuts" lang={language}>
+    <nav className="shop-bottom" aria-label={language==='gu'?'ઝડપી લિંક્સ':'Mobile shortcuts'} lang={language}>
       <a href="/"><Icon name="house"/>{text.home}</a>
       <a href="/collections"><Icon name="grid"/>{text.shop}</a>
       <a href="/wishlist"><Icon name="heart"/>{text.wishlist}</a>
@@ -166,15 +167,11 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   const mode=checkoutMode();
   const items=published();
   const saved=new Set((jar.get('varsha_saved')?.value||'').split(',').map(Number));
-  let bag:Record<string,number>={};
-  try {
-    const entries=Object.entries(JSON.parse(jar.get('varsha_bag')?.value||'{}'));
-    bag=Object.fromEntries(entries.filter(([id,n])=>/^[1-9]\d{0,12}$/.test(id)&&Number.isSafeInteger(n)&&Number(n)>0&&Number(n)<=99).slice(0,40)) as Record<string,number>;
-  } catch {}
+  const bag=parseBag(jar.get('varsha_bag')?.value);
   const count=Object.values(bag).reduce((sum,value)=>sum+value,0);
   const offer=mode==='disabled'?0:promotion(s,jar.get('varsha_offer')?.value);
   const lines=Object.entries(bag).map(([id,quantity])=>{
-    const row=get('SELECT v.size,v.stock,v.active,p.name,p.slug,p.price,p.pricing,p.is_sample,p.status FROM variants v JOIN products p ON p.id=v.product WHERE v.id=?',Number(id));
+    const row=get("SELECT v.size,v.stock,v.active,p.name,p.slug,p.price,p.pricing,p.is_sample,p.status FROM variants v JOIN products p ON p.id=v.product WHERE v.id=? AND v.active=1 AND p.status='published'",Number(id));
     if (row) row.price=offerPrice(row.price,Boolean(row.pricing),offer);
     const available=Boolean(row?.active&&row.status==='published'&&row.stock>=quantity&&!(mode==='cod'&&row.is_sample));
     return {id,quantity,row,available};
@@ -182,8 +179,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   const ready=lines.length>0&&lines.every(line=>line.available);
   const subtotal=lines.reduce((total,{row,quantity})=>total+(row?.price||0)*quantity,0);
   const shipping=deliveryCharge(subtotal,s);
-  const bagPreview=<BagDrawer count={count}>
-    {!lines.length?<p>Your bag is empty. <a href="/collections">Browse collections</a></p>:<>
+  const bagPreview=<BagDrawer count={count} gu={language==='gu'}>
+    {!lines.length?<p>{language==='gu'?'તમારી બેગ ખાલી છે.':'Your bag is empty.'} <a href="/collections">{language==='gu'?'કલેક્શન જુઓ':'Browse collections'}</a></p>:<>
       <ul className="bag-drawer-items">{lines.map(({id,quantity,row,available})=><li className="bag-drawer-line" key={id}>
         <div>{row?.status==='published'?<a href={'/products/'+row.slug}>{row.name}</a>:row?.name||'Unavailable item'}
           <p>{row?.size ? row.size+' · ' : ''}Quantity {quantity}</p>
@@ -209,14 +206,14 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       {id:'new',title:text.arrivals,url:'/new-arrivals',products:items},
       {id:'best',title:text.best,url:'/bestsellers',products:items.filter(p=>p.bestseller)}
     ].sort((a,b)=>Number(b.id===s.homeOrder)-Number(a.id===s.homeOrder));
-    content=<>{s.announcement&&<aside className="panel" aria-label="Announcement">{s.announcement}</aside>}<section className="hero"><div className="hero-copy"><p>THE VARSHA SILVER COLLECTION</p><h1>{s.banner}</h1><p>{s.bannerBody}</p><a className="button" href="/collections">{text.explore} ↗</a></div><Image src={banner} unoptimized={Boolean(s.bannerPhoto)} alt={s.bannerPhoto?"Varsha Silver collection":"Silver jewellery arranged on plum velvet"} width={1536} height={1024} sizes="(max-width: 800px) 100vw, 58vw" loading="eager" fetchPriority="high"/></section>
-      <main className="wrap"><div className="split"><h2>{text.categories}</h2><a href="/collections">All collections →</a></div><CategoryGrid items={items}/>
+    content=<main id="main-content" tabIndex={-1}>{s.announcement&&<aside className="panel" aria-label="Announcement">{s.announcement}</aside>}<section className="hero"><div className="hero-copy"><p>THE VARSHA SILVER COLLECTION</p><h1>{s.banner}</h1><p>{s.bannerBody}</p><a className="button" href="/collections">{text.explore} ↗</a></div><Image src={banner} unoptimized={Boolean(s.bannerPhoto)} alt={s.bannerPhoto?"Varsha Silver collection":"Silver jewellery arranged on plum velvet"} width={1536} height={1024} sizes="(max-width: 800px) 100vw, 58vw" loading="eager" fetchPriority="high"/></section>
+      <div className="wrap"><div className="split"><h2>{text.categories}</h2><a href="/collections">All collections →</a></div><CategoryGrid items={items}/>
       {sections.map(({id,title,url,products})=>products.length>0&&<section key={id}>
         <div className="split"><h2>{title}</h2><a href={url}>View all →</a></div>
         <Grid items={products.slice(0,4)} saved={saved} back="/"/>
       </section>)}
-      <Showroom s={s}/></main></>;
-  } else if (route==='collections'&&!slug) content=<main className="wrap"><h1>{text.collections}</h1>
+      <Showroom s={s}/></div></main>;
+  } else if (route==='collections'&&!slug) content=<main id="main-content" tabIndex={-1} className="wrap"><h1>{text.collections}</h1>
     <CategoryGrid items={items}/>
     <section><h2>{text.occasion}</h2><div className="category-grid">
       {Object.entries(curatedCollections).map(([key,label])=>{
@@ -252,7 +249,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     if (q.sort==='low') list.sort((a,b)=>a.price-b.price);
     if (q.sort==='high') list.sort((a,b)=>b.price-a.price);
     const active=[q.min?'From ₹'+q.min:'',q.size?'Size '+q.size:'',q.color?'Colour '+q.color:'',q.finish?'Finish '+q.finish:'',q.max?'Up to ₹'+q.max:'',q.stock==='1'?'In stock':'',q.sort==='low'?'Price low to high':q.sort==='high'?'Price high to low':''].filter(Boolean);
-    content=<main className="wrap"><p className="crumb"><a href="/">Home</a> / <a href="/collections">Collections</a>{category&&' / '+category.name}</p><h1>{title}</h1>
+    content=<main id="main-content" tabIndex={-1} className="wrap"><p className="crumb"><a href="/">Home</a> / <a href="/collections">Collections</a>{category&&' / '+category.name}</p><h1>{title}</h1>
     {route==='search'&&<p>{words.length?'Results for “'+q.q+'”':<>Try <a href="/search?q=payal">payal</a>, <a href="/search?q=kada">kada</a> or <a href="/search?q=ring">rings</a>.</>}</p>}
     {route==='wishlist'&&list.length>0&&<div className="inline">
       {Array.from({length:Math.ceil(list.length/8)},(_,i)=>{
@@ -297,7 +294,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       ...(mode==='cod' ? {offers:{'@type':'Offer',url,priceCurrency:'INR',price:(product.price/100).toFixed(2),
         availability:sizes.some(row=>row.stock>0)?'https://schema.org/InStock':'https://schema.org/OutOfStock'}} : {})
     } : null;
-    content=<main className="wrap">{structured&&<JsonLd data={structured}/>}
+    content=<main id="main-content" tabIndex={-1} className="wrap">{structured&&<JsonLd data={structured}/>}
       {structured&&site&&category&&<JsonLd data={{
         '@context':'https://schema.org','@type':'BreadcrumbList',
         itemListElement:[
@@ -347,10 +344,10 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         <Grid items={recommended} back={back} saved={saved}/></section>}
       <RecentlyViewed slug={product.slug} name={product.name}/></main>;
   } else if (route==='checkout'&&mode==='disabled') {
-    content=<main className="wrap"><h1>Online checkout is unavailable</h1><p>Contact our showroom to ask about ordering.</p><div className="inline"><a className="button" href="/contact">Contact the showroom</a><a href="/cart">Return to bag</a></div></main>;
+    content=<main id="main-content" tabIndex={-1} className="wrap"><h1>Online checkout is unavailable</h1><p>Contact our showroom to ask about ordering.</p><div className="inline"><a className="button" href="/contact">Contact the showroom</a><a href="/cart">Return to bag</a></div></main>;
   } else if (route==='cart'||route==='checkout') {
     const request=token();
-    content=<main className="wrap"><h1>{route==='cart'?'Shopping bag':mode==='demo'?'Demo checkout':'Checkout'}</h1>
+    content=<main id="main-content" tabIndex={-1} className="wrap"><h1>{route==='cart'?'Shopping bag':mode==='demo'?'Demo checkout':'Checkout'}</h1>
       {!lines.length?<p>Your bag is empty. <a href="/collections">Browse collections</a></p>:<div className="checkout-grid"><section className="panel"><h2>Order summary</h2>
       {lines.map(({id,quantity,row,available})=><article className="bagline" key={id}>
         <div>{row?.status==='published'?<a href={'/products/'+row.slug}>{row.name}</a>:row?.name||'Unavailable item'}<p>{row?.size} · {quantity} × {money(row?.price||0)}</p>
@@ -395,7 +392,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       failed:'Payment unsuccessful',
       pending:cancelled?(isCod?'No payment due':'Payment unconfirmed'):(isCod?(isPickup?'Due at pickup':'Due on delivery'):'Awaiting payment confirmation')
     };
-    content=<main className="wrap print-order">
+    content=<main id="main-content" tabIndex={-1} className="wrap print-order">
       <h1>{cancelled?'Order cancelled':isDemo?'Demo order recorded':'Order received'}</h1>
       <p>Order {order.number}. <span className="print-hide">Save this link to check your order status.</span></p><PrintOrder/> <a className="button outline print-hide" href={'/api/receipt/'+slug}>Download receipt PDF</a>
       <section className="panel" aria-labelledby="order-status">
@@ -420,10 +417,10 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         {!isDemo&&slug&&<PrivacyRequest receipt={slug}/>}
       <div className="inline print-hide"><a className="button" href="/collections">Continue shopping</a>{orderSupport&&!isDemo&&<a href={orderSupport} rel="noreferrer">Ask about this order on WhatsApp</a>}</div>
     </main>;
-  } else if (route==='contact'&&!slug) content=<main className="wrap"><h1>{text.contact}</h1><Showroom s={s}/></main>;
-  else if (route==='about'&&!slug) content=<main className="wrap prose"><h1>About Varsha Silver</h1><p>Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse the collections online or visit the showroom to compare pieces and ask about fit and availability.</p><a href="/contact">Find the showroom</a></main>;
-  else if (route==='faq'&&!slug) content=<main className="wrap prose"><h1>Frequently asked questions</h1><h2>How do I choose a size?</h2><p>Choose from the sizes shown on the product page. Contact the showroom if you need help with fit.</p><h2>Can I place a real order online?</h2><p>{mode==='cod'?'Yes. Place your order online and pay on delivery.':mode==='demo'?'Online checkout is in demo mode. Call the showroom to ask about purchasing.':'Call the showroom to ask about purchasing.'}</p><h2>What are the showroom hours?</h2><p>{s.hours}</p></main>;
-  else if (route==='policies'&&slug&&policyTitle(slug,s)) content=<main className="wrap prose"><h1>{policyTitle(slug,s)}</h1><p style={{whiteSpace:'pre-line'}}>{s[slug]}</p>
+  } else if (route==='contact'&&!slug) content=<main id="main-content" tabIndex={-1} className="wrap"><h1>{text.contact}</h1><Showroom s={s}/></main>;
+  else if (route==='about'&&!slug) content=<main id="main-content" tabIndex={-1} className="wrap prose"><h1>About Varsha Silver</h1><p>Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse the collections online or visit the showroom to compare pieces and ask about fit and availability.</p><a href="/contact">Find the showroom</a></main>;
+  else if (route==='faq'&&!slug) content=<main id="main-content" tabIndex={-1} className="wrap prose"><h1>Frequently asked questions</h1><h2>How do I choose a size?</h2><p>Choose from the sizes shown on the product page. Contact the showroom if you need help with fit.</p><h2>Can I place a real order online?</h2><p>{mode==='cod'?'Yes. Place your order online and pay on delivery.':mode==='demo'?'Online checkout is in demo mode. Call the showroom to ask about purchasing.':'Call the showroom to ask about purchasing.'}</p><h2>What are the showroom hours?</h2><p>{s.hours}</p></main>;
+  else if (route==='policies'&&slug&&policyTitle(slug,s)) content=<main id="main-content" tabIndex={-1} className="wrap prose"><h1>{policyTitle(slug,s)}</h1><p style={{whiteSpace:'pre-line'}}>{s[slug]}</p>
     {slug==='privacy'&&<section>
       <h2>{language==='gu'?'આ બ્રાઉઝરમાં સાચવેલી માહિતી':'Data on this browser'}</h2>
       <p>{language==='gu'?'બૅગ, પસંદ કરેલી વસ્તુઓ અને ભાષાની કુકી ૩૦ દિવસ માટે અને ઑફરની કુકી એક કલાક માટે રહે છે. કુકી કાઢવાથી તમારા ઓર્ડર બદલાશે નહીં.':'Bag, saved items and language cookies last 30 days. The offer cookie lasts one hour. Clearing these cookies leaves your orders unchanged.'}</p>

@@ -24,23 +24,23 @@ function useShopDialog() {
   return { dialog, titleId, open, restoreFocus: () => trigger.current?.focus() };
 }
 
-function DialogHeader({ title, titleId }: { title: string; titleId: string }) {
+function DialogHeader({ title, titleId, gu=false }: { gu?:boolean; title: string; titleId: string }) {
   return <div className="shop-dialog-header">
     <h2 id={titleId}>{title}</h2>
-    <form method="dialog"><button className="outline with-icon" type="submit"><Icon name="x-lg"/>Close</button></form>
+    <form method="dialog"><button className="outline with-icon" type="submit"><Icon name="x-lg"/> {gu?'બંધ કરો':'Close'}</button></form>
   </div>;
 }
 
-export function MobileShopMenu({ children }: { children: ReactNode }) {
+export function MobileShopMenu({ children, gu }: { gu:boolean; children: ReactNode }) {
   const { dialog, titleId, open, restoreFocus } = useShopDialog();
 
   return <>
     <details className="mobile-shop-menu">
-      <summary onClick={open}><span className="with-icon"><Icon name="list"/>Menu</span></summary>
+      <summary onClick={open}><span className="with-icon"><Icon name="list"/>{gu?'મેનુ':'Menu'}</span></summary>
       <div className="mobile-shop-links">{children}</div>
     </details>
     <dialog className="shop-dialog navigation-drawer" ref={dialog} aria-labelledby={titleId} onClose={restoreFocus}>
-      <DialogHeader title="Shop" titleId={titleId}/>
+      <DialogHeader gu={gu} title={gu?'ખરીદી':'Shop'} titleId={titleId}/>
       <div className="mobile-shop-links">{children}</div>
     </dialog>
   </>;
@@ -61,15 +61,15 @@ export function CollectionFilters({ children }: { children: ReactNode }) {
   </>;
 }
 
-export function BagDrawer({ count, children }: { count: number; children: ReactNode }) {
+export function BagDrawer({ count, children, gu }: { gu:boolean; count: number; children: ReactNode }) {
   const { dialog, titleId, open, restoreFocus } = useShopDialog();
 
   return <>
-    <a className="with-icon header-action" href="/cart" onClick={open} aria-haspopup="dialog" aria-label={`Shopping bag, ${count} ${count === 1 ? 'item' : 'items'}`}>
-      <Icon name="cart"/><span className="header-action-text">Bag</span><strong className="bag-count">{count}</strong>
+    <a className="with-icon header-action" href="/cart" onClick={open} aria-haspopup="dialog" lang={gu?"gu":"en"} aria-label={gu?"બેગમાં વસ્તુઓ "+count:`Shopping bag, ${count} ${count === 1 ? 'item' : 'items'}`}>
+      <Icon name="cart"/><span className="header-action-text">{gu?'બેગ':'Bag'}</span><strong className="bag-count">{count}</strong>
     </a>
     <dialog className="shop-dialog bag-drawer" ref={dialog} aria-labelledby={titleId} onClose={restoreFocus}>
-      <DialogHeader title="Shopping bag" titleId={titleId}/>
+      <DialogHeader gu={gu} title={gu?'બેગ':'Shopping bag'} titleId={titleId}/>
       {children}
     </dialog>
   </>;

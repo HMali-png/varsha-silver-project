@@ -14,7 +14,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { all,get,run,slugify,transaction as databaseTransaction,verify } from '../../../lib/db.mjs';
 import { applyStock,digest,instagramLink,owner,recordStock,recordOwnerActivity,orderAdjustments,sessionName,settings,settingsRevision,stockRevision,token } from '../../../lib/shop';
-import { checkoutMode,deliveryCharge,deliveryPrefixes,promotion,offerPrice } from '../../../lib/checkout';
+import { parseBag,checkoutMode,deliveryCharge,deliveryPrefixes,promotion,offerPrice } from '../../../lib/checkout';
 
 export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{action:string[]}> };
@@ -41,12 +41,6 @@ function formOrigin(req:NextRequest): string | null {
 }
 function setCookie(response:NextResponse,name:string,value:string,maxAge:number) {
   response.cookies.set(name,value,{httpOnly:true,sameSite:'lax',secure:secure(),path:'/',maxAge});
-}
-function readBag(req:NextRequest): Record<string,number> { // Only the browser's selections are stored here.
-  try {
-    const entries = Object.entries(JSON.parse(req.cookies.get('varsha_bag')?.value || '{}'));
-    return Object.fromEntries(entries.filter(([id,n]) => /^[1-9]\d{0,12}$/.test(id) && bounded(Number(n),99) && Number(n)>0).map(([id,n])=>[id,Number(n)]).slice(0,40));
-  } catch { return {}; }
 }
 class MalformedForm extends Error {}
 class SessionExpired extends Error {}
@@ -952,7 +946,7 @@ export async function POST(req:NextRequest,{params}:Context) {
       return response;
     }
     if (group==='bag') {
-      const bag=readBag(req);
+      const bag=parseBag(req.cookies.get('varsha_bag')?.value);
       const id=String(Number(form.get('variant')));
       const quantity=Number(form.get('quantity'));
       const current=get("SELECT variants.stock,products.is_sample FROM variants JOIN products ON products.id=variants.product WHERE variants.id=? AND variants.active=1 AND products.status='published'",Number(id));
@@ -1051,7 +1045,7 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (!prefixes || (prefixes.length && !prefixes.some(prefix=>customer.pin.startsWith(prefix))))
             fail('This PIN code is outside our delivery area. Contact the showroom for help.');
         }
-        const entries=Object.entries(readBag(req));
+        const entries=Object.entries(parseBag(req.cookies.get('varsha_bag')?.value));
         if (!entries.length) fail('Your bag is empty.');
         let subtotal=0;
         const lines=entries.map(([id,quantity])=>{

@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, backup } from 'node:sqlite';
 import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -691,12 +691,25 @@ test('parallel stock receipts, order retries and private responses with checkout
   const start=performance.now();
   db.exec('BEGIN IMMEDIATE');
   let pending;
+  const reader=new DatabaseSync(env.SHOP_DB,{readOnly:true});
+  const copy=join(dir,'concurrent.sqlite');
+  let snapshot;
   try {
     pending=Promise.all(Array.from({length:12},(_,i)=>endpoints[i%2](path,i<6?receipt:{...receipt,request:token()})));
+    snapshot=backup(reader,copy,{rate:4});
     await delay(150);
     assert.equal(db.prepare('SELECT count(*) n FROM stock_purchases').get().n,0);
+    assert.equal(reader.prepare('SELECT stock FROM variants WHERE id=?').get(variant.id).stock,variant.stock);
   } finally {db.exec('COMMIT');}
   for(const res of await pending) assert.equal(errorOf(res),null);
+  try {await snapshot;} finally {reader.close();}
+  const restored=new DatabaseSync(copy,{readOnly:true});
+  try {
+    const n=restored.prepare('SELECT count(*) n FROM stock_purchases').get().n;
+    assert.equal(restored.prepare('SELECT stock FROM variants WHERE id=?').get(variant.id).stock,variant.stock+2*n);
+    assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+    assert.deepEqual(restored.prepare('PRAGMA foreign_key_check').all(),[]);
+  } finally {restored.close();}
   t.diagnostic('12 writes across two servers including 150ms lock: '+Math.round(performance.now()-start)+'ms');
   for(const change of [{quantity:3},{unitCost:'20'},{reference:'new'},{variant:99999},{supplier:99999}])
     assert.match(errorOf(await a(path,{...receipt,...change})),/different details/);
@@ -715,6 +728,22 @@ test('parallel stock receipts, order retries and private responses with checkout
     assert.match(errorOf(await b(adjust,{...cancel,...change})),/Reload/);
   assert.equal(stock(),variant.stock+15);
   assert.equal(db.prepare('SELECT count(*) n FROM order_adjustments').get().n,1);
+  const bag='varsha_bag='+encodeURIComponent(JSON.stringify({[variant.id]:1}));
+  const hiddenName='Private catalogue '+token();
+  db.prepare("UPDATE products SET name=?,status='draft' WHERE slug='moonstone-ring'").run(hiddenName);
+  for(const route of ['/','/cart','/search?q=Private','/wishlist']){
+    const html=await (await a(route,undefined,bag)).text();
+    assert.ok(!html.includes(hiddenName),route);
+    assert.match(html,/Unavailable item/);
+  }
+  assert.equal((await a('/products/moonstone-ring',undefined,bag)).status,404);
+  for(const route of ['/','/admin/login','/admin/products/new','/contact','/policies/privacy']){
+    const res=await a(route,undefined,route==='/admin/products/new'?cookie:'');
+    assert.equal(res.status,200,route);
+    const text=await res.text();
+    if(route==='/admin/products/new') assert.match(text,/accept="image\/\*" capture="environment"/);
+    assert.ok(!text.includes(env.OWNER_PASSWORD));
+  }
   for(const res of [login,await a('/admin/inventory'),await b('/cart'),await b('/checkout'),await a('/api/receipt/'+token())])
     assert.match(res.headers.get('cache-control')||'',/no-store/,res.url);
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
@@ -839,6 +868,21 @@ test('delivery snapshots and private browsing controls on isolated demo orders',
     await page.goto(product);
     await page.waitForFunction(k=>!!localStorage.getItem(k),key);
     await page.context().addCookies(['bag','saved','offer','language'].map(name=>({name:'varsha_'+name,value:name==='language'?'gu':'1',url:origin})));
+    for(const url of [origin+'/',origin+'/collections',product,privacy]){
+      await page.goto(url);
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(()=>document.activeElement?.getAttribute('href')),'#main-content',url);
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(()=>document.activeElement?.id==='main-content');
+      assert.equal(await page.locator('main').count(),1);
+      assert.equal(await page.evaluate(()=>document.getAnimations().length),0);
+    }
+    await page.locator('.mobile-shop-menu summary').tap();
+    await page.getByRole('dialog',{name:'ખરીદી'}).waitFor();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>document.activeElement?.tagName==='SUMMARY');
+    await page.getByRole('link',{name:/બેગમાં વસ્તુઓ/}).tap();
+    await page.getByRole('dialog',{name:'બેગ'}).getByRole('button',{name:'બંધ કરો'}).tap();
     await page.goto(privacy);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.locator('form[action="/api/privacy/clear"] button').tap();

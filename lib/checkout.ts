@@ -27,3 +27,13 @@ export function offerPrice(price:number,rateBased:boolean,percent:number) {
   // Round the per-unit discount to the nearest paisa before multiplying by quantity.
   return Math.max(1,price-Math.floor((price*percent+50)/100));
 }
+
+export function parseBag(value?:string):Record<string,number> {
+  try {
+    const data:unknown=JSON.parse(value||'{}');
+    if (!data || typeof data!=='object' || Array.isArray(data)) return {};
+    return Object.fromEntries(Object.entries(data).filter(([id,n])=>
+      /^[1-9]\d{0,12}$/.test(id) && Number.isSafeInteger(n) && n>0 && n<=99
+    ).slice(0,40));
+  } catch { return {}; }
+}

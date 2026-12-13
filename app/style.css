@@ -133,3 +133,17 @@ footer .brand .brand-metal, .adminshell .brand .brand-metal { color: #e6bdcd; }
 
 .announcement form {display:inline-block;margin-left:.8rem}
 .announcement button {padding:.2rem .55rem;background:transparent;color:inherit;border:1px solid currentColor;font:inherit;letter-spacing:normal}
+
+.skip-content {
+  position: fixed;
+  top: .5rem;
+  left: .5rem;
+  z-index: 1000;
+  padding: .8rem 1rem;
+  background: white;
+  color: var(--plum);
+  transform: translateY(-200%);
+}
+.skip-content:focus { transform: none; }
+#main-content { scroll-margin-top: 8rem; }
+@media print { .skip-content { display: none; } }

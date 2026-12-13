@@ -458,7 +458,7 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
   await page.setViewportSize({width:390,height:844});
-  await page.getByRole('navigation',{name:'Mobile shortcuts'}).getByRole('link',{name:'ખરીદી'}).click();
+  await page.getByRole('navigation',{name:'ઝડપી લિંક્સ'}).getByRole('link',{name:'ખરીદી'}).click();
   await page.getByRole('heading',{name:'કલેક્શન',exact:true}).waitFor({timeout:5000});
   await page.getByRole('button',{name:'English'}).click();
   await page.getByRole('heading',{name:'Collections',exact:true}).waitFor({timeout:5000});
