@@ -12,6 +12,22 @@ function rows(ref){
   return items
 }
 const current=rows()
+// Compare literal POST targets in the shop and owner forms with the route branches.
+const uiFiles=execFileSync('git',['ls-files','app','lib'],{encoding:'utf8'}).trim().split(/\r?\n/).filter(f=>f.endsWith('.tsx'))
+const ui=uiFiles.map(file=>readFileSync(file,'utf8')).join('\n')
+const route=readFileSync('app/api/[...action]/route.ts','utf8')
+const forms=new Set([...ui.matchAll(/\/api\/([a-z-]+)\/([a-z-]+)(?![a-z.\-])/g)].map(match=>match[0]))
+const post=route.slice(route.indexOf('export async function POST'))
+const handlers=new Set()
+const branches=[...post.matchAll(/^    if \(group==='([a-z-]+)'/gm)]
+for(const [i,branch] of branches.entries()){
+  const body=post.slice(branch.index,branches[i+1]?.index)
+  for(const action of body.matchAll(/action(?:===|!==)'([a-z-]+)'/g))
+    handlers.add('/api/'+branch[1]+'/'+action[1])
+}
+assert.ok(handlers.size>=35)
+assert.deepEqual([...forms].sort(),[...handlers].sort(),'Unmatched UI and POST paths')
+console.log('Matched POST paths',handlers.size)
 // Phase 23 covers written instructions. Device and deployment checks are separate.
 const guides=new Map()
 for(const [id,file] of current.filter(([id])=>/^23\.0(0[1-9]|10)$/.test(id))){

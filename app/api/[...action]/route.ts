@@ -973,9 +973,12 @@ export async function POST(req:NextRequest,{params}:Context) {
       setCookie(response,'varsha_offer',code,code?3600:0);
       return response;
     }
-    if (group==='bag') {
+    if (group==='bag' && (action==='add'||action==='set')) {
       const bag=parseBag(req.cookies.get('varsha_bag')?.value);
-      const id=String(Number(form.get('variant')));
+      const id=String(form.get('variant')??'');
+      if(form.getAll('variant').length!==1 || form.getAll('quantity').length!==1 ||
+          !/^[1-9]\d{0,12}$/.test(id) || !/^(0|[1-9]\d?)$/.test(String(form.get('quantity'))) ||
+          (action==='add' && form.get('quantity')==='0')) fail('That quantity is no longer available.');
       const quantity=Number(form.get('quantity'));
       const current=get("SELECT variants.stock,products.is_sample FROM variants JOIN products ON products.id=variants.product WHERE variants.id=? AND variants.active=1 AND products.status='published'",Number(id));
       const next=action==='set'?quantity:(bag[id]||0)+quantity;
@@ -988,12 +991,16 @@ export async function POST(req:NextRequest,{params}:Context) {
       setCookie(response,'varsha_bag',JSON.stringify(bag),2592000);
       return response;
     }
-    if (group==='wishlist') {
-      const items=new Set((req.cookies.get('varsha_saved')?.value||'').split(',').filter(v=>/^\d+$/.test(v)));
-      const id=clean(form,'id');
-      if (!/^\d+$/.test(id)) fail('Invalid product.');
+    if (group==='wishlist' && action==='toggle') {
+      const items=new Set((req.cookies.get('varsha_saved')?.value||'').split(',').filter(v=>/^[1-9]\d{0,12}$/.test(v)).slice(0,100));
+      const id=String(form.get('id')??'');
+      if (form.getAll('id').length!==1 || !/^[1-9]\d{0,12}$/.test(id)) fail('Invalid product.');
       if (items.has(id)) items.delete(id);
-      else if (items.size<100) items.add(id);
+      else {
+        if(!get("SELECT 1 FROM products WHERE id=? AND status='published'",Number(id))) fail('Invalid product.');
+        if(items.size>=100) fail('Your wishlist can hold up to 100 products.');
+        items.add(id);
+      }
       const response=redirect(origin,back);
       setCookie(response,'varsha_saved',[...items].join(','),2592000);
       return response;

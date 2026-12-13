@@ -889,6 +889,24 @@ test('delivery snapshots and private browsing controls on isolated demo orders',
   }
   const urls=[];
   const productId=db.prepare('SELECT product FROM variants WHERE id=?').get(variant).product;
+  for(const route of ['/api/bag','/api/bag/unknown','/api/wishlist','/api/wishlist/unknown']){
+    const res=await send(route,{id:productId,variant,quantity:1});
+    assert.equal(res.status,404);
+    assert.equal(res.headers.get('set-cookie'),null);
+  }
+  for(const fields of [{variant},{variant,quantity:'1.0'},{variant,quantity:'0'},{variant,quantity:100}]){
+    const res=await send('/api/bag/add',fields);
+    assert.match(new URL(res.headers.get('location')).searchParams.get('error'),/quantity/);
+    assert.equal(res.headers.get('set-cookie'),null);
+  }
+  const wish=await send('/api/wishlist/toggle',{id:productId});
+  const saved=wish.headers.get('set-cookie').split(';')[0];
+  assert.equal(saved,'varsha_saved='+productId);
+  const remove=await send('/api/wishlist/toggle',{id:productId},saved);
+  assert.match(remove.headers.get('set-cookie'),/^varsha_saved=;/);
+  assert.equal((await send('/api/wishlist/toggle',{id:999999})).headers.get('set-cookie'),null);
+  const emptied=await send('/api/bag/set',{variant,quantity:0},'varsha_bag='+encodeURIComponent(JSON.stringify({[variant]:1})));
+  assert.equal(decodeURIComponent(emptied.headers.get('set-cookie').split(';')[0]),'varsha_bag={}');
   const original=db.prepare('SELECT price FROM products WHERE id=?').get(productId).price;
   const price=value=>db.prepare('UPDATE products SET price=? WHERE id=?').run(value,productId);
   const selection='varsha_bag='+encodeURIComponent(JSON.stringify({[variant]:2}));
