@@ -446,6 +446,7 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.throws(()=>recover('other@example.invalid'));
     assert.equal((await send('/api/admin/reports.xlsx')).status,200);
     recover('owner@example.invalid');
+    assert.equal(db.prepare("SELECT count(*) n FROM owner_activity WHERE action='Local password recovery'").get().n,1);
     assert.equal((await send('/api/admin/reports.xlsx')).status,401);
     const previousLogin=await send('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
     assert.match(previousLogin.headers.get('location'),/error=/);
@@ -461,6 +462,15 @@ test('production defaults to browsing and explicit cash on delivery records one 
     db.prepare("UPDATE products SET is_sample=0,featured=1 WHERE slug='fine-bead-payal'").run();
     cookie='';
     await start('disabled');
+    const secureLogin=await fetch(origin+'/api/admin/login',{
+      method:'POST',redirect:'manual',headers:{origin:env.SHOP_ORIGIN},
+      body:new URLSearchParams({email:'owner@example.invalid',password:env.OWNER_PASSWORD})
+    });
+    const sessionCookie=secureLogin.headers.getSetCookie().find(value=>value.startsWith('varsha_owner='));
+    assert.ok(sessionCookie);
+    for(const flag of ['secure','httponly','samesite=lax','path=/','max-age=28800']){
+      assert.ok(sessionCookie.toLowerCase().split(/;\s*/).includes(flag),flag);
+    }
     const productHtml=await (await send('/products/moonstone-ring')).text();
     assert.ok(productHtml.includes('rel="canonical" href="https://shop.example.org/products/moonstone-ring"'));
     assert.ok(productHtml.includes('property="og:url" content="https://shop.example.org/products/moonstone-ring"'));

@@ -26,7 +26,7 @@ const safePath = (path:string, fallback:string) => path.startsWith('/') && !path
   !/[\\\u0000-\u0020]/.test(path) ? path : fallback;
 const bounded = (value:number, max:number) => Number.isSafeInteger(value) && value>=0 && value<=max;
 const clean = (form:FormData,name:string,max=300) => String(form.get(name) ?? '').trim().slice(0,max);
-const secure = () => (process.env.SHOP_ORIGIN || '').startsWith('https://');
+const secure = () => URL.parse(process.env.SHOP_ORIGIN || '')?.protocol==='https:';
 function formOrigin(req:NextRequest): string | null {
   const canonical = URL.parse(process.env.SHOP_ORIGIN || req.nextUrl.origin);
   if (!canonical) return null;

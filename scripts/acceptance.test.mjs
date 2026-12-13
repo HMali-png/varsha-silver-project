@@ -515,6 +515,12 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(confirmation,/Print receipt/);
     assert.doesNotMatch(confirmation,/buyer@example.invalid/);
     const number=confirmation.match(/VS-[0-9A-F]{12}/)[0];
+    for(const invalid of [number,randomBytes(32).toString('hex')]){
+      const deniedReceipt=await send(shopper,'/order-confirmation/'+invalid);
+      assert.equal(deniedReceipt.status,404);
+      assert.doesNotMatch(await deniedReceipt.text(),/Print receipt|buyer@example.invalid/);
+      assert.equal((await send(shopper,'/api/receipt/'+invalid)).status,404);
+    }
     const orders=await body(owner,'/admin/orders?number='+number+'&mode=demo');
     const orderPath=orders.match(/href="(\/admin\/orders\/\d+)"/)[1];
     assert.equal((orders.match(new RegExp('>'+number+'</a>','g'))||[]).length,1);
@@ -529,6 +535,15 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(contact,/href="https:\/\/maps\.app\.goo\.gl\/ZM6L9GLeXd7Hrokj6"/);
     assert.doesNotMatch(contact,/class="shop-icon bi bi-instagram"/);
     const config=await body(owner,'/admin/settings');
+    for(const page of ['settings','security','privacy','orders','reports','products','inventory']){
+      const deniedPage=await send(shopper,'/admin/'+page);
+      assert.equal(deniedPage.status,307,page);
+      assert.equal(location(deniedPage),'/admin/login');
+    }
+    for(const action of ['settings','resolve-privacy','order','record-refund','product','quick-price',
+      'quick-stock','receive-stock','report-expenses','silver-rate','supplier','category']){
+      assert.equal((await send(shopper,'/api/admin/'+action,{})).status,401,action);
+    }
     assert.match(config,/name="instagram"/);
     const update={back:'/admin/settings',instagram:'https://www.instagram.com/varsha_fixture/'};
     assert.equal(location(await send(owner,'/api/admin/settings',update)),update.back);
@@ -553,6 +568,20 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       assert.match(response.headers.get('location'),/stock=1/);
     const postDamage=await body(owner,edit);
     assert.match(postDamage,/Damaged: Broken clasp fixture/);
+    const historyPath='/admin/inventory?history='+size14;
+    const historyHtml=await body(owner,historyPath);
+    assert.match(historyHtml,/Physical count fixture/);
+    assert.match(historyHtml,/Supplier purchase/);
+    assert.match(historyHtml,/Damaged: Broken clasp fixture/);
+    const auditHtml=(await body(owner,'/admin/inventory?audit=1')).replaceAll('<!-- -->','');
+    const audited=auditHtml.split('<article').find(article=>article.includes('href="'+historyPath+'"'))?.split('</article>')[0];
+    assert.match(audited,/Balance matches · Recorded 2/);
+    assert.doesNotMatch(audited,/History gaps|Unverified opening/);
+    for(const path of [historyPath,'/admin/inventory?audit=1']){
+      const guest=await send(shopper,path);
+      assert.equal(guest.status,307);
+      assert.match(guest.headers.get('location'),/admin\/login/);
+    }
     assert.match(postDamage.replaceAll('<!-- -->',''),/14 \(2 available\)/);
     assert.match(decodeURIComponent((await send(owner,damagePath,{...damage,quantity:'2'})).headers.get('location')),/already used/);
     const changed=await body(owner,'/admin/pricing?rate=201');
@@ -653,6 +682,9 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const secondFactor=codeForStep(secret,step+1);
     assert.equal(location(await send(owner,'/api/admin/login',{...credentials,secondFactor})),'/admin');
     assert.match(await body(owner,'/admin/security'),/Two-factor authentication: (?:<!-- -->)?Enabled/);
+    const securityHistory=await body(owner,'/admin/security');
+    assert.match(securityHistory,/Configure optional 2FA/);
+    assert.ok(![secret,recovery,env.OWNER_PASSWORD].some(value=>securityHistory.includes(value)));
     await send(owner,'/api/admin/logout',{});
     assert.equal(location(await send(owner,'/api/admin/login',{...credentials,secondFactor})),'/admin/login');
     assert.equal(location(await send(owner,'/api/admin/login',{...credentials,secondFactor:recovery})),'/admin');

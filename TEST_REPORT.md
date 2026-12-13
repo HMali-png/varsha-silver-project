@@ -68,3 +68,7 @@ Run node scripts/checklist-audit.mjs --write after updating checklist rows and t
 ## 13 December 2026 inventory reports
 
 Production build, lint, typecheck, nine Node tests and full Edge suite passed. Three published non-sample rings had stock by size of 0/1/2, 0/0/0 and 1/1/1. With minimum 1 and an inactive 99-unit size, reports showed six units, two low products and one empty product. HTML showed four low and four empty variants. Excel numeric cells and PDF text agreed with product totals and the valuation of INR 1,35,001.62. For PDF text checks set VARSHA_CHECK_PDF=1 with PyMuPDF available to Python. This checks extracted values only.
+
+## Stock and account history · 13 December 2026
+
+Build, lint, typecheck, nine Node tests including v20 restore and full Edge run passed. A verified stock 2 after receipt and damage. B read 51 movements across two pages, detected a missing history, opening 2, one discontinuity and recorded 54 against current 99. B paged through 53 owner events. A and C tested account actions, guest restrictions and receipt links. Fixture databases only.

@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 80, Verified 463, Implemented but not verified 121, Externally blocked 36, Not implemented 1. N/A 0. 66.05%. Provisional review.
+Partially implemented 78, Verified 470, Implemented but not verified 116, Externally blocked 36, Not implemented 1. N/A 0. 67.05%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -285,7 +285,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 07.011 | Returned stock. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.012 | Reserved stock. | Verified | lib/admin.tsx Inventory | C reserved. One open unit then zero at shipment and cancellation. |
 | 07.013 | Available stock. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
-| 07.014 | Stock audit. | Partially implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | Incomplete coverage. Trace missing cases and test |
+| 07.014 | Stock audit. | Verified | lib/admin.tsx StockAudit + A auditHtml + B archivedRow | Receipt and damage reconciled. Detected missing history, opening balance, gap and mismatch. Guest redirected. |
 | 07.015 | Stock count. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
 | 07.016 | Inventory valuation. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C HTTP: known purchase costs generate a verified stock valuation |
 | 07.017 | Product storage location. | Verified | lib/admin.tsx Inventory + API POST | A lifecycle, quickRevision, supplier and rack. C returnFields and stock() verify changes per variant. |
@@ -297,7 +297,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 07.023 | Use atomic database transactions. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
 | 07.024 | Handle simultaneous orders safely. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
 | 07.025 | Release reserved stock when appropriate. | Verified | API POST order + Inventory | C partial and final cancellation release reserved stock once. No pre-checkout hold. |
-| 07.026 | Maintain complete inventory history. | Partially implemented | lib/shop.ts applyStock + lib/admin.tsx Inventory | Incomplete coverage. Trace missing cases and test |
+| 07.026 | Maintain complete inventory history. | Partially implemented | lib/admin.tsx StockAudit + B entries | All 51 recorded entries accessible. Legacy opening balances cannot be reconstructed without historical records. Compare retained source documents before claiming completeness. |
 | 07.027 | Record reasons for stock adjustments. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C HTTP: owner reason recorded for stock adjustment |
 | 07.028 | Reconcile stock after cancellations, returns and exchanges. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C Isolated HTTP: atomic same-item exchange, return and partial-to-full cancellation reconciliation |
 | 07.029 | Separate demo inventory from real inventory. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
@@ -509,15 +509,15 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.008 | Brute-force protection. | Verified | lib/shop.ts owner + API POST | C locked. Repeated bad credentials trigger timed lockout. |
 | 15.009 | Login history. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
 | 15.010 | Failed login history. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes · A/C Edge અથવા isolated HTTP/DB test |
-| 15.011 | Admin activity history. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | A/C owner_activity assertions. Trace remaining account mutations |
+| 15.011 | Admin activity history. | Verified | lib/admin.tsx ActivityHistory + B events + A securityHistory + C recover | All 53 fixture entries accessible across pages. Account setup, sign-in, sign-out, recovery and optional enrolment logged. |
 | 15.012 | Automatic session timeout. | Verified | lib/shop.ts owner + API POST | C signIn. Idle and absolute expiry deny reports. |
 | 15.013 | Automatic session lock. | Verified | lib/admin-connection.tsx AdminConnection + lib/shop.ts sessionRemaining | B shortened session expiry redirects to login. C expired token denied. |
 | 15.014 | Secure logout. | Verified | lib/shop.ts owner + API POST | C logout and A stolen. Revoked cookie denied. |
 | 15.015 | Session invalidation. | Verified | lib/shop.ts owner + API POST | C signIn. Expired and signed out sessions denied. |
 | 15.016 | Role-based access control. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
-| 15.017 | Owner-only sensitive settings. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.018 | Server-side authorization. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.019 | Secure cookies in production. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.017 | Owner-only sensitive settings. | Verified | A deniedPage + C denied | Guest settings read redirected and write rejected. Cross-origin owner write denied. Same-origin settings saved. |
+| 15.018 | Server-side authorization. | Verified | API POST owner guard + A deniedPage and action loop | Seven owner pages redirected and twelve admin actions rejected anonymous requests. C expired session denied export. |
+| 15.019 | Secure cookies in production. | Verified | API setCookie + C secureLogin | Loopback build configured for HTTPS returned Secure, HttpOnly, SameSite=Lax and 8-hour owner cookie. Deployed transport untested. |
 | 15.020 | CSRF protection where applicable. | Verified | lib/shop.ts owner + API POST | C denied. Cross-origin settings POST rejected with 403. |
 | 15.021 | XSS protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.022 | SQL injection protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
@@ -530,12 +530,12 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.029 | Dependency security audit. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | npm audit --omit=dev |
 | 15.030 | Protection against unauthorized API access. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes |
 | 15.031 | Protection against insecure direct object references. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.032 | Protection against unauthorized order tracking access. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.032 | Protection against unauthorized order tracking access. | Verified | Page order-confirmation + A deniedReceipt | Order number and unrelated token both returned 404 for page and PDF. Valid bearer link worked. Protect anyone with link access. |
 | 15.033 | Sensitive data redaction from logs. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.034 | Secure production error handling. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.035 | Never expose passwords, recovery codes, secret keys, database files or private customer information. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.036 | Do not disable important security controls merely to make mobile testing work. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
-| 15.037 | Make security changes without locking the legitimate owner out of the system. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.037 | Make security changes without locking the legitimate owner out of the system. | Verified | C recover + A securityHistory | Wrong recovery identity left access intact. Replacement revoked old sessions and allowed owner login. Optional recovery code exercised in fixture. |
 
 ### મૂળ ફેઝ 16
 

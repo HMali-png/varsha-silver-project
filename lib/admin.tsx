@@ -189,7 +189,74 @@ function ProductEditor({keyValue}:{keyValue:string}) {
     </section>}
   </>;
 }
+function beforeId(value?:string) {
+  const cursor=Number(value);
+  return Number.isSafeInteger(cursor)&&cursor>0?cursor:Number.MAX_SAFE_INTEGER;
+}
+function ActivityHistory({q}:{q:Query}) {
+  const rows=all('SELECT id,recorded,action,entity,object_id FROM owner_activity WHERE id<? ORDER BY id DESC LIMIT 51',beforeId(q.before));
+  return <section id="activity"><h2>Recent account activity</h2>
+    {q.before&&<a href="/admin/security#activity">Latest activity</a>}
+    {!rows.length&&<p>No activity on this page.</p>}
+    <ul>{rows.slice(0,50).map(row=>
+      <li key={row.id}><time dateTime={row.recorded}>{formatDate(row.recorded)}</time> · {row.action} · {row.entity} #{row.object_id}</li>)}</ul>
+    {rows.length>50&&<a className="button outline" href={'/admin/security?before='+rows[49].id+'#activity'}>Older activity</a>}
+  </section>;
+}
+function StockAudit({q}:{q:Query}) {
+  const before=beforeId(q.before);
+  const variant=Number(q.history);
+  if(q.history!==undefined){
+    if(!Number.isSafeInteger(variant)||variant<=0) notFound();
+    const item=get(`SELECT p.name,p.sku,v.size,v.stock FROM variants v JOIN products p ON p.id=v.product
+      WHERE v.id=? AND p.is_sample=0`,variant);
+    if(!item) notFound();
+    const rows=all(`SELECT id,recorded,delta,quantity,reason FROM stock_movements
+      WHERE variant=? AND id<? ORDER BY id DESC LIMIT 51`,variant,before);
+    return <><a href="/admin/inventory?audit=1">Back to stock audit</a>
+      <h1>Stock history</h1><p>{item.name} · {item.sku} · {item.size} · {item.stock} currently available</p>
+      {q.before&&<a href={'/admin/inventory?history='+variant}>Latest entries</a>}
+      <ol>{rows.slice(0,50).map(row=><li key={row.id}>
+        <time dateTime={row.recorded}>{formatDate(row.recorded)}</time> · {row.reason} · {row.quantity-row.delta} → {row.quantity} ({row.delta>0?'+':''}{row.delta})
+      </li>)}</ol>
+      {!rows.length&&<p>No recorded movements on this page.</p>}
+      {rows.length>50&&<a className="button outline" href={'/admin/inventory?history='+variant+'&before='+rows[49].id}>Older entries</a>}
+    </>;
+  }
+  const rows=all(`WITH batch AS (
+      SELECT v.id,v.size,v.stock,v.active,p.sku,p.name,p.status
+      FROM variants v JOIN products p ON p.id=v.product
+      WHERE p.is_sample=0 AND v.id<? ORDER BY v.id DESC LIMIT 51
+    ), entries AS (
+      SELECT variant,quantity,delta,lag(quantity) OVER (PARTITION BY variant ORDER BY id) AS previous,
+        row_number() OVER (PARTITION BY variant ORDER BY id DESC) AS position
+      FROM stock_movements WHERE variant IN (SELECT id FROM batch)
+    ), balances AS (
+      SELECT variant,max(quantity) FILTER (WHERE position=1) AS balance,
+        count(*) FILTER (WHERE quantity-delta<0 OR previous<>quantity-delta) AS gaps,
+        max(quantity-delta) FILTER (WHERE previous IS NULL) AS opening
+      FROM entries GROUP BY variant
+    )
+    SELECT v.*,b.balance,b.gaps,b.opening
+    FROM batch v LEFT JOIN balances b ON b.variant=v.id ORDER BY v.id DESC`,before);
+  return <><a href="/admin/inventory">Back to inventory</a><h1>Stock audit</h1>
+    <p>Compare recorded movements with current quantities. Includes inactive sizes and archived products. Samples are excluded. Check flagged sizes against a physical count before making adjustments.</p>
+    {q.before&&<a href="/admin/inventory?audit=1">Newest variants</a>}
+    {!rows.length&&<p>No variants on this page.</p>}
+    <div className="list">{rows.slice(0,50).map(row=><article key={row.id}>
+      <a href={'/admin/inventory?history='+row.id}>{row.name} · {row.sku} · {row.size}</a>
+      <span>{row.status}{!row.active?' · inactive':''} · Current {row.stock}</span>
+      {row.balance===null?<strong>{row.stock?'Missing movement history':'Zero stock, no movements'}</strong>:<>
+        <strong>{row.balance===row.stock?'Balance matches':'Balance mismatch'} · Recorded {row.balance}</strong>
+        {row.gaps>0&&<span>History gaps: {row.gaps}</span>}
+        {row.opening>0&&<span>Unverified opening stock: {row.opening}</span>}
+      </>}
+    </article>)}</div>
+    {rows.length>50&&<a className="button outline" href={'/admin/inventory?audit=1&before='+rows[49].id}>Older variants</a>}
+  </>;
+}
 function Inventory({q}:{q:Query}) {
+  if(q.audit==='1'||q.history!==undefined) return <StockAudit q={q}/>;
   const suppliers=all('SELECT id,name FROM suppliers ORDER BY name');
   const variants=all(`SELECT v.id,v.size,p.name,p.sku FROM variants v JOIN products p ON p.id=v.product
     WHERE v.active=1 AND p.is_sample=0 AND p.status<>'archived' ORDER BY p.name,v.size`);
@@ -203,6 +270,7 @@ function Inventory({q}:{q:Query}) {
     WHERE o.mode='live' AND o.fulfilment IN ('pending','confirmed','processing','packed')
     GROUP BY v.id HAVING units>0 ORDER BY p.sku,v.size`);
   return <><h1>Inventory receipts</h1>
+    <a className="button outline" href="/admin/inventory?audit=1">Review stock history and balances</a>
     <details><summary>Reserved stock ({reserved.reduce((sum,row)=>sum+row.units,0)} units)</summary>
       <p>Open orders awaiting shipment or pickup. These units are already deducted from available stock.</p>
       <ul>{reserved.map(row=><li key={row.sku+':'+row.size}>{row.sku} · {row.size} · {row.units} reserved</li>)}</ul>
@@ -528,8 +596,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     <p>Sessions expire after 30 minutes of inactivity or eight hours.</p>
     <section><h2>Sign-in history</h2><ul>{all('SELECT id,recorded,result FROM login_history ORDER BY id DESC LIMIT 50').map(row=>
       <li key={row.id}>{formatDate(row.recorded)} · {row.result}</li>)}</ul></section>
-    <section><h2>Recent account activity</h2><ul>{all('SELECT id,recorded,action,entity,object_id FROM owner_activity ORDER BY id DESC LIMIT 50').map(row=>
-      <li key={row.id}>{formatDate(row.recorded)} · {row.action} · {row.entity} #{row.object_id}</li>)}</ul></section>
+    <ActivityHistory q={q}/>
   </>;
   else if (page==='settings') content=<Settings/>;
   else if (page==='preview') {

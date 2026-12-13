@@ -49,7 +49,13 @@ try {
       db.prepare('UPDATE products SET is_sample=0, minimum_stock=1, purchase_cost=2250027 WHERE id=?').run(product);
       db.prepare('UPDATE variants SET stock=? WHERE product=?').run(index===2?1:0,product);
     }
-    db.prepare("INSERT INTO variants(product,size,stock,active) VALUES (?,'Archived',99,0)").run(rings[1].product);
+    const archived=db.prepare("INSERT INTO variants(product,size,stock,active) VALUES (?,'Archived',99,0)").run(rings[1].product);
+    const activity=db.prepare("INSERT INTO owner_activity(actor,action,entity,object_id,recorded) VALUES (1,?,'owner',1,?)");
+    for(let i=1;i<=51;i++) activity.run('Activity fixture '+i,new Date().toISOString());
+    const movement=db.prepare('INSERT INTO stock_movements(variant,delta,quantity,reason,recorded) VALUES (?,1,?,?,?)');
+    for(let i=1;i<=51;i++){
+      movement.run(archived.lastInsertRowid,i+(i===1?2:3),'Audit fixture '+i,new Date().toISOString());
+    }
     for (const [stock,row] of stockCases.entries()) {
       db.prepare('UPDATE products SET minimum_stock=1 WHERE id=?').run(row.id);
       db.prepare('UPDATE variants SET stock=? WHERE id=?').run(stock,row.variant);
@@ -100,6 +106,16 @@ try {
   await page.getByText('You are offline. Reconnect before saving changes.').waitFor({timeout:5000});
   await page.context().setOffline(false);
   await page.getByText('You are offline. Reconnect before saving changes.').waitFor({state:'hidden'});
+  await page.goto(origin+'/admin/security');
+  const events=page.locator('#activity li');
+  assert.equal(await events.count(),50);
+  assert.match(await events.first().innerText(),/Sign in/);
+  assert.match(await events.last().innerText(),/Activity fixture 3 /);
+  await page.getByRole('link',{name:'Older activity'}).tap();
+  await page.waitForURL(/security\?before=\d+#activity/,{timeout:5000});
+  assert.equal(await events.count(),3);
+  assert.match(await events.first().innerText(),/Activity fixture 2 /);
+  assert.match(await events.last().innerText(),/Set owner credentials/);
   await page.goto(origin+'/admin/categories');
   await page.getByLabel('New category').fill('Mobile fixture category');
   await page.getByRole('button',{name:'Add category'}).click();
@@ -112,6 +128,25 @@ try {
   await page.goto(origin+'/');
   await page.getByRole('heading',{name:'Mobile banner fixture'}).waitFor({timeout:5000});
   assert.ok(await page.locator('.hero img').evaluate(img=>img.decode().then(()=>img.src.endsWith('/api/banner')&&img.naturalWidth>0)));
+  await page.goto(origin+'/admin/inventory');
+  await page.getByRole('link',{name:'Review stock history and balances'}).tap();
+  const archivedRow=page.locator('.list article').filter({hasText:'Archived'});
+  const stockWarning=await archivedRow.innerText();
+  assert.match(stockWarning,/Balance mismatch · Recorded 54/);
+  assert.match(stockWarning,/History gaps: 1/);
+  assert.match(stockWarning,/Unverified opening stock: 2/);
+  assert.ok(await page.getByText('Missing movement history').count()>0);
+  await archivedRow.locator('a').tap();
+  await page.waitForURL(/inventory\?history=\d+$/,{timeout:5000});
+  const entries=page.locator('ol > li');
+  await entries.first().waitFor({timeout:5000});
+  assert.equal(await entries.count(),50);
+  assert.match(await entries.first().innerText(),/Audit fixture 51 /);
+  assert.match(await entries.last().innerText(),/Audit fixture 2 /);
+  await page.getByRole('link',{name:'Older entries'}).tap();
+  await page.waitForURL(/before=/);
+  assert.equal(await entries.count(),1);
+  assert.match(await entries.innerText(),/Audit fixture 1 /);
   await page.goto(origin+'/admin/reports');
   // Mixed 0/1/2, sold out 0/0/0, and low 1/1/1. Exclude inactive and sample stock.
   const stockSection=page.getByRole('heading',{name:'Stock on hand'}).locator('..');
