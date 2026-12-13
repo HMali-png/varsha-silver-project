@@ -4,11 +4,28 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 const identifier=value=>typeof value==='string' && /^[a-z0-9-]{1,64}$/.test(value);
 
-export function mockLedger(key, order, total) {
+export function mockLedger(key, order, total, fixture) {
   if (!Buffer.isBuffer(key) || key.length<32 || !identifier(order) || !Number.isSafeInteger(total) || total<=0)
     throw new Error('Invalid mock setup');
-  const db=new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE events (event TEXT PRIMARY KEY, txn TEXT UNIQUE, kind TEXT, amount INTEGER, fingerprint TEXT) STRICT');
+  const db=fixture??new DatabaseSync(':memory:');
+  // Bind a test database to one synthetic order, amount and key across restarts.
+  const binding=createHmac('sha256',key).update(JSON.stringify(['mock-v1',order,total])).digest('hex');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const tables=db.prepare("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name").all();
+    if(!tables.length){
+      db.exec(`CREATE TABLE mock_setup (binding TEXT PRIMARY KEY) STRICT;
+        CREATE TABLE events (event TEXT PRIMARY KEY, txn TEXT UNIQUE, kind TEXT, amount INTEGER, fingerprint TEXT) STRICT`);
+      db.prepare('INSERT INTO mock_setup VALUES (?)').run(binding);
+    } else if(tables.length!==2 || tables[0].name!=='events' || tables[1].name!=='mock_setup' ||
+      db.prepare('SELECT binding FROM mock_setup').get()?.binding!==binding){
+      throw new Error('Different mock fixture');
+    }
+    db.exec('COMMIT');
+  } catch(error){
+    db.exec('ROLLBACK');
+    throw error;
+  }
   const summary=()=>({...db.prepare(`SELECT coalesce(sum(amount) FILTER (WHERE kind='capture'),0) AS paid,
     coalesce(sum(amount) FILTER (WHERE kind='refund'),0) AS refunded FROM events`).get()});
   function eventFingerprint(e){
@@ -49,9 +66,9 @@ export function mockLedger(key, order, total) {
     }
   }
   function status(){
-    const {paid,refunded}=summary();
-    if(refunded) return paid===refunded?'refunded':'partially-refunded';
-    return db.prepare("SELECT kind FROM events WHERE kind<>'refund'").get()?.kind??'pending';
+    return db.prepare(`SELECT CASE WHEN sum(kind='refund')>0 THEN
+      CASE WHEN sum(CASE WHEN kind='refund' THEN -amount ELSE amount END)=0 THEN 'refunded'
+        ELSE 'partially-refunded' END ELSE coalesce(max(kind),'pending') END AS status FROM events`).get().status;
   }
   function reconcile(statement){
     const rows=db.prepare('SELECT txn,fingerprint FROM events ORDER BY txn').all();
