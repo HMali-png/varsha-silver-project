@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 78, Verified 519, Implemented but not verified 67, Externally blocked 36, Not implemented 1. N/A 0. 74.04%. Provisional review.
+Partially implemented 73, Verified 534, Implemented but not verified 57, Externally blocked 36, Not implemented 1. N/A 0. 76.18%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -246,7 +246,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.039 | Wearing photo | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
 | 05.040 | Do not require every type of photograph before saving a draft. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
 | 05.041 | Validate file signatures, file types, dimensions and file sizes on the server. | Verified | API image + productImages | A large, ignored and tooLarge. Invalid bytes, 7100×7100 and 6000001 bytes rejected. |
-| 05.042 | Prevent malicious file uploads. | Partially implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Incomplete coverage. Trace missing cases and test |
+| 05.042 | Prevent malicious file uploads. | Partially implemented | API image and product-video + A mismatch | Wrong type, duplicate clip, invalid MP4 and oversized images rejected. Further file review open. |
 | 05.043 | Ensure uploaded photos remain available after server restart, backup restore and production deployment. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
 | 05.044 | Audit existing SQLite image storage and improve it if necessary without losing existing photos. | Verified | scripts/acceptance.test.mjs mediaRows + BACKUP_RESTORE_GUIDE.md | Both restored snapshots matched all test BLOBs, thumbnails and photo fields. Separately compared 40 original static files. |
 
@@ -351,8 +351,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 09.007 | Payment successful. | Verified | lib/checkout.ts checkoutMode + API POST | C COD + replay |
 | 09.008 | Payment failed. | Partially implemented | scripts/mock-ledger.mjs accept | M terminal attempts, duplicates, blocked settlement. Provider sandbox still required. |
 | 09.009 | Payment cancelled. | Partially implemented | scripts/mock-ledger.mjs accept | M terminal attempts, duplicates, blocked settlement. Provider sandbox still required. |
-| 09.010 | Refund processing. | Partially implemented | lib/checkout.ts checkoutMode + API POST | Incomplete coverage. Trace missing cases and test |
-| 09.011 | Payment reconciliation. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
+| 09.010 | Refund processing. | Partially implemented | M status | Partial, full and excess refunds tested in memory. No provider processing. |
+| 09.011 | Payment reconciliation. | Partially implemented | M reconcile | Matched, missing, duplicate and mismatched amounts tested. Provider reconciliation outstanding. |
 | 09.012 | Transaction reference. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
 | 09.013 | COD collection records. | Verified | lib/checkout.ts checkoutMode + API POST | C COD + replay |
 | 09.014 | Duplicate payment protection. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
@@ -360,8 +360,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 09.016 | Validate payment webhook signatures. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
 | 09.017 | Use idempotency protection. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
 | 09.018 | Never trust a customer-side success message alone. | Partially implemented | lib/checkout.ts checkoutMode + API POST | Incomplete coverage. Trace missing cases and test |
-| 09.019 | Never mark an order paid only because a customer uploaded a screenshot. | Implemented but not verified | lib/checkout.ts checkoutMode + API POST | Acceptance test pending |
-| 09.020 | Never store raw card details, CVV, UPI PIN or confidential payment credentials. | Implemented but not verified | lib/checkout.ts checkoutMode + API POST | Acceptance test pending |
+| 09.019 | Never mark an order paid only because a customer uploaded a screenshot. | Verified | API checkoutFields + C rejected + M accept | Screenshot and paid fields rejected. No stock or order change. No online provider active. |
+| 09.020 | Never store raw card details, CVV, UPI PIN or confidential payment credentials. | Verified | API checkoutFields + C rejected + M fingerprint | COD and mock paths reject extra payment fields. Mock stores fingerprints instead of raw payloads. Future providers require separate review. |
 | 09.021 | Separate sandbox and live payment modes. | Partially implemented | lib/checkout.ts checkoutMode + API POST | Incomplete coverage. Trace missing cases and test |
 | 09.022 | Use environment variables for credentials. | Partially implemented | lib/checkout.ts checkoutMode + API POST | Incomplete coverage. Trace missing cases and test |
 | 09.023 | If business payment gateway credentials are unavailable, implement a secure test-mode architecture and clearly report the remaining owner-side requirements. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
@@ -375,7 +375,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 10.002 | Configurable shipping charges. | Verified | lib/checkout.ts deliveryCharge + Page | C withFee / withoutFee. Changed fee and threshold using temporary DB and rendered checkout. |
 | 10.003 | Free shipping threshold. | Verified | lib/checkout.ts deliveryCharge + Page | C withFee / withoutFee. Changed fee and threshold using temporary DB and rendered checkout. |
 | 10.004 | COD eligibility by PIN code. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
-| 10.005 | Estimated delivery information. | Partially implemented | lib/checkout.ts deliveryCharge + API POST | Incomplete coverage. Trace missing cases and test |
+| 10.005 | Estimated delivery information. | Partially implemented | CheckoutFields shippingInfo | Shows owner policy or request for confirmation. Delivery ranges need owner input. |
 | 10.006 | Courier management. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
 | 10.007 | Tracking number. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
 | 10.008 | Shipping status. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
@@ -384,8 +384,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 10.011 | Delivery configuration. | Verified | API POST place + deliveryPrefixes | C outsideArea, local, invalidBilling and delivery fixture. |
 | 10.012 | Shipping address validation. | Verified | API POST place + deliveryPrefixes | C outsideArea, local, invalidBilling and delivery fixture. |
 | 10.013 | COD settlement tracking. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
-| 10.014 | Provide a clean customer checkout process. | Partially implemented | lib/checkout.ts deliveryCharge + API POST | Incomplete coverage. Trace missing cases and test |
-| 10.015 | Do not display unverified delivery guarantees. | Implemented but not verified | lib/checkout.ts deliveryCharge + API POST | Acceptance test pending |
+| 10.014 | Provide a clean customer checkout process. | Verified | CheckoutFields + C pickupConfirmation | Pickup removes shipping cost and delivery fields. Stale totals rejected before reservation. Mobile order completed. |
+| 10.015 | Do not display unverified delivery guarantees. | Verified | CheckoutFields + C Delivery timing | Default policy requests confirmation without a generated guarantee. Review owner wording before launch. |
 
 ### મૂળ ફેઝ 11
 
@@ -396,13 +396,13 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 11.003 | Product inquiry. | Verified | Page productEnquiry, whatsappUrl + Settings | A transparent. Enquiry URL with item text. |
 | 11.004 | Product sharing. | Verified | Page productEnquiry, whatsappUrl + Settings | C productHtml. Public HTTPS product link enabled, hidden locally. |
 | 11.005 | Customer support. | Verified | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | A contact · A HTTP: showroom contact provides owner-configured WhatsApp support |
-| 11.006 | Order confirmation. | Partially implemented | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Incomplete coverage. Trace missing cases and test |
+| 11.006 | Order confirmation. | Partially implemented | C tracking and pickupConfirmation | Manual inquiry and confirmation tested. Confirm messaging scope with owner. |
 | 11.007 | Order tracking. | Verified | Page productEnquiry, whatsappUrl + Settings | C orderLink. Tracking question contains only order number and message. |
 | 11.008 | Product availability inquiry. | Verified | Page productEnquiry, whatsappUrl + Settings | A transparent. Availability introduction rendered. |
 | 11.009 | Custom order inquiry. | Verified | Page productEnquiry, whatsappUrl + Settings | A transparent. Custom sizing link rendered. |
 | 11.010 | Wishlist sharing. | Verified | Page productEnquiry, whatsappUrl + Settings | A shareLink. One saved item, no private token or host. |
 | 11.011 | Configurable WhatsApp message templates. | Verified | Page productEnquiry, whatsappUrl + Settings | A showPrice and badTemplate + C message. Owner introductions and link validation. |
-| 11.012 | Do not send automated marketing messages without customer consent. | Implemented but not verified | app/[[...page]]/page.tsx whatsappUrl + productEnquiry | Acceptance test pending |
+| 11.012 | Do not send automated marketing messages without customer consent. | Verified | PrivacyRequest + C marketing | No automated sender. Optional checkbox initially clear, opt-in recorded and withdrawn. WhatsApp requires user action. |
 | 11.013 | If no public domain is configured, clearly handle unavailable public links instead of sending unusable localhost links. | Verified | Page productEnquiry, whatsappUrl + Settings | A transparent. No localhost in the local product inquiry, share hidden. |
 
 ### મૂળ ફેઝ 12
@@ -425,9 +425,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 12.014 | Announcements. | Verified | Settings + Page | A curated. Owner announcement escapes markup. |
 | 12.015 | Collection images. | Verified | Page collections + Photo | A specials. Each public occasion links with a product cover. |
 | 12.016 | Website section order. | Verified | Settings + Page | A curated. Configurable first product section tested with bestsellers. |
-| 12.017 | Contact information. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
-| 12.018 | Showroom timings. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
-| 12.019 | Social media links. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
+| 12.017 | Contact information. | Verified | Showroom + A contactSettings | Fixture phone and escaped address on home and contact pages. |
+| 12.018 | Showroom timings. | Verified | Showroom + A contactSettings | Updated hours appeared on home, contact and FAQ and persisted after social edit. |
+| 12.019 | Social media links. | Verified | Frame + A invalidProfile + C orderLink | Instagram published and removed. Invalid domain rejected. WhatsApp link checked without sending. |
 | 12.020 | Promotional coupons. | Verified | lib/checkout.ts promotion + offerPrice | C coupon, discountedOrder and partial cancellation. Invalid code and changed percentage rejected. |
 | 12.021 | Discount campaigns. | Verified | Settings + lib/checkout.ts promotion | C automatic. Percentage campaign displayed in cart without code. Fixed prices only. |
 | 12.022 | Do not display fake reviews, fake ratings, fake discounts or fake stock urgency. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
@@ -456,7 +456,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 13.018 | Google Search Console readiness. | Externally blocked | Page generateMetadata + app/sitemap.ts + app/robots.ts | Public verified host required for verification |
 | 13.019 | Google Merchant Center readiness where applicable. | Externally blocked | Page generateMetadata + app/sitemap.ts + app/robots.ts | Public verified host required for verification |
 | 13.020 | Prevent admin pages, login pages, private orders and sensitive URLs from being indexed. | Verified | Page generateMetadata, JsonLd + Frame | C titles set with ten public pages. Unique titles, descriptions, HTTPS social images, one h1 and alt attributes. Private URLs including receipt and login noindex. |
-| 13.021 | Do not include fabricated ratings or unverified certification information in structured data. | Implemented but not verified | Page generateMetadata + app/sitemap.ts + app/robots.ts | Acceptance test pending |
+| 13.021 | Do not include fabricated ratings or unverified certification information in structured data. | Verified | Page JsonLd + C schemaProduct | Parsed Product, BreadcrumbList and Organization. Verified SKU and absence of rating, review, award or certification fields. |
 | 13.022 | Verify SEO output after deployment. | Externally blocked | Page generateMetadata + app/sitemap.ts + app/robots.ts | Public verified host required for verification |
 
 ### મૂળ ફેઝ 14
@@ -522,7 +522,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.021 | XSS protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.022 | SQL injection protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.023 | Input validation. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.024 | Secure file uploads. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.024 | Secure file uploads. | Implemented but not verified | API image + A mismatch and ambiguous | Image replacement isolation and video checks passed. Broader import and media review pending. |
 | 15.025 | Secure HTTP headers. | Verified | next.config.mjs headers | A protectedHeaders. nosniff, frame denial, noindex and CSP frame-ancestors verified on admin. |
 | 15.026 | Content Security Policy. | Verified | next.config.mjs headers | A protectedHeaders. nosniff, frame denial, noindex and CSP frame-ancestors verified on admin. |
 | 15.027 | HTTPS enforcement in production. | Externally blocked | lib/shop.ts owner + API POST + lib/db.mjs | HTTPS host required for verification |
@@ -532,7 +532,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.031 | Protection against insecure direct object references. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
 | 15.032 | Protection against unauthorized order tracking access. | Verified | Page order-confirmation + A deniedReceipt | Order number and unrelated token both returned 404 for page and PDF. Valid bearer link worked. Protect anyone with link access. |
 | 15.033 | Sensitive data redaction from logs. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
-| 15.034 | Secure production error handling. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
+| 15.034 | Secure production error handling. | Partially implemented | app/error.tsx + B recoveryPage | Local build hid render details and recovered. Hosted logs unverified. |
 | 15.035 | Never expose passwords, recovery codes, secret keys, database files or private customer information. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.036 | Do not disable important security controls merely to make mobile testing work. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.037 | Make security changes without locking the legitimate owner out of the system. | Verified | C recover + A securityHistory | Wrong recovery identity left access intact. Replacement revoked old sessions and allowed owner login. Optional recovery code exercised in fixture. |
@@ -581,7 +581,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 17.008 | Cancellation Policy. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
 | 17.009 | Payment Policy. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
 | 17.010 | Contact information. | Implemented but not verified | Page + API POST privacy_requests | Acceptance test pending |
-| 17.011 | Customer consent. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
+| 17.011 | Customer consent. | Partially implemented | CheckoutFields + C marketing | Optional opt-in and withdrawal tested. Wider consent review pending. |
 | 17.012 | Marketing preferences. | Verified | Page checkout + API POST privacy/request | C marketingAt. Default absent, explicit email opt-in, receipt opt-out. No messaging. |
 | 17.013 | Cookie handling where required. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.014 | Customer data access and deletion requests. | Verified | API POST request + resolve-privacy | C privacyFields and erase. Access and erasure tickets, deduplication, authorization and resolution. No actual erasure performed. |
@@ -589,7 +589,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 17.016 | Secure customer information storage. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.017 | Use applicable Indian requirements and verified current rules where necessary. | Externally blocked | Page + API POST privacy_requests | Owner policy review required for verification |
 | 17.018 | Do not invent legal registration details, GST numbers, certification claims or showroom information. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
-| 17.019 | Do not collect unnecessary personal information. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
+| 17.019 | Do not collect unnecessary personal information. | Partially implemented | CheckoutFields + C pickupRow | Pickup excludes delivery fields. Confirm remaining contact requirements. |
 
 ### મૂળ ફેઝ 18
 
@@ -600,16 +600,16 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 18.003 | Lazy loading. | Verified | Page Photo | A homepage checks lazy loading markup on product imagery. |
 | 18.004 | Efficient image thumbnails. | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
 | 18.005 | Efficient database queries. | Verified | lib/db.mjs migrate v22 | scripts/backup.test.mjs query plans for line adjustments, payments, stock movements and owner history. |
-| 18.006 | Reduced unnecessary JavaScript. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
-| 18.007 | Optimized fonts. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
+| 18.006 | Reduced unnecessary JavaScript. | Verified | lib/deferred-forms.tsx + B profile | Decoded JS fell from 493648 to 488158 bytes on home, collections and product. New product editor used 496501. |
+| 18.007 | Optimized fonts. | Verified | lib/icon.tsx + B profile | Replaced 134012-byte font with 8080-byte SVG sprite. Visible icons rendered on four routes. |
 | 18.008 | Appropriate caching. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
-| 18.009 | Improved loading states. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
-| 18.010 | Error boundaries. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
-| 18.011 | Clear empty states. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
+| 18.009 | Improved loading states. | Verified | PrivacyRequest + B sendRequest | Pending status disabled repeat submission. Simulated 503 enabled retry, then success. |
+| 18.010 | Error boundaries. | Verified | app/error.tsx + B recoveryPage | Isolated render failure showed safe fallback. Retry restored the order after fixture recovery. |
+| 18.011 | Clear empty states. | Verified | Admin products + A emptyVisitor + B productRows | Bag, wishlist and search offer a next action. Clear search restored owner results. |
 | 18.012 | Accessibility improvements. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
 | 18.013 | Keyboard navigation. | Verified | lib/storefront-ui.tsx ProductGallery | B keyboard Escape dismisses zoom and restores focus. Other pages still require a broad keyboard audit. |
 | 18.014 | Proper image sizing. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
-| 18.015 | Mobile-friendly checkout. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 18.015 | Mobile-friendly checkout. | Verified | CheckoutFields + C VARSHA_BROWSER | Simulated 320, 375, 430. Verified totals, omitted pickup address and submitted order at 320. Physical checks separate. |
 | 18.016 | Mobile-friendly admin tables and forms. | Verified | app/style.css + Admin | B 96 no-overflow checks plus mobile edit and settings actions. Simulated screens only. |
 | 18.017 | 320px | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |
 | 18.018 | 375px | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |

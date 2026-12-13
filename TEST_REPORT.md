@@ -80,3 +80,11 @@ The checklist audit reads the ten files named by 23.001–010, checks paired cod
 ## Open requirement plans
 
 The CSV generator requires a problem and review action for each open ID. Requirements sharing evidence can share an action. Priorities and proposed checks are provisional. Phase 24 records documentation coverage separately from product functionality. Device installation, external service validation and off-host restoration remain open.
+
+## f16688b · 13 December 2026
+
+Production build, lint, typecheck and all nine Node tests passed with the MP4 and schema 20 fixtures. The Edge suite passed 96 layout checks, HEIC and MP4, PDF extraction, search recovery, a simulated 503 followed by a successful privacy request and retry after an isolated order render failure. Two failed setup runs left temporary databases. The test now uses an explicit browser context and closes SQLite in finally. Both abandoned fixtures were cleaned and the complete suite passed.
+
+Running scripts/checkout-mode.test.mjs with VARSHA_BROWSER and VARSHA_PLAYWRIGHT also exercised 320, 375 and 430 pixel layouts. At 320 the browser submitted a fixture pickup and opened confirmation. The stored order had no delivery address, no marketing opt-in and no shipping charge. Stale quote tests left orders and stock unchanged. Actual devices were not used.
+
+Cold decoded resource bytes from Edge Resource Timing on /, /collections and /products/moonstone-ring went from JS 493648, CSS 93428 and fonts 134012 to JS 488158, CSS 12880, fonts 0 and icon sprite 8080. New product editor JS went from 493648 to 496501 with the same CSS and icon changes. These are decoded sizes, not network transfers or speed scores.
