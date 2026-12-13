@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 72, Verified 540, Implemented but not verified 52, Externally blocked 36, Not implemented 1. N/A 0. 77.03%. Provisional review.
+Partially implemented 62, Verified 570, Implemented but not verified 33, Externally blocked 36, Not implemented 0. N/A 0. 81.31%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -11,19 +11,19 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 00.001 | Read README.md, work.md and all project documentation. | Partially implemented | README.md + work.md + tracked guides | Reconcile setup and release instructions across all guides before closing. |
 | 00.002 | Inspect the complete source code. | Partially implemented | git ls-files app lib scripts | Review remaining modules individually and record findings beyond tested paths. |
 | 00.003 | Inspect the database schema and migrations. | Verified | lib/db.mjs migrate + scripts/migration.test.mjs | Schema and indexes inspected. Empty and v20 restores reached v22 twice with integrity and FK checks. |
-| 00.004 | Inspect frontend, backend, APIs and admin panel. | Partially implemented | lib/admin.tsx Reports and Orders + scripts/browser.test.mjs | Admin navigation exercised. Map remaining API handlers to UI actions. |
+| 00.004 | Inspect frontend, backend, APIs and admin panel. | Verified | scripts/checklist-audit.mjs + scripts/checkout-mode.test.mjs + scripts/browser.test.mjs | 35 distinct form POST targets match handlers. 12 admin routes, 26 protected actions and five exports checked. Page and browser coverage recorded separately. |
 | 00.005 | Inspect dependencies and configuration. | Verified | package.json + package-lock.json + next.config.mjs + scripts/checkout-mode.test.mjs | npm ls and all direct installed versions matched lock. Invalid mode denied POST with 403, no orders or stock changes. |
 | 00.006 | Inspect all customer and admin workflows. | Partially implemented | scripts/browser.test.mjs + scripts/acceptance.test.mjs | Product publishing and order viewing exercised. Provider and physical phone flows outstanding. |
 | 00.007 | Identify broken features. | Verified | scripts/shop.mjs snapshot + scripts/backup.test.mjs | Fixed automatic pre-backup migration and missing input validation. Missing and blank sources fail without rotating good copies. |
-| 00.008 | Identify incomplete functionality. | Verified | REMAINING_WORK.md + 05.030 | Identified missing optional background removal and pending off-host restore evidence. |
+| 00.008 | Identify incomplete functionality. | Verified | REMAINING_WORK.md + 05.030 | Identified limited optional green-screen support and pending off-host restore evidence. |
 | 00.009 | Identify UI/UX problems. | Verified | lib/product-photo-picker.tsx ProductEditGuard + scripts/browser.test.mjs guardActive | Product edits could be lost on navigation. Edge verified the prior fix for name changes, price edits and undo. |
 | 00.010 | Identify mobile responsiveness issues. | Partially implemented | scripts/browser.test.mjs checkReadable | No clipping found on sampled report and receipt fields at 320 and 375. Check physical phone keyboards and long translated labels. |
 | 00.011 | Identify performance issues. | Verified | scripts/lighthouse.mjs + TEST_REPORT.md | Prior local mobile homepage trace recorded 3.3 s LCP and estimated 53 KiB unused JS. Production speed unmeasured. |
 | 00.012 | Identify database integrity issues. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | DB |
-| 00.013 | Identify security vulnerabilities. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
-| 00.014 | Identify incorrect calculations. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.013 | Identify security vulnerabilities. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Addressed stale authorization during writes, lost login counts and unpublished bag data. Further independent review pending. |
+| 00.014 | Identify incorrect calculations. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Checked 792 price and percentage pairs, tax rounding, free shipping boundaries and receipt conflicts. Business examples and returns still pending. |
 | 00.015 | Identify broken links. | Verified | scripts/checkout-mode.test.mjs links | Internal anchors on ten routes and all sitemap locations returned 200 on loopback fixture. External sites excluded. |
-| 00.016 | Identify duplicate or unnecessary code. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Incomplete coverage. Trace missing cases and test |
+| 00.016 | Identify duplicate or unnecessary code. | Partially implemented | MASTER_CHECKLIST.md + TEST_REPORT.md | Consolidated bag parsing and private storage path checks. Remaining duplicate logic needs review. |
 | 00.017 | Identify missing validation. | Verified | scripts/shop.mjs snapshot + scripts/backup.test.mjs | Fixed automatic pre-backup migration and missing input validation. Missing and blank sources fail without rotating good copies. |
 | 00.018 | Identify production deployment problems. | Verified | DEPLOYMENT_GUIDE.md + scripts/acceptance.test.mjs | Local robots disallows crawling. Public HTTPS origin, persistent SQLite storage and off-host restore must be validated before launch. |
 | 00.019 | Check existing sample products, orders and images. | Verified | TEST_REPORT.md local inventory | Read-only totals 40 sample products, 0 orders, 40 source photos. All 40 public assets identical to separate backup. |
@@ -37,7 +37,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 00.027 | Remaining work | Verified | FEATURE_AUDIT.csv + scripts/audit-plans.mjs | Remaining work present for each open ID. Shared evidence needs grouped. Plans are provisional. |
 | 00.028 | Create a verified database and image backup before changes. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | DB |
 | 00.029 | Create a Git checkpoint. | Verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Git d3c818d |
-| 00.030 | Do not delete existing working features or business data. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | Acceptance test pending |
+| 00.030 | Do not delete existing working features or business data. | Implemented but not verified | MASTER_CHECKLIST.md + TEST_REPORT.md | No baseline tracked file deletion. Compare all existing workflows and owner records before closing. |
 | 00.031 | Do not stop after generating the audit report. Continue implementing the fixes phase by phase. | Verified | Git history efa2f8e to b4933ec + TEST_REPORT.md | Implemented fixes after audit and tested checkout, reports, migration and backups. |
 
 ### મૂળ ફેઝ 1
@@ -45,14 +45,14 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
 | 01.001 | Maintain a premium, elegant, international jewellery brand appearance. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
-| 01.002 | Clean and luxurious design. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.003 | Premium typography. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.004 | Elegant colours. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
-| 01.005 | Professional spacing. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
+| 01.002 | Clean and luxurious design. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | 96 viewport checks passed. Visual approval of the overall design remains open. |
+| 01.003 | Premium typography. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Gujarati headings and search checked at narrow widths. Review type sizes on both physical devices. |
+| 01.004 | Elegant colours. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Colour choices require storefront review on representative displays. |
+| 01.005 | Professional spacing. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | No horizontal overflow on checked paths. Complete spacing review at text zoom pending. |
 | 01.006 | High-quality product presentation. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
-| 01.007 | No unnecessary animations. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
+| 01.007 | No unnecessary animations. | Verified | scripts/checkout-mode.test.mjs | App CSS and components reviewed for transitions and animation. Edge at 320px found zero active animations on home, collections, product and privacy after navigation. |
 | 01.008 | No excessive visual clutter. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
-| 01.009 | Consistent branding. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Acceptance test pending |
+| 01.009 | Consistent branding. | Implemented but not verified | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Check brand treatment across storefront, receipts and installed admin icon. |
 | 01.010 | Excellent mobile experience. | Partially implemented | app/[[...page]]/page.tsx Page + lib/storefront-ui.tsx | Incomplete coverage. Trace missing cases and test |
 | 01.011 | Homepage | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A homepage. Headings, description, image markup and sections. |
 | 01.012 | Header | Verified | Page Frame, Grid, ProductGallery + lib/storefront-ui.tsx | A six public routes. Shop navigation header. |
@@ -170,7 +170,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 03.017 | Product-specific pricing overrides. | Verified | API POST quick-price | A quick-price edit and silver-rate update leave previous receipt unchanged. |
 | 03.018 | Accurate server-side price calculations. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
 | 03.019 | Appropriate currency rounding using integer paise or precise decimal arithmetic. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal |
-| 03.020 | Do not assume a particular tax registration status. | Partially implemented | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | Incomplete coverage. Trace missing cases and test |
+| 03.020 | Do not assume a particular tax registration status. | Verified | lib/admin.tsx + lib/receipt-pdf.ts + scripts/pricing.test.mjs | No registration claim in storefront, admin or receipt templates. Tax is an optional owner field. Pricing test covers zero tax and 125 basis points rounded to 13 paise on 1000. |
 | 03.021 | Show customers transparent pricing according to owner settings. | Verified | lib/silver-price.mjs silverPriceBreakdown + lib/silver-rate.ts ratePreview | A silverEditor + U silverPriceBreakdown and scaledDecimal · A/U HTTP: owner-enabled price component breakdown matches selling price |
 
 ### મૂળ ફેઝ 4
@@ -207,7 +207,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 |---|---|---|---|---|
 | 05.001 | Separate Take Photo button. | Verified | ProductPhotoPicker | A capture and multiple inputs. B gallery and editor. Physical camera remains external. |
 | 05.002 | Separate Choose from Gallery button. | Verified | ProductPhotoPicker | A capture and multiple inputs. B gallery and editor. Physical camera remains external. |
-| 05.003 | Direct rear-camera capture using mobile-compatible native file input. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.003 | Direct rear-camera capture using mobile-compatible native file input. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Authenticated editor rendered image input with capture=environment. Native phone camera selection pending. |
 | 05.004 | Multiple photographs per product. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.005 | Multiple gallery image selection. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.006 | Bulk photo upload. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
@@ -234,8 +234,8 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.027 | Protection against accidental duplicate uploads. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.028 | Clear upload success and failure messages. | Verified | API image + ProductPhotoPicker | A rotated EXIF 6 to 320x640, EXIF removed. B progress shown and network error followed by successful retry. |
 | 05.029 | Save unfinished product drafts. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
-| 05.030 | Optional background removal if a reliable implementation is available. | Not implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | No dedicated implementation found. Implement and test |
-| 05.031 | Preserve the original appearance and colour of jewellery. | Implemented but not verified | scripts/browser.test.mjs | Four synthetic colour patches deviated by at most 3 RGB levels at centres. Real jewellery comparison pending. |
+| 05.030 | Optional background removal if a reliable implementation is available. | Partially implemented | scripts/browser.test.mjs + lib/product-photo-picker.tsx | Optional exterior green-screen removal implemented with undo. Edge preserved a one-pixel line and enclosed green sample. Real jewellery edges and reflections need review. |
+| 05.031 | Preserve the original appearance and colour of jewellery. | Implemented but not verified | scripts/browser.test.mjs | Four RGB patch centres deviated by at most one level after green-screen edit and server conversion. Real jewellery comparison pending. |
 | 05.032 | Add a dedicated Save & Add Next Product button. | Verified | ProductEditor + API POST product | A batch and batchProducts. Next form redirect with replay creating one draft. |
 | 05.033 | Allow quick product creation without repeatedly navigating through multiple pages. | Verified | ProductEditor + API POST product | A batch and batchProducts. Next form redirect with replay creating one draft. |
 | 05.034 | Front photo | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
@@ -247,7 +247,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.040 | Do not require every type of photograph before saving a draft. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
 | 05.041 | Validate file signatures, file types, dimensions and file sizes on the server. | Verified | API image + productImages | A large, ignored and tooLarge. Invalid bytes, 7100×7100 and 6000001 bytes rejected. |
 | 05.042 | Prevent malicious file uploads. | Partially implemented | API image and product-video + A mismatch | Wrong type, duplicate clip, invalid MP4 and oversized images rejected. Rejected SVG labelled JPEG and truncated PNG/WebP. Independent review open. |
-| 05.043 | Ensure uploaded photos remain available after server restart, backup restore and production deployment. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.043 | Ensure uploaded photos remain available after server restart, backup restore and production deployment. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Local media restart and backup checks exist. Production storage and restore unverified. |
 | 05.044 | Audit existing SQLite image storage and improve it if necessary without losing existing photos. | Verified | scripts/acceptance.test.mjs mediaRows + BACKUP_RESTORE_GUIDE.md | Both restored snapshots matched all test BLOBs, thumbnails and photo fields. Separately compared 40 original static files. |
 
 ### મૂળ ફેઝ 6
@@ -255,11 +255,11 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
 | 06.001 | Make the Admin Panel installable as a Progressive Web App. | Externally blocked | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Phone + trusted HTTPS required for verification |
-| 06.002 | Premium app icon. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
+| 06.002 | Premium app icon. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Inspect installed icon masks on iOS and Android. |
 | 06.003 | Application manifest. | Verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | A manifest |
 | 06.004 | Mobile home-screen installation. | Externally blocked | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Phone + trusted HTTPS required for verification |
 | 06.005 | Standalone display mode. | Verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | A manifest |
-| 06.006 | Appropriate theme colours. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Acceptance test pending |
+| 06.006 | Appropriate theme colours. | Implemented but not verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | Inspect installed splash and browser colours on iOS and Android. |
 | 06.007 | Admin app shortcuts. | Verified | lib/admin.tsx AdminAppLinks + lib/admin-connection.tsx | A manifest |
 | 06.008 | Reliable navigation. | Verified | AdminConnection + AdminMenu | B offline warning shown, cleared when reconnected. Admin links navigated. |
 | 06.009 | Network status indicator. | Verified | AdminConnection + AdminMenu | B offline warning shown, cleared when reconnected. Admin links navigated. |
@@ -297,7 +297,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 07.023 | Use atomic database transactions. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
 | 07.024 | Handle simultaneous orders safely. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
 | 07.025 | Release reserved stock when appropriate. | Verified | API POST order + Inventory | C partial and final cancellation release reserved stock once. No pre-checkout hold. |
-| 07.026 | Maintain complete inventory history. | Partially implemented | lib/admin.tsx StockAudit + B entries | All 51 recorded entries accessible. Legacy opening balances cannot be reconstructed without historical records. Compare retained source documents before claiming completeness. |
+| 07.026 | Maintain complete inventory history. | Partially implemented | lib/admin.tsx StockAudit + B entries | Seven distinct receipts and one cancellation retained consistent stock. Failed history insert rolled back. Earlier opening records still needed. |
 | 07.027 | Record reasons for stock adjustments. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C HTTP: owner reason recorded for stock adjustment |
 | 07.028 | Reconcile stock after cancellations, returns and exchanges. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() · A/C Isolated HTTP: atomic same-item exchange, return and partial-to-full cancellation reconciliation |
 | 07.029 | Separate demo inventory from real inventory. | Verified | lib/shop.ts applyStock + lib/admin.tsx Inventory | A quickRevision, Supplier purchase and valuation + C stock() |
@@ -351,20 +351,20 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 09.007 | Payment successful. | Verified | lib/checkout.ts checkoutMode + API POST | C COD + replay |
 | 09.008 | Payment failed. | Partially implemented | scripts/mock-ledger.mjs accept | M terminal attempts, duplicates, blocked settlement. Provider sandbox still required. |
 | 09.009 | Payment cancelled. | Partially implemented | scripts/mock-ledger.mjs accept | M terminal attempts, duplicates, blocked settlement. Provider sandbox still required. |
-| 09.010 | Refund processing. | Partially implemented | M status | Partial, full and excess refunds tested in memory. No provider processing. |
-| 09.011 | Payment reconciliation. | Partially implemented | M reconcile | Matched, missing, duplicate and mismatched amounts tested. Provider reconciliation outstanding. |
+| 09.010 | Refund processing. | Partially implemented | M status | Two competing mock refunds could not exceed payment. Partial and final refund reconciled after reopen. Provider pending. |
+| 09.011 | Payment reconciliation. | Partially implemented | M reconcile | Persistent fixture reconciled capture and both accepted refunds. Provider statement comparison pending. |
 | 09.012 | Transaction reference. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
 | 09.013 | COD collection records. | Verified | lib/checkout.ts checkoutMode + API POST | C COD + replay |
-| 09.014 | Duplicate payment protection. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
+| 09.014 | Duplicate payment protection. | Partially implemented | scripts/mock-ledger.mjs accept | Six concurrent synthetic captures recorded once. Signed retries rejected conflicts after reopen. Provider testing pending. |
 | 09.015 | Verify payments server-side using the payment provider's supported verification mechanism. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
 | 09.016 | Validate payment webhook signatures. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
-| 09.017 | Use idempotency protection. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
-| 09.018 | Never trust a customer-side success message alone. | Partially implemented | lib/checkout.ts checkoutMode + API POST | Incomplete coverage. Trace missing cases and test |
+| 09.017 | Use idempotency protection. | Partially implemented | scripts/mock-ledger.mjs accept | Mock ledger recovered persisted fingerprints and rejected mismatched keys, orders and amounts. Provider integration pending. |
+| 09.018 | Never trust a customer-side success message alone. | Verified | scripts/checkout-mode.test.mjs + scripts/mock-ledger.test.mjs | Five customer payment assertions rejected before order creation. Three demo orders remained unpaid. Signed mock transitions require server-side verification. |
 | 09.019 | Never mark an order paid only because a customer uploaded a screenshot. | Verified | API checkoutFields + C rejected + M accept | Screenshot and paid fields rejected. No stock or order change. No online provider active. |
 | 09.020 | Never store raw card details, CVV, UPI PIN or confidential payment credentials. | Verified | API checkoutFields + C rejected + M fingerprint | COD and mock paths reject extra payment fields. Mock stores fingerprints instead of raw payloads. Future providers require separate review. |
 | 09.021 | Separate sandbox and live payment modes. | Partially implemented | lib/checkout.ts checkoutMode + API POST | Incomplete coverage. Trace missing cases and test |
 | 09.022 | Use environment variables for credentials. | Partially implemented | lib/checkout.ts checkoutMode + API POST | Incomplete coverage. Trace missing cases and test |
-| 09.023 | If business payment gateway credentials are unavailable, implement a secure test-mode architecture and clearly report the remaining owner-side requirements. | Partially implemented | scripts/mock-ledger.mjs accept | M only. Connect authorized provider sandbox and verify durable reconciliation |
+| 09.023 | If business payment gateway credentials are unavailable, implement a secure test-mode architecture and clearly report the remaining owner-side requirements. | Verified | scripts/mock-ledger.test.mjs + SECURITY_REPORT.md | No provider connected. Signed local protocol isolated by order, amount and key. Six workers, replay, excess refund and restart tested. See SECURITY_REPORT.md for owner prerequisites. |
 | 09.024 | Do not activate live payments or make real financial transactions without explicit owner approval. | Verified | lib/checkout.ts checkoutMode + API POST | C COD + replay |
 
 ### મૂળ ફેઝ 10
@@ -375,7 +375,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 10.002 | Configurable shipping charges. | Verified | lib/checkout.ts deliveryCharge + Page | C withFee / withoutFee. Changed fee and threshold using temporary DB and rendered checkout. |
 | 10.003 | Free shipping threshold. | Verified | lib/checkout.ts deliveryCharge + Page | C withFee / withoutFee. Changed fee and threshold using temporary DB and rendered checkout. |
 | 10.004 | COD eligibility by PIN code. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
-| 10.005 | Estimated delivery information. | Partially implemented | CheckoutFields shippingInfo | Shows owner policy or request for confirmation. Delivery ranges need owner input. |
+| 10.005 | Estimated delivery information. | Verified | lib/checkout-fields.tsx + scripts/checkout-mode.test.mjs | Owner timing fields checked in checkout and retained on confirmation. Demo shipping 3-5 days and local 1 day survived settings changes. Pickup had no dispatch estimate. Real ranges left unset. |
 | 10.006 | Courier management. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
 | 10.007 | Tracking number. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
 | 10.008 | Shipping status. | Verified | lib/checkout.ts deliveryCharge + API POST | C delivery, tracking, pickup |
@@ -409,7 +409,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 12.001 | Create or improve an owner-controlled CMS. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
+| 12.001 | Create or improve an owner-controlled CMS. | Partially implemented | lib/admin.tsx Settings + Page | Saved and verified announcement, hours, three policy pages and profile. Oversize rejected atomically. Approved owner copy still pending. |
 | 12.002 | Homepage banners. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
 | 12.003 | Mobile banners. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
 | 12.004 | Desktop banners. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
@@ -420,7 +420,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 12.009 | Wedding collections. | Verified | lib/admin.tsx Settings + Page | A special collections · A HTTP: owner-controlled wedding placement |
 | 12.010 | Gift collections. | Verified | lib/admin.tsx Settings + Page | A special collections · A HTTP: owner-controlled gifting placement |
 | 12.011 | Promotional sections. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
-| 12.012 | Instagram content. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
+| 12.012 | Instagram content. | Verified | scripts/checkout-mode.test.mjs | Fixture Instagram profile saved and displayed on five public pages. Query and fragment removed. Four invalid profiles rejected. Clearing removed link. No external posting. |
 | 12.013 | Product video galleries. | Verified | lib/video-gallery.ts + API + scripts/browser.test.mjs | Two owner uploads, reorder and playback passed. A covers draft privacy and removal. Migration and backup passed. |
 | 12.014 | Announcements. | Verified | Settings + Page | A curated. Owner announcement escapes markup. |
 | 12.015 | Collection images. | Verified | Page collections + Photo | A specials. Each public occasion links with a product cover. |
@@ -430,7 +430,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 12.019 | Social media links. | Verified | Frame + A invalidProfile + C orderLink | Instagram published and removed. Invalid domain rejected. WhatsApp link checked without sending. |
 | 12.020 | Promotional coupons. | Verified | lib/checkout.ts promotion + offerPrice | C coupon, discountedOrder and partial cancellation. Invalid code and changed percentage rejected. |
 | 12.021 | Discount campaigns. | Verified | Settings + lib/checkout.ts promotion | C automatic. Percentage campaign displayed in cart without code. Fixed prices only. |
-| 12.022 | Do not display fake reviews, fake ratings, fake discounts or fake stock urgency. | Implemented but not verified | lib/admin.tsx Settings + Page | Acceptance test pending |
+| 12.022 | Do not display fake reviews, fake ratings, fake discounts or fake stock urgency. | Verified | scripts/checkout-mode.test.mjs + Page | Reviewed stock and discount rendering. No review, rating or countdown generator. Fixture savings 2002 paise for two units, no claim when rounding produced zero. Owner copy still needs business review. |
 
 ### મૂળ ફેઝ 13
 
@@ -514,27 +514,27 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.013 | Automatic session lock. | Verified | lib/admin-connection.tsx AdminConnection + lib/shop.ts sessionRemaining | B shortened session expiry redirects to login. C expired token denied. |
 | 15.014 | Secure logout. | Verified | lib/shop.ts owner + API POST | C logout and A stolen. Revoked cookie denied. |
 | 15.015 | Session invalidation. | Verified | lib/shop.ts owner + API POST | C signIn. Expired and signed out sessions denied. |
-| 15.016 | Role-based access control. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
+| 15.016 | Role-based access control. | Verified | scripts/checkout-mode.test.mjs | Existing roles are owner and visitor. Twelve protected pages redirected visitors. 26 mutations and five exports denied without sign-in. Owner receipt accepted and revoked session refused during write. |
 | 15.017 | Owner-only sensitive settings. | Verified | A deniedPage + C denied | Guest settings read redirected and write rejected. Cross-origin owner write denied. Same-origin settings saved. |
 | 15.018 | Server-side authorization. | Verified | API POST owner guard + A deniedPage and action loop | Seven owner pages redirected and twelve admin actions rejected anonymous requests. C expired session denied export. |
 | 15.019 | Secure cookies in production. | Verified | API setCookie + C secureLogin | Loopback build configured for HTTPS returned Secure, HttpOnly, SameSite=Lax and 8-hour owner cookie. Deployed transport untested. |
 | 15.020 | CSRF protection where applicable. | Verified | lib/shop.ts owner + API POST | C denied. Cross-origin settings POST rejected with 403. |
-| 15.021 | XSS protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
+| 15.021 | XSS protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Announcement markup displayed as text on public page. Remaining rendering paths need review. |
 | 15.022 | SQL injection protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
-| 15.023 | Input validation. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.023 | Input validation. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Unknown bag and wishlist actions, duplicate media IDs and quantities, long settings, invalid profiles and conflicting retries rejected. Complete input map pending. |
 | 15.024 | Secure file uploads. | Verified | API + lib/workbook.ts + scripts/acceptance.test.mjs + scripts/video.test.mjs | Local upload controls tested for image isolation, MP4 type and structure, malformed sheets, size limits and batch replay. Independent review remains under 05.042. |
 | 15.025 | Secure HTTP headers. | Verified | next.config.mjs headers | A protectedHeaders. nosniff, frame denial, noindex and CSP frame-ancestors verified on admin. |
 | 15.026 | Content Security Policy. | Verified | next.config.mjs headers | A protectedHeaders. nosniff, frame denial, noindex and CSP frame-ancestors verified on admin. |
 | 15.027 | HTTPS enforcement in production. | Externally blocked | lib/shop.ts owner + API POST + lib/db.mjs | HTTPS host required for verification |
-| 15.028 | Environment variable protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
+| 15.028 | Environment variable protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | No tracked .env or SQLite files. Built static JS scan found no owner password, database or TOTP configuration identifiers. Hosting configuration pending. |
 | 15.029 | Dependency security audit. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | npm audit --omit=dev |
 | 15.030 | Protection against unauthorized API access. | Verified | lib/shop.ts owner + API POST + lib/db.mjs | A login/recovery + C owner routes |
-| 15.031 | Protection against insecure direct object references. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
+| 15.031 | Protection against insecure direct object references. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Unpublished item hidden on four public routes with an old bag selection. Draft URL, image, thumb, certificate and video returned visitor 404 and protected media returned owner 200. Mismatched photo changes refused. Other object scopes pending. |
 | 15.032 | Protection against unauthorized order tracking access. | Verified | Page order-confirmation + A deniedReceipt | Order number and unrelated token both returned 404 for page and PDF. Valid bearer link worked. Protect anyone with link access. |
-| 15.033 | Sensitive data redaction from logs. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
-| 15.034 | Secure production error handling. | Partially implemented | app/error.tsx + B recoveryPage | Local build hid render details and recovered. Hosted logs unverified. |
-| 15.035 | Never expose passwords, recovery codes, secret keys, database files or private customer information. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
-| 15.036 | Do not disable important security controls merely to make mobile testing work. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
+| 15.033 | Sensitive data redaction from logs. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Captured both servers during forced rollback. No fixture password, cookie value, document reference or internal failure text in output. Proxy review pending. |
+| 15.034 | Secure production error handling. | Partially implemented | app/error.tsx + B recoveryPage | Forced transaction failure returned generic 500 JSON. Render recovery tested locally. Host validation pending. |
+| 15.035 | Never expose passwords, recovery codes, secret keys, database files or private customer information. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Private details excluded from demo confirmations and scoped server logs. Full hosted review pending. |
+| 15.036 | Do not disable important security controls merely to make mobile testing work. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Loopback browser retained owner sign-in and same-origin checks. Real device HTTPS testing pending. |
 | 15.037 | Make security changes without locking the legitimate owner out of the system. | Verified | C recover + A securityHistory | Wrong recovery identity left access intact. Replacement revoked old sessions and allowed owner login. Optional recovery code exercised in fixture. |
 
 ### મૂળ ફેઝ 16
@@ -547,7 +547,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 16.004 | Unique constraints. | Verified | lib/db.mjs migrate + DB | A unique SKU and duplicate creation, C unique order request and receipt access. Restored integrity and FK passed. |
 | 16.005 | Database transactions. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.006 | Indexes. | Verified | lib/db.mjs migrate + scripts/backup-schedule.mjs | scripts/backup.test.mjs. EXPLAIN uses four selected indexes. Three scheduled snapshots retained two, restart skipped a recent copy. Watcher requires running process. |
-| 16.007 | Query performance. | Partially implemented | lib/admin.tsx + scripts/acceptance.test.mjs | 3000 drafts, 100 per page. First, SKU and last 28/15/26 ms locally. 12 concurrent reads matched serial results in 290 ms total. Mixed writes and deployment load pending. |
+| 16.007 | Query performance. | Partially implemented | scripts/checkout-mode.test.mjs + scripts/acceptance.test.mjs | 3000 drafts and 12 read probes. Two Next servers processed 12 writes including a 150 ms lock, reader and online backup in 338 ms locally. Hosted targets pending. |
 | 16.008 | Safe database migrations. | Verified | lib/db.mjs migrate | DB v20 restore through v22. Existing table values match in both directions. integrity_check ok, FK 0. |
 | 16.009 | Automatic scheduled backups. | Verified | lib/db.mjs migrate + scripts/backup-schedule.mjs | scripts/backup.test.mjs. EXPLAIN uses four selected indexes. Three scheduled snapshots retained two, restart skipped a recent copy. Watcher requires running process. |
 | 16.010 | Manual backup. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
@@ -560,12 +560,12 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 16.017 | Data export. | Verified | API GET owner catalogue and reports | A CSV, workbook, PDF, unauthorized rejection. C extracted worksheet amounts. |
 | 16.018 | Keep demo, testing and production databases separated. | Verified | scripts/shop.mjs backup-auto + lib/db.mjs | A retained. Three snapshots retain exactly two files. Both readable with six photos, integrity and FK checks. Same demo path denied. |
 | 16.019 | Use consistent backups that account for SQLite WAL mode if enabled. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
-| 16.020 | Never delete or overwrite the live database during tests. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.020 | Never delete or overwrite the live database during tests. | Verified | scripts/backup.test.mjs + scripts/migration.test.mjs | Test entry points reviewed for temporary databases. Sentinel unchanged across demo migration, file aliases, junctions and sidecar collisions. Tests use independent paths and historical source opens read-only. |
 | 16.021 | Test restoration using an isolated database. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
-| 16.022 | Evaluate whether SQLite is suitable for expected traffic and deployment architecture. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
-| 16.023 | Keep SQLite if it safely meets requirements. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.022 | Evaluate whether SQLite is suitable for expected traffic and deployment architecture. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Local WAL concurrency and consistent backup passed. Expected traffic, disk latency and recovery targets not supplied. |
+| 16.023 | Keep SQLite if it safely meets requirements. | Verified | scripts/checkout-mode.test.mjs | Retained SQLite for single-host use. Two Next processes, independent reader and concurrent backup preserved stock and integrity. Hosted sizing tracked by 16.022. |
 | 16.024 | Do not migrate to PostgreSQL or another database unnecessarily. If migration is genuinely required, prepare a safe migration plan and obtain owner approval before irreversible production migration. | Verified | lib/db.mjs + scripts/migration.test.mjs | SQLite retained. Tested schema 20 to 22 on a private copy without a database engine change. |
-| 16.025 | Ensure persistent storage for all product images and business data. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Acceptance test pending |
+| 16.025 | Ensure persistent storage for all product images and business data. | Implemented but not verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Server paths outside static and build trees enforced. Hosted media hash and restore comparison pending. |
 
 ### મૂળ ફેઝ 17
 
@@ -580,12 +580,12 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 17.007 | Refund Policy. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
 | 17.008 | Cancellation Policy. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
 | 17.009 | Payment Policy. | Externally blocked | Settings, Page policyTitle + sitemap | A policyNames. Blank hidden, escaped owner text and unpublish passed. Await approved business wording. |
-| 17.010 | Contact information. | Implemented but not verified | Page + API POST privacy_requests | Acceptance test pending |
+| 17.010 | Contact information. | Implemented but not verified | Page + API POST privacy_requests | Contact page rendered test hours and profile. Owner confirmation of business details pending. |
 | 17.011 | Customer consent. | Partially implemented | CheckoutFields + C marketing | Optional opt-in and withdrawal tested. Wider consent review pending. |
 | 17.012 | Marketing preferences. | Verified | Page checkout + API POST privacy/request | C marketingAt. Default absent, explicit email opt-in, receipt opt-out. No messaging. |
-| 17.013 | Cookie handling where required. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
+| 17.013 | Cookie handling where required. | Partially implemented | Page + API POST privacy_requests | Privacy page explains cookie purposes and lifetimes. Clear action expired four shopping cookies. Edge opt-out and re-enable passed. Consent scope requires review. |
 | 17.014 | Customer data access and deletion requests. | Verified | API POST request + resolve-privacy | C privacyFields and erase. Access and erasure tickets, deduplication, authorization and resolution. No actual erasure performed. |
-| 17.015 | Data retention. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
+| 17.015 | Data retention. | Partially implemented | Page + API POST privacy_requests | History limited to five products and removable in browser. Business record retention schedule awaits owner decision. |
 | 17.016 | Secure customer information storage. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
 | 17.017 | Use applicable Indian requirements and verified current rules where necessary. | Externally blocked | Page + API POST privacy_requests | Owner policy review required for verification |
 | 17.018 | Do not invent legal registration details, GST numbers, certification claims or showroom information. | Partially implemented | Page + API POST privacy_requests | Incomplete coverage. Trace missing cases and test |
@@ -602,11 +602,11 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 18.005 | Efficient database queries. | Verified | lib/db.mjs migrate v22 | scripts/backup.test.mjs query plans for line adjustments, payments, stock movements and owner history. |
 | 18.006 | Reduced unnecessary JavaScript. | Verified | lib/deferred-forms.tsx + B profile | Decoded JS fell from 493648 to 488158 bytes on home, collections and product. New product editor used 496501. |
 | 18.007 | Optimized fonts. | Verified | lib/icon.tsx + B profile | Replaced 134012-byte font with 8080-byte SVG sprite. Visible icons rendered on four routes. |
-| 18.008 | Appropriate caching. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 18.008 | Appropriate caching. | Partially implemented | app/style.css + scripts/browser.test.mjs | No-store verified on login, inventory, bag, checkout, receipt and POST redirects. Public resource caching review pending. |
 | 18.009 | Improved loading states. | Verified | PrivacyRequest + B sendRequest | Pending status disabled repeat submission. Simulated 503 enabled retry, then success. |
 | 18.010 | Error boundaries. | Verified | app/error.tsx + B recoveryPage | Isolated render failure showed safe fallback. Retry restored the order after fixture recovery. |
 | 18.011 | Clear empty states. | Verified | Admin products + A emptyVisitor + B productRows | Bag, wishlist and search offer a next action. Clear search restored owner results. |
-| 18.012 | Accessibility improvements. | Partially implemented | ProductGallery + scripts/browser.test.mjs | Arrow keys, Escape and focus tested. Screen reader and wider keyboard checks pending. |
+| 18.012 | Accessibility improvements. | Partially implemented | ProductGallery + scripts/browser.test.mjs | Skip focus reached main on four templates. Gujarati menu Escape returned focus. Screen reader and physical device checks pending. |
 | 18.013 | Keyboard navigation. | Verified | lib/storefront-ui.tsx ProductGallery | B keyboard Escape dismisses zoom and restores focus. Other pages still require a broad keyboard audit. |
 | 18.014 | Proper image sizing. | Verified | app/style.css + scripts/browser.test.mjs | 480px thumbnail and 1600x1000 detail verified with fit and actual-size controls at three widths. |
 | 18.015 | Mobile-friendly checkout. | Verified | CheckoutFields + C VARSHA_BROWSER | Simulated 320, 375, 430. Verified totals, omitted pickup address and submitted order at 320. Physical checks separate. |
@@ -633,18 +633,18 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 19.006 | Server restart behaviour. | Verified | scripts/acceptance.test.mjs stop/start and restoredImage | Restarted isolated Next server. Authenticated session and exact uploaded cover bytes survived. |
 | 19.007 | Backup location. | Verified | scripts/backup-schedule.mjs privateFolder + scripts/backup.test.mjs | Private local snapshot folder accepted. Watcher and both CLI commands refused public directory. |
 | 19.008 | Database migration commands. | Verified | package.json db:migrate + scripts/shop.mjs migrate | scripts/migration.test.mjs ran the CLI twice on empty and restored databases. |
-| 19.009 | Deployment configuration. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
+| 19.009 | Deployment configuration. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Local launch restricted to loopback. Deployment configuration and volume not approved. |
 | 19.010 | Health checks. | Verified | API GET health | A health. Status 200 and only status ok exposed. |
 | 19.011 | Error monitoring. | Verified | instrumentation.ts + lib/report-failure.mjs | U reportFailure fixed categories, unknown values dropped. Local server log only. No hosted alerts. |
-| 19.012 | Production logging. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
+| 19.012 | Production logging. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Forced SQLite abort produced a fixed shop_failure save event without raw detail. Hosted log access and retention pending. |
 | 19.013 | Custom public URLs. | Verified | lib/public-origin.ts publicOrigin | C ten HTTPS canonical targets using local requests with synthetic origin. |
-| 19.014 | Admin authentication. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
+| 19.014 | Admin authentication. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | 12 pages, 26 actions and five exports protected in local build. Approved staging untested. |
 | 19.015 | Payment environment configuration. | Externally blocked | DEPLOYMENT_GUIDE.md + next.config.mjs | Approved host required for verification |
 | 19.016 | Demo mode restrictions. | Verified | lib/db.mjs demo guard | A rejects identical demo and business paths. C default disabled. |
-| 19.017 | Secure production defaults. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
-| 19.018 | Provide recommended hosting options compatible with the existing architecture. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
-| 19.019 | Do not deploy to a paid service, purchase a domain, expose an insecure admin panel or activate live checkout without owner approval. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Acceptance test pending |
-| 19.020 | Do not configure ephemeral storage for production business data. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Incomplete coverage. Trace missing cases and test |
+| 19.017 | Secure production defaults. | Implemented but not verified | DEPLOYMENT_GUIDE.md + next.config.mjs | Local disabled checkout rejected with 403. Production HTTPS and proxy configuration unverified. |
+| 19.018 | Provide recommended hosting options compatible with the existing architecture. | Verified | DEPLOYMENT_GUIDE.md | DEPLOYMENT_GUIDE.md compares single VPS plus local proxy and single Node service with persistent disk. Deployment remains off. |
+| 19.019 | Do not deploy to a paid service, purchase a domain, expose an insecure admin panel or activate live checkout without owner approval. | Verified | package.json + scripts/checkout-mode.test.mjs | Local-only run, 403 on disabled checkout, private admin routes protected. No domain, paid service, live activation or release. |
+| 19.020 | Do not configure ephemeral storage for production business data. | Partially implemented | DEPLOYMENT_GUIDE.md + next.config.mjs | Active database and backups rejected public, build and Git paths and junctions. Persistent deployment volume not available. |
 
 ### મૂળ ફેઝ 20
 
@@ -653,10 +653,10 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 20.001 | Clearly distinguish sample and real products. | Verified | Page published + API POST archive-samples, bag and checkout | A archive requires owner and confirmation, preserved counts. C sampleAttempt denies sample order from old bag and leaves stock unchanged. |
 | 20.002 | Never mix demo orders with actual business orders. | Verified | lib/admin.tsx ProductEditor + API POST | A import/demo + C |
 | 20.003 | Allow owner-controlled bulk archiving of sample products. | Verified | Page published + API POST archive-samples, bag and checkout | A archive requires owner and confirmation, preserved counts. C sampleAttempt denies sample order from old bag and leaves stock unchanged. |
-| 20.004 | Preserve existing data until approval. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 20.005 | Do not generate fake product photos for real products. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 20.006 | Do not invent actual product prices, weights, purity or stock. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
-| 20.007 | Allow direct mobile photography. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Acceptance test pending |
+| 20.004 | Preserve existing data until approval. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Two owner fixtures preserved in full across repeated sample seeding. Existing business source comparison pending. |
+| 20.005 | Do not generate fake product photos for real products. | Verified | scripts/shop.mjs + scripts/migration.test.mjs | Reproduced sample photo assignment to same-name owner product before fix. After two seeds zero sample photo links on owner rows. Existing photo unchanged. |
+| 20.006 | Do not invent actual product prices, weights, purity or stock. | Verified | scripts/shop.mjs + scripts/migration.test.mjs + ProductEditor | Explicit owner price or pricing inputs required. Test compared owner rows including null weights and purity, custom stock and prices after two seeds. Generated stock and prices restricted to new sample rows. |
+| 20.007 | Allow direct mobile photography. | Implemented but not verified | lib/admin.tsx ProductEditor + API POST | Rear-camera request in native input verified. Direct phone capture and reopening pending. |
 | 20.008 | Allow fast real product entry. | Verified | ProductEditor + ProductPhotoPicker | B upload, edit, publish, A creationRequest and six-file fixture. |
 | 20.009 | Allow Excel import. | Verified | lib/admin.tsx ProductEditor + API POST | A import/demo + C · A/C HTTP: dedicated workbook template imports one draft per row and rejects formulas |
 | 20.010 | Allow bulk photo management. | Verified | ProductEditor + ProductPhotoPicker | B upload, edit, publish, A creationRequest and six-file fixture. |
@@ -706,7 +706,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 21.037 | Backup and restore. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | DB · DB Source bundle verified and isolated SQLite backup restored and migrated |
 | 21.038 | Unauthorized access protection. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T |
 | 21.039 | Concurrent order stock protection. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T · T HTTP: competing buyers, one unit, one accepted order |
-| 21.040 | Duplicate payment protection. | Partially implemented | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 21.040 | Duplicate payment protection. | Partially implemented | scripts/mock-ledger.test.mjs | Six synthetic deliveries resulted in one capture. Restart and conflicting refund tests passed. Provider confirmation pending. |
 | 21.041 | Database persistence. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | DB |
 | 21.042 | Photo persistence. | Verified | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | DB |
 | 21.043 | Existing feature regression. | Partially implemented | scripts/acceptance.test.mjs + scripts/checkout-mode.test.mjs | T passes. Remaining workflow regression pending |
@@ -736,9 +736,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 22.016 | Provide instructions for restarting the server. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Ctrl+C and loopback restart documented. No network changes or physical installation claimed. |
 | 22.017 | Explain that local network access requires the computer and application server to remain running. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Computer awake and server running documented. No network changes or physical installation claimed. |
 | 22.018 | If HTTPS is required for advanced browser features, provide an appropriate secure testing approach. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Separate HTTPS fixture and disabled checkout documented. No network changes or physical installation claimed. |
-| 22.019 | Do not open router ports or expose the development server to the public internet. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
+| 22.019 | Do not open router ports or expose the development server to the public internet. | Verified | package.json + scripts/checkout-mode.test.mjs | Both npm launch scripts bind 127.0.0.1. Verified local customer and admin responses on port 3000. No router changes. |
 | 22.020 | If remote access is required, recommend a secure authenticated solution or production deployment and explain the configuration. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Private authenticated VPN, HTTPS and logout checks documented. No network changes or physical installation claimed. |
-| 22.021 | Never disable the Windows Firewall or bypass authentication. | Implemented but not verified | MOBILE_ADMIN_GUIDE_GU.md | Acceptance test pending |
+| 22.021 | Never disable the Windows Firewall or bypass authentication. | Verified | scripts/checkout-mode.test.mjs + MOBILE_ADMIN_GUIDE_GU.md | Loopback checks retained authentication on 12 owner pages. No firewall change or bypass. Obsolete LAN instructions removed. |
 | 22.022 | Do not provide an example IP address as the actual final URL. Detect the actual address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md | Trusted private Wi-Fi required for verification |
 
 ### મૂળ ફેઝ 23
@@ -776,12 +776,12 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
 | 24.001 | Total requirements identified. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | 701 original IDs and targets in original order reconciled against checklist. |
-| 24.002 | Total existing issues found. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.003 | Total issues fixed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.004 | Total features completed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
+| 24.002 | Total existing issues found. | Implemented but not verified | COMPLETION_REPORT_GU.md | Current batch defects recorded in TEST_REPORT.md. Historical findings need deduplication. |
+| 24.003 | Total issues fixed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Current fixes linked to checkpoints. Historical fixes require a separate count by cause. |
+| 24.004 | Total features completed. | Implemented but not verified | COMPLETION_REPORT_GU.md | Checklist totals include process controls. Reconcile features separately from requirements. |
 | 24.005 | Total features partially completed. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | Partial count reconciled against checklist. |
 | 24.006 | Total features remaining. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | Open count including blocked items reconciled against checklist. |
-| 24.007 | Total requirements verified by tests. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
+| 24.007 | Total requirements verified by tests. | Implemented but not verified | COMPLETION_REPORT_GU.md | Local test evidence listed by scope. Historical test-to-ID mapping still incomplete. |
 | 24.008 | Completion percentage based on verified requirements. | Verified | COMPLETION_REPORT_GU.md + scripts/checklist-audit.mjs | Verified share of all requirements reconciled against checklist. |
 | 24.009 | Tests passed. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Nine Node tests and Edge suite passed. Reporting requirement only. |
 | 24.010 | Tests failed. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Zero outstanding failures in executed suites after rerun. Reporting requirement only. |
@@ -792,10 +792,10 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 24.015 | Backup verification results. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Local restore and remaining off-host drill. Reporting requirement only. |
 | 24.016 | Production readiness status. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Public sales explicitly on hold. Reporting requirement only. |
 | 24.017 | Git checkpoint or commit ID. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Local checkpoints 07b6dc4 and 4e76439. Reporting requirement only. |
-| 24.018 | Actual customer website link. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.019 | Actual owner admin link. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.020 | Actual mobile admin link. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
-| 24.021 | Actual mobile customer website link. | Implemented but not verified | COMPLETION_REPORT_GU.md | Acceptance test pending |
+| 24.018 | Actual customer website link. | Verified | scripts/checkout-mode.test.mjs | http://127.0.0.1:3000/ returned 200 on isolated build with checkout disabled. Available only while running locally. |
+| 24.019 | Actual owner admin link. | Verified | scripts/checkout-mode.test.mjs | http://127.0.0.1:3000/admin redirected to owner login, which returned 200. Temporary server stopped. |
+| 24.020 | Actual mobile admin link. | Implemented but not verified | COMPLETION_REPORT_GU.md | No approved phone endpoint. Localhost is on the laptop only. |
+| 24.021 | Actual mobile customer website link. | Implemented but not verified | COMPLETION_REPORT_GU.md | No approved phone endpoint. Do not reuse old LAN addresses. |
 | 24.022 | Remaining owner actions. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Business data, policy and launch decisions. Reporting requirement only. |
 | 24.023 | Remaining external credentials or services required. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Provider sandbox, hosting and HTTPS needs. Reporting requirement only. |
 | 24.024 | Physical-device testing still required. | Verified | COMPLETION_REPORT_GU.md + TEST_REPORT.md | Camera, keyboard and installation checklist. Reporting requirement only. |
@@ -807,30 +807,30 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 
 | ID | મૂળ આવશ્યકતા | Status | Source or inspection target | Evidence / gap and next step |
 |---|---|---|---|---|
-| 25.001 | Do not rebuild the entire website unnecessarily. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
+| 25.001 | Do not rebuild the entire website unnecessarily. | Verified | TEST_REPORT.md + git diff d3c818d | Baseline d3c818d to 3c35654 preserves the Next application, page and API structure, SQLite and existing tracked files. No deleted paths. |
 | 25.002 | Do not remove existing working features. | Partially implemented | TEST_REPORT.md + git diff d3c818d | Incomplete coverage. Trace missing cases and test |
-| 25.003 | Do not lose products, images, orders or settings. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
+| 25.003 | Do not lose products, images, orders or settings. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Isolated snapshot and seed checks passed. Full baseline business comparison pending. |
 | 25.004 | Back up important data before migrations. | Verified | TEST_REPORT.md + git diff d3c818d | DB + T |
 | 25.005 | Implement every applicable requirement phase by phase. | Partially implemented | TEST_REPORT.md + git diff d3c818d | Incomplete coverage. Trace missing cases and test |
 | 25.006 | Do not merely describe the work; implement and test it. | Verified | TEST_REPORT.md + git diff d3c818d | DB + T |
 | 25.007 | Use secure, maintainable and professional code. | Partially implemented | TEST_REPORT.md + git diff d3c818d | Incomplete coverage. Trace missing cases and test |
-| 25.008 | Do not introduce unnecessary paid services. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
-| 25.009 | Prefer reliable existing project technologies. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
-| 25.010 | Do not hardcode passwords, API keys or payment secrets. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
+| 25.008 | Do not introduce unnecessary paid services. | Verified | TEST_REPORT.md + git diff d3c818d | Compared package.json production dependencies with d3c818d. No additions. No paid provider or service enabled. |
+| 25.009 | Prefer reliable existing project technologies. | Verified | TEST_REPORT.md + git diff d3c818d | Next.js, React, node:sqlite, Sharp and existing browser tools retained. No separate application or new runtime dependency. |
+| 25.010 | Do not hardcode passwords, API keys or payment secrets. | Verified | scripts/shop.mjs + lib/totp.mjs + API POST | Inspected credential inputs and generation. Owner setup and recovery use environment values, sessions and receipt tokens generated randomly. No provider credentials or tracked environment file. |
 | 25.011 | Do not expose confidential information. | Partially implemented | TEST_REPORT.md + git diff d3c818d | Incomplete coverage. Trace missing cases and test |
 | 25.012 | Keep demo and live environments separate. | Verified | TEST_REPORT.md + git diff d3c818d | DB + T |
 | 25.013 | Do not execute real payments or real refunds during testing. | Verified | TEST_REPORT.md + git diff d3c818d | DB + T |
-| 25.014 | Do not deploy publicly without owner approval. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
-| 25.015 | Do not delete real or sample business data without approval. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
-| 25.016 | Do not push source code to a remote repository without approval. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
-| 25.017 | Maintain a continuously updated master checklist. | Partially implemented | TEST_REPORT.md + git diff d3c818d | Incomplete coverage. Trace missing cases and test |
-| 25.018 | Use safe Git checkpoints after successful phases. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
-| 25.019 | Continue to the next applicable phase after testing the current phase. | Partially implemented | TEST_REPORT.md + git diff d3c818d | Incomplete coverage. Trace missing cases and test |
+| 25.014 | Do not deploy publicly without owner approval. | Verified | TEST_REPORT.md + git diff d3c818d | Only local fixture servers used. Both launch scripts restricted to loopback. No deployment performed. |
+| 25.015 | Do not delete real or sample business data without approval. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Only disposable fixture cleanup during this run. Historical business audit still pending. |
+| 25.016 | Do not push source code to a remote repository without approval. | Verified | TEST_REPORT.md + git diff d3c818d | Local varsha-checkpoints branch. git remote reported no configured remotes. No push performed. |
+| 25.017 | Maintain a continuously updated master checklist. | Verified | TEST_REPORT.md + git diff d3c818d | scripts/checklist-audit.mjs checks 701 unique IDs, original order, status totals, percentage, report and CSV consistency. Updated with this checkpoint. |
+| 25.018 | Use safe Git checkpoints after successful phases. | Verified | TEST_REPORT.md + git diff d3c818d | Local checkpoints 12d9053, 1a83e68, e42a5d4, 80a8c38, 0158387, 6fd573f, f3c5493 and 3c35654 after checks. |
+| 25.019 | Continue to the next applicable phase after testing the current phase. | Verified | TEST_REPORT.md + git diff d3c818d | Checkpoint history and TEST_REPORT.md record working through stock, authentication, privacy, mock settlement, mobile, storage and media checks in sequence. |
 | 25.020 | Do not repeatedly ask for approval for routine reversible development work. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
 | 25.021 | Pause only when a task requires external credentials, business decisions, payment activation, paid services or irreversible actions. | Partially implemented | TEST_REPORT.md + git diff d3c818d | Incomplete coverage. Trace missing cases and test |
 | 25.022 | If a feature cannot be completed, document the exact reason and continue other independent work. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
 | 25.023 | Never mark an untested feature as fully verified. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
 | 25.024 | Do not make false claims about security, performance or production readiness. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
-| 25.025 | Provide progress reports and final documentation in simple Gujarati. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
-| 25.026 | If context or execution limits are reached, save all progress, checklist status and the exact next task so work can resume safely. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
+| 25.025 | Provide progress reports and final documentation in simple Gujarati. | Verified | TEST_REPORT.md + git diff d3c818d | Gujarati progress, handoff, security, mobile and photo instructions updated with limitations and actual test results. |
+| 25.026 | If context or execution limits are reached, save all progress, checklist status and the exact next task so work can resume safely. | Verified | TEST_REPORT.md + git diff d3c818d | REMAINING_WORK.md records next test cases and limits. CSV retains open IDs and individual gaps. Local checkpoints listed in TEST_REPORT.md. |
 | 25.027 | Prioritize mobile admin and direct camera upload after the initial audit and backup so I can begin entering real products as early as safely possible. | Implemented but not verified | TEST_REPORT.md + git diff d3c818d | Acceptance test pending |
