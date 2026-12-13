@@ -88,3 +88,11 @@ Production build, lint, typecheck and all nine Node tests passed with the MP4 an
 Running scripts/checkout-mode.test.mjs with VARSHA_BROWSER and VARSHA_PLAYWRIGHT also exercised 320, 375 and 430 pixel layouts. At 320 the browser submitted a fixture pickup and opened confirmation. The stored order had no delivery address, no marketing opt-in and no shipping charge. Stale quote tests left orders and stock unchanged. Actual devices were not used.
 
 Cold decoded resource bytes from Edge Resource Timing on /, /collections and /products/moonstone-ring went from JS 493648, CSS 93428 and fonts 134012 to JS 488158, CSS 12880, fonts 0 and icon sprite 8080. New product editor JS went from 493648 to 496501 with the same CSS and icon changes. These are decoded sizes, not network transfers or speed scores.
+
+## 13 ડિસેમ્બર 2026 · c86321c અને 9fb66d7
+
+3,000 નમૂના પ્રોડક્ટ સાથે એક પાને 100 પરિણામ, CSV અને Excelની ફરી આયાત સામે રક્ષણ, એક પ્રોડક્ટ માટે છ સુધી વિડિયો અને ફોટો મૂળ કદે જોવાની સુવિધા તપાસી. માલિકની સેટિંગ્સ યથાવત્ છે.
+
+- Build, lint, TypeScript અને 13/13 Node ટેસ્ટ પાસ. અલગ ડેટાબેઝમાં schema 20 અને 22થી 23, ખાલી ડેટાબેઝ અને ફરી migration તપાસ્યાં.
+- 3,000 ડ્રાફ્ટમાં પહેલા પાનાનું HTML 2,507,460થી 100,853 bytes થયું. છેલ્લા રનમાં પહેલું પાનું 30 ms, છેલ્લું 37 ms અને SKU શોધ 19 ms. આ સ્થાનિક માપ છે.
+- Edgeમાં 96 લેઆઉટ, બે વિડિયો અને ફોટો ઝૂમ પાસ. ચાર નમૂના રંગના કેન્દ્ર પર RGB તફાવત 1, 1, 1, 3 હતો. સાચા દાગીનાનો રંગ ચકાસવાનો બાકી છે. 320, 375 અને 430 પર અલગ checkout ટેસ્ટમાં રકમ, સરનામું અને સંમતિ તપાસ્યાં. નમૂના પિકઅપની પુષ્ટિ મળી.

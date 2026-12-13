@@ -1,6 +1,6 @@
 ﻿## 12 ડિસેમ્બર 2026 · હાલની નોંધ
 
-જાહેર deployment હજી મંજૂર નથી. બૅકઅપ લીધા પછી અલગ restore copy માટે SHOP_DB સેટ કરીને npm run db:migrate વાપરો. schema 22 ચકાસો. SHOP_CHECKOUT_MODE=disabled રાખો. laptop પર 127.0.0.1 binding જ છે.
+જાહેર deployment હજી મંજૂર નથી. બૅકઅપ લીધા પછી અલગ restore copy માટે SHOP_DB સેટ કરીને npm run db:migrate વાપરો. schema 23 ચકાસો. SHOP_CHECKOUT_MODE=disabled રાખો. laptop પર 127.0.0.1 binding જ છે.
 
 # હોસ્ટિંગ
 

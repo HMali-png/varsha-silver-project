@@ -33,3 +33,7 @@ Upload routes પર owner session અને origin checks ઉપરાંત bo
 ## 2026-12-12
 
 npm.cmd audit --omit=dev --fetch-retries=0 reported 0 known vulnerabilities after registry access was available. No blanket security certification. The restored database had zero owners with TOTP enabled. The mock payment ledger runs only in memory with synthetic keys and is never imported into the shop. The Windows Wi-Fi profile was Public. Only loopback was started. No firewall or router changes. Review remaining authorization, retention, account audit and HTTPS controls before launch.
+
+## 13 ડિસેમ્બર 2026 · અપલોડ તપાસ
+
+ખોટા કૉલમ, ખોટું UTF-8, ખોટા Excel સંદર્ભો, ફરી મોકલેલી બૅચ અને એક જ ફોર્મમાં બદલાયેલી ફાઇલ તપાસ્યાં. MP4માં વિડિયો ટ્રૅક, ફાઇલનું માળખું અને બાઇટ મર્યાદા તપાસ્યાં. ડ્રાફ્ટ વિડિયો જાહેર થતો નથી. દરેક મીડિયા ફાઇલ સંપૂર્ણ ડિકોડ થાય છે તેની ખાતરી અને સ્વતંત્ર સુરક્ષા સમીક્ષા બાકી છે.

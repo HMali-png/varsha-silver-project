@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 73, Verified 534, Implemented but not verified 57, Externally blocked 36, Not implemented 1. N/A 0. 76.18%. Provisional review.
+Partially implemented 72, Verified 538, Implemented but not verified 54, Externally blocked 36, Not implemented 1. N/A 0. 76.75%. Provisional review.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -223,7 +223,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.016 | WebP support. | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
 | 05.017 | iPhone HEIC/HEIF support with reliable conversion. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B Edge અથવા isolated HTTP/DB test |
 | 05.018 | Automatic optimized thumbnails. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B HTTP: 480 px WebP generated for new uploads, smaller bytes, same draft protection |
-| 05.019 | High-quality zoom images. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.019 | High-quality zoom images. | Verified | lib/storefront-ui.tsx ProductGallery + scripts/browser.test.mjs | Full 1600x1000 asset, actual size, centering, fit and keyboard navigation passed at 320/390/768. |
 | 05.020 | Duplicate image detection. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.021 | Photo sorting. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 · A/B HTTP: cover remains first and other images follow owner positions |
 | 05.022 | Cover photo selection. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
@@ -235,7 +235,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 05.028 | Clear upload success and failure messages. | Verified | API image + ProductPhotoPicker | A rotated EXIF 6 to 320x640, EXIF removed. B progress shown and network error followed by successful retry. |
 | 05.029 | Save unfinished product drafts. | Verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | A batch/photo + B HEIC/MP4 |
 | 05.030 | Optional background removal if a reliable implementation is available. | Not implemented | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | No dedicated implementation found. Implement and test |
-| 05.031 | Preserve the original appearance and colour of jewellery. | Implemented but not verified | lib/product-photo-picker.tsx ProductPhotoPicker + API productImages | Acceptance test pending |
+| 05.031 | Preserve the original appearance and colour of jewellery. | Implemented but not verified | scripts/browser.test.mjs | Four synthetic colour patches deviated by at most 3 RGB levels at centres. Real jewellery comparison pending. |
 | 05.032 | Add a dedicated Save & Add Next Product button. | Verified | ProductEditor + API POST product | A batch and batchProducts. Next form redirect with replay creating one draft. |
 | 05.033 | Allow quick product creation without repeatedly navigating through multiple pages. | Verified | ProductEditor + API POST product | A batch and batchProducts. Next form redirect with replay creating one draft. |
 | 05.034 | Front photo | Verified | API image + productImages | A formatPhotos and dbPhotos. Six labelled test files, PNG/JPEG/WebP to WebP, size limits and thumbnails. No claims about photographic content. |
@@ -421,7 +421,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 12.010 | Gift collections. | Verified | lib/admin.tsx Settings + Page | A special collections · A HTTP: owner-controlled gifting placement |
 | 12.011 | Promotional sections. | Verified | Settings + Page homepage | B banner image selected and decoded. 96 overflow checks including homepage. A curated section order, headings and announcement. |
 | 12.012 | Instagram content. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
-| 12.013 | Product video galleries. | Partially implemented | lib/admin.tsx Settings + Page | Incomplete coverage. Trace missing cases and test |
+| 12.013 | Product video galleries. | Verified | lib/video-gallery.ts + API + scripts/browser.test.mjs | Two owner uploads, reorder and playback passed. A covers draft privacy and removal. Migration and backup passed. |
 | 12.014 | Announcements. | Verified | Settings + Page | A curated. Owner announcement escapes markup. |
 | 12.015 | Collection images. | Verified | Page collections + Photo | A specials. Each public occasion links with a product cover. |
 | 12.016 | Website section order. | Verified | Settings + Page | A curated. Configurable first product section tested with bestsellers. |
@@ -522,7 +522,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 15.021 | XSS protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.022 | SQL injection protection. | Partially implemented | lib/shop.ts owner + API POST + lib/db.mjs | Incomplete coverage. Trace missing cases and test |
 | 15.023 | Input validation. | Implemented but not verified | lib/shop.ts owner + API POST + lib/db.mjs | Acceptance test pending |
-| 15.024 | Secure file uploads. | Implemented but not verified | API image + A mismatch and ambiguous | Image replacement isolation and video checks passed. Broader import and media review pending. |
+| 15.024 | Secure file uploads. | Verified | API + lib/workbook.ts + scripts/acceptance.test.mjs + scripts/video.test.mjs | Local upload controls tested for image isolation, MP4 type and structure, malformed sheets, size limits and batch replay. Independent review remains under 05.042. |
 | 15.025 | Secure HTTP headers. | Verified | next.config.mjs headers | A protectedHeaders. nosniff, frame denial, noindex and CSP frame-ancestors verified on admin. |
 | 15.026 | Content Security Policy. | Verified | next.config.mjs headers | A protectedHeaders. nosniff, frame denial, noindex and CSP frame-ancestors verified on admin. |
 | 15.027 | HTTPS enforcement in production. | Externally blocked | lib/shop.ts owner + API POST + lib/db.mjs | HTTPS host required for verification |
@@ -547,7 +547,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 16.004 | Unique constraints. | Verified | lib/db.mjs migrate + DB | A unique SKU and duplicate creation, C unique order request and receipt access. Restored integrity and FK passed. |
 | 16.005 | Database transactions. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
 | 16.006 | Indexes. | Verified | lib/db.mjs migrate + scripts/backup-schedule.mjs | scripts/backup.test.mjs. EXPLAIN uses four selected indexes. Three scheduled snapshots retained two, restart skipped a recent copy. Watcher requires running process. |
-| 16.007 | Query performance. | Partially implemented | lib/db.mjs migrate/snapshot + scripts/shop.mjs | Incomplete coverage. Trace missing cases and test |
+| 16.007 | Query performance. | Partially implemented | lib/admin.tsx + scripts/acceptance.test.mjs | 3000 drafts, 100 per page. First and last 30/37 ms locally. Concurrent workload and other queries pending. |
 | 16.008 | Safe database migrations. | Verified | lib/db.mjs migrate | DB v20 restore through v22. Existing table values match in both directions. integrity_check ok, FK 0. |
 | 16.009 | Automatic scheduled backups. | Verified | lib/db.mjs migrate + scripts/backup-schedule.mjs | scripts/backup.test.mjs. EXPLAIN uses four selected indexes. Three scheduled snapshots retained two, restart skipped a recent copy. Watcher requires running process. |
 | 16.010 | Manual backup. | Verified | lib/db.mjs migrate/snapshot + scripts/shop.mjs | DB + A/C |
@@ -606,9 +606,9 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 18.009 | Improved loading states. | Verified | PrivacyRequest + B sendRequest | Pending status disabled repeat submission. Simulated 503 enabled retry, then success. |
 | 18.010 | Error boundaries. | Verified | app/error.tsx + B recoveryPage | Isolated render failure showed safe fallback. Retry restored the order after fixture recovery. |
 | 18.011 | Clear empty states. | Verified | Admin products + A emptyVisitor + B productRows | Bag, wishlist and search offer a next action. Clear search restored owner results. |
-| 18.012 | Accessibility improvements. | Partially implemented | app/style.css + scripts/browser.test.mjs | Incomplete coverage. Trace missing cases and test |
+| 18.012 | Accessibility improvements. | Partially implemented | ProductGallery + scripts/browser.test.mjs | Arrow keys, Escape and focus tested. Screen reader and wider keyboard checks pending. |
 | 18.013 | Keyboard navigation. | Verified | lib/storefront-ui.tsx ProductGallery | B keyboard Escape dismisses zoom and restores focus. Other pages still require a broad keyboard audit. |
-| 18.014 | Proper image sizing. | Implemented but not verified | app/style.css + scripts/browser.test.mjs | Acceptance test pending |
+| 18.014 | Proper image sizing. | Verified | app/style.css + scripts/browser.test.mjs | 480px thumbnail and 1600x1000 detail verified with fit and actual-size controls at three widths. |
 | 18.015 | Mobile-friendly checkout. | Verified | CheckoutFields + C VARSHA_BROWSER | Simulated 320, 375, 430. Verified totals, omitted pickup address and submitted order at 320. Physical checks separate. |
 | 18.016 | Mobile-friendly admin tables and forms. | Verified | app/style.css + Admin | B 96 no-overflow checks plus mobile edit and settings actions. Simulated screens only. |
 | 18.017 | 320px | Verified | app/style.css + scripts/browser.test.mjs | B viewport + A thumbnail |

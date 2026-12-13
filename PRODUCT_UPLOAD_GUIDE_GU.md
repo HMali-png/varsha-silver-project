@@ -47,3 +47,7 @@ Product photos → Replace an existing photoથી તે જ ફોટો ID, �
 Products → Import or export catalogue CSVમાં બતાવેલા headers મુજબ Excelમાંથી UTF-8 CSV બનાવો. Category slug વાપરો. આયાત ડ્રાફ્ટ બનાવે છે. નિકાસ CSV છે. Suppliersમાં સપ્લાયર સાચવી પ્રોડક્ટ સાથે જોડો. Purchase cost અને storage location Adminમાં જ દેખાય છે.
 
 ચાંદીનો દર એક ગ્રામ શુદ્ધ ચાંદી માટે દાખલ કરવો. નેટ વજન પર શુદ્ધતા એક જ વાર ગણાય છે. અગાઉથી શુદ્ધતા પ્રમાણે ઘટાડેલો દર ન વાપરવો. Preview અને ભાવની ખાતરી પછી જ ફેરફાર મંજૂર કરવો. અસલી કરની વિગતો વગર tax ચાલુ ન કરવો. Admin → Reports માં તારીખો પસંદ કરીને Download Excel report ખોલો. SKU sales, Category sales અને Stock movements અલગ શીટ છે.
+
+## વિડિયો અને ફોટો
+
+દરેક પ્રોડક્ટમાં વધુમાં વધુ છ MP4 મૂકી શકાય છે. દરેકની મર્યાદા 6 MB છે. જૂનું પાનું હોય તો તાજું કરીને ક્રમ ફરી તપાસો. ફોટો મોટો કરીને મૂળ કદે જુઓ. આગળ કે પાછળ જવા તીર કી અને બંધ કરવા Esc વાપરો.
