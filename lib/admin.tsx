@@ -9,7 +9,7 @@ import { all,get } from './db.mjs';
 import { categories, localDay, money, orderAdjustments, owner, sessionRemaining, photos, photoUrl, settings, stockRevision, token, variants } from './shop';
 import { Brand } from './brand';
 import { Icon } from './icon';
-import { ProductEditGuard, ProductPhotoPicker } from './product-photo-picker';
+import { ProductEditGuard, ProductPhotoPicker } from './deferred-forms';
 import { AdminConnection,AdminMenu } from './admin-connection';
 
 type Query = Record<string,string|undefined>;
@@ -527,7 +527,15 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   if (!signedIn) redirect('/admin/login');
   let content;
   if (!page) content=<Dashboard/>;
-  else if (page==='products') content=id?<ProductEditor keyValue={id}/>:<><div className="split"><h1>Products</h1><a className="button" href="/admin/products/new">Add product</a></div>
+  else if (page==='products'&&id) content=<ProductEditor keyValue={id}/>;
+  else if (page==='products') {
+    const query=q.q?.trim().slice(0,100)||'';
+    const products=all(`SELECT id,name,price,status,sku,is_sample,collection,description,
+      EXISTS(SELECT 1 FROM photos WHERE product=p.id) AS has_photo,
+      EXISTS(SELECT 1 FROM variants WHERE product=p.id AND active=1) AS has_size
+      FROM products p WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0 ORDER BY id DESC`,
+      query,query);
+    content=<><div className="split"><h1>Products</h1><a className="button" href="/admin/products/new">Add product</a></div>
     {q.imported==='1'&&<p role="status">Imported products saved as drafts.</p>}
     <details><summary>Import or export catalogue</summary>
       <div className="inline"><a href="/api/admin/catalogue.xlsx">Download catalogue (Excel)</a><a href="/api/admin/catalogue.csv">Download CSV</a><a href="/api/admin/catalogue-template.xlsx">Excel import template</a></div>
@@ -543,6 +551,9 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     {q.archived==='1'&&<p role="status">Published sample products archived.</p>}
     <form className="panel inline" action="/admin/products"><label>Find product<input name="q" defaultValue={q.q} maxLength={100}/></label><button>Search</button></form>
     <details><summary>Archive published sample products</summary><form className="panel inline" action="/api/admin/archive-samples" method="post">{hidden('/admin/products')}<label className="check"><input type="checkbox" name="confirm" required/>Archive all published samples</label><button>Confirm archive</button></form></details>
+    {!products.length?<p className="panel" role="status">{query?
+      <>No matching products. Try a different name or SKU. <a href="/admin/products">Clear search</a></>:
+      <>No products yet. <a href="/admin/products/new">Create your first product</a></>}</p>:
     <form action="/api/admin/bulk-collection" method="post">
       {hidden('/admin/products')}
       {q.updated==='1'&&<p role="status">Collection changes saved.</p>}
@@ -555,11 +566,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
           <button>Save collection</button>
         </div>
       </details>
-      <div className="list">{all(`SELECT id,name,price,status,sku,is_sample,collection,description,
-        EXISTS(SELECT 1 FROM photos WHERE product=p.id) AS has_photo,
-        EXISTS(SELECT 1 FROM variants WHERE product=p.id AND active=1) AS has_size
-        FROM products p WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0 ORDER BY id DESC`,
-        q.q?.slice(0,100)||'',q.q?.slice(0,100)||'').map(row=>{
+      <div className="list">{products.map(row=>{
           const missing=[!row.has_photo&&'photo',!row.description.trim()&&'description',!row.has_size&&'variant'].filter(Boolean);
           return <article key={row.id}>
             <label className="check"><input type="checkbox" name="item" value={row.id+':'+(row.collection||'none')} aria-label={'Select '+row.sku}/>{row.sku}</label>
@@ -568,7 +575,8 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
             <small>{missing.length?'Missing: '+missing.join(', '):'Photo, description and variant added'}</small>
           </article>;
         })}</div>
-    </form></>;
+    </form>}</>;
+  }
   else if (page==='categories') content=<><h1>Categories</h1><form className="panel inline" method="post" action="/api/admin/category">{hidden('/admin/categories')}<label>New category<input required name="name"/></label><button>Add category</button></form>
     <div className="list">{categories().map(row=><form className="panel inline" method="post" action="/api/admin/category" key={row.slug}>{hidden('/admin/categories')}<input type="hidden" name="slug" value={row.slug}/><label>Category name<input required name="name" defaultValue={row.name}/></label><button>Save</button></form>)}</div></>;
   else if (page==='suppliers') content=<><h1>Suppliers</h1><form className="panel inline" method="post" action="/api/admin/supplier">

@@ -9,6 +9,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 
 async function availablePort() {
@@ -108,6 +109,8 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(checkout.status, 200);
     const html = await checkout.text();
     assert.match(html, /Place cash on delivery order/);
+    assert.match(html,/Delivery timing/);
+    assert.match(html,/Contact the showroom to confirm shipping charges and dispatch timelines/);
     assert.match(html, /name="mode" value="cod"/);
     const request = html.match(/name="request" value="([a-f0-9]{64})"/)?.[1];
     assert.ok(request);
@@ -115,9 +118,58 @@ test('production defaults to browsing and explicit cash on delivery records one 
     db.prepare("UPDATE settings SET value='100000' WHERE key='freeShippingThreshold'").run();
     const withFee=await (await send('/checkout')).text();
     assert.ok(withFee.includes('75.25'));
+    const quotedSubtotal=withFee.match(/name="quotedSubtotal" value="(\d+)"/)?.[1];
+    assert.ok(quotedSubtotal);
+    assert.match(withFee,/name="quotedShipping" value="7525"/);
+    if (process.env.VARSHA_BROWSER) {
+      const {chromium}=createRequire(import.meta.url)(process.env.VARSHA_PLAYWRIGHT||'playwright-core');
+      const browser=await chromium.launch({executablePath:process.env.VARSHA_BROWSER,headless:true});
+      const original=db.prepare("SELECT value FROM settings WHERE key='storePickup'").get();
+      try {
+        db.prepare("INSERT INTO settings(key,value) VALUES ('storePickup','on') ON CONFLICT(key) DO UPDATE SET value='on'").run();
+        const page=await browser.newPage({isMobile:true,hasTouch:true});
+        const [name,value]=cookie.split(';')[0].split('=');
+        await page.context().addCookies([{name,value,url:origin}]);
+        for(const width of [320,375,430]){
+          await page.setViewportSize({width,height:680});
+          await page.goto(origin+'/checkout');
+          await page.waitForLoadState('networkidle');
+          const form=page.locator('form[action="/api/checkout/place"]');
+          const method=form.getByLabel('Fulfilment');
+          const street=form.getByLabel('Street address');
+          await street.fill('Test lane',{timeout:3000});
+          assert.equal(await form.locator('[name=marketing]').isChecked(),false);
+          assert.ok((await form.innerText()).includes('75.25'));
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+          await method.selectOption('pickup');
+          assert.ok(await street.isHidden());
+          const sent=await form.evaluate(node=>Array.from(new FormData(node).keys()));
+          for(const key of ['address','city','state','pin','marketing']) assert.ok(!sent.includes(key),key);
+          const subtotal=await page.locator('.checkout-grid section p').filter({hasText:'Subtotal'}).locator('strong').innerText();
+          assert.equal(await form.locator('.price').innerText(),'Total '+subtotal);
+          await form.getByRole('button',{name:'Place pickup order'}).tap({trial:true,timeout:3000});
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+          await method.selectOption('shipping');
+          assert.equal(await street.inputValue(),'Test lane');
+          assert.ok(await street.evaluate(input=>input.required&&!input.disabled));
+          assert.ok((await form.innerText()).includes('75.25'));
+        }
+        console.log('Edge checkout totals, address privacy and opt-in passed at 320, 375, 430.');
+      } finally {
+        await browser.close();
+        if(original) db.prepare("UPDATE settings SET value=? WHERE key='storePickup'").run(original.value);
+        else db.prepare("DELETE FROM settings WHERE key='storePickup'").run();
+      }
+    }
     db.prepare("UPDATE settings SET value='1' WHERE key='freeShippingThreshold'").run();
     const withoutFee=await (await send('/checkout')).text();
     assert.ok(!withoutFee.includes('75.25'));
+    for(const quote of [{quotedSubtotal,quotedShipping:'7525'},{quotedSubtotal:'1',quotedShipping:'0'}]){
+      const changed=await send('/api/checkout/place',{...delivery,request,mode:'cod',...quote});
+      assert.match(decodeURIComponent(changed.headers.get('location')),/Prices or shipping changed/);
+      assert.equal(stock(),variant.stock);
+      assert.deepEqual(orders(),[]);
+    }
     db.prepare("UPDATE settings SET value='0' WHERE key IN ('shippingFee','freeShippingThreshold')").run();
     const stale = await send('/api/checkout/place', { ...delivery, request, mode: 'demo' });
     assert.equal(stale.status, 303);
@@ -127,6 +179,12 @@ test('production defaults to browsing and explicit cash on delivery records one 
 
     assert.match(html,/name="billingAddress"/);
     const fields = { ...delivery, request, mode: 'cod',billingAddress:'Private billing fixture, Ahmedabad 380049' };
+    for(const extra of [{payment:'paid'},{screenshot:'fixture'},{card:'fixture'},{upiPin:'fixture'},{cvv:'fixture'}]){
+      const rejected=await send('/api/checkout/place',{...fields,...extra});
+      assert.match(decodeURIComponent(rejected.headers.get('location')),/Unexpected checkout information/);
+    }
+    assert.deepEqual(orders(),[]);
+    assert.equal(stock(),variant.stock);
     const invalidBilling=await send('/api/checkout/place',{...fields,billingAddress:'Missing PIN'});
     assert.match(decodeURIComponent(invalidBilling.headers.get('location')),/billing address/);
     assert.deepEqual(orders(),[]);
@@ -338,13 +396,39 @@ test('production defaults to browsing and explicit cash on delivery records one 
     db.prepare('UPDATE order_adjustments SET refunded_at=? WHERE id=?').run(refundAt,adjustment.id);
     const pickupBag=await send('/api/bag/add',{variant:variant.id,quantity:1,back:'/cart'});
     cookie+='; '+pickupBag.headers.get('set-cookie').split(';')[0];
-    const pickup=await send('/api/checkout/place',pickupFields);
-    const pickupReceipt=new URL(pickup.headers.get('location'),origin).pathname;
+    let pickupReceipt;
+    if(process.env.VARSHA_BROWSER){
+      const {chromium}=createRequire(import.meta.url)(process.env.VARSHA_PLAYWRIGHT||'playwright-core');
+      const browser=await chromium.launch({executablePath:process.env.VARSHA_BROWSER,headless:true});
+      try {
+        const page=await browser.newPage({viewport:{width:320,height:680},isMobile:true,hasTouch:true});
+        const [name,value]=pickupBag.headers.get('set-cookie').split(';')[0].split('=');
+        await page.context().addCookies([{name,value,url:origin}]);
+        await page.goto(origin+'/checkout',{waitUntil:'networkidle'});
+        const form=page.locator('form[action="/api/checkout/place"]');
+        await form.getByLabel('Street address').fill('Do not store this pickup address');
+        await form.getByLabel('Fulfilment').selectOption('pickup');
+        for(const key of ['name','email','phone']) await form.locator('[name='+key+']').fill(delivery[key]);
+        await form.getByRole('button',{name:'Place pickup order'}).tap({timeout:5000});
+        await page.waitForURL(/\/order-confirmation\//,{timeout:5000});
+        pickupReceipt=new URL(page.url()).pathname;
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+        console.log('Mobile fixture pickup order submitted and confirmation opened.');
+      } finally {await browser.close();}
+    } else {
+      const pickup=await send('/api/checkout/place',pickupFields);
+      pickupReceipt=new URL(pickup.headers.get('location'),origin).pathname;
+    }
     assert.match(pickupReceipt,/^\/order-confirmation\//);
-    assert.match(await (await send(pickupReceipt)).text(),/Showroom pickup/);
+    const pickupConfirmation=await (await send(pickupReceipt)).text();
+    assert.match(pickupConfirmation,/Showroom pickup/);
+    assert.match(pickupConfirmation,/Cash at showroom · Due at pickup/);
+    assert.doesNotMatch(pickupConfirmation,/Due on delivery/);
     const pickupRow=db.prepare("SELECT shipping,customer FROM orders WHERE delivery_method='pickup'").get();
     assert.equal(pickupRow.shipping,0);
     assert.equal(JSON.parse(pickupRow.customer).address,'');
+    assert.ok(!pickupRow.customer.includes('Do not store'));
+    assert.equal(JSON.parse(pickupRow.customer).marketingAt,undefined);
     const pickupId=db.prepare("SELECT id FROM orders WHERE delivery_method='pickup'").get().id;
     const history=await (await send('/admin/orders/'+pickupId)).text();
     assert.ok(history.includes('Orders with matching email and phone'));
@@ -486,6 +570,9 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(org.location['@type'],'JewelryStore');
     assert.ok(org.location.address);
     assert.ok(!('aggregateRating' in org.location));
+    const schemaProduct=schemas(productHtml).find(item=>item['@type']==='Product');
+    assert.ok(schemaProduct.sku);
+    assert.doesNotMatch(JSON.stringify([org,...schemas(productHtml)]),/"(?:aggregateRating|review|ratingValue|hasCertification|certification|award)"\s*:/i);
     const titles=new Set();
     const links=new Set();
     for (const path of ['/','/about','/contact','/faq','/collections','/collections/rings','/new-arrivals','/bestsellers','/products/moonstone-ring','/edits/wedding']) {

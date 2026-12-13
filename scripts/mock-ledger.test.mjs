@@ -17,17 +17,26 @@ test('mock only: signed capture, replay and refund reconciliation in paise',t=>{
   for (const change of [{amount:100},{mode:'live'},{currency:'USD'},{order:'other'}])
     assert.throws(()=>post({...capture,...change}));
   assert.throws(()=>post(refund));
+  for(const key of ['card','cvv','upiPin','screenshot','token','customer'])
+    assert.throws(()=>post({...capture,[key]:'not-accepted'}),/Unexpected event/);
   assert.equal(post(capture),'recorded');
+  assert.equal(post(Object.fromEntries(Object.entries(capture).reverse())),'duplicate');
+  assert.equal(ledger.status(),'capture');
   assert.equal(post(capture),'duplicate');
   assert.throws(()=>post({...capture,event:'evt3'}));
   assert.throws(()=>post({...capture,event:'evt3',txn:'tx3'}));
   assert.throws(()=>post({...refund,parent:'wrong'}));
   assert.equal(post(refund),'recorded');
+  assert.equal(ledger.status(),'partially-refunded');
+  assert.deepEqual(ledger.reconcile([refund,capture]),{matched:true,missing:[],conflicts:[]});
+  assert.deepEqual(ledger.reconcile([{...capture,amount:1}]),{matched:false,missing:['tx2'],conflicts:['tx1']});
+  assert.equal(ledger.reconcile([capture,refund,refund]).matched,false);
   assert.equal(post(refund),'duplicate');
   assert.throws(()=>post({...refund,event:'evt3',txn:'tx3',amount:7501}));
   assert.deepEqual(ledger.summary(),{paid:12500,refunded:5000});
   post({...refund,event:'evt3',txn:'tx3',amount:7500});
   assert.deepEqual(ledger.summary(),{paid:12500,refunded:12500});
+  assert.equal(ledger.status(),'refunded');
 });
 
 test('mock only: failed and cancelled attempts never settle or refund',t=>{

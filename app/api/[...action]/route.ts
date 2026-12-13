@@ -651,7 +651,8 @@ export async function POST(req:NextRequest,{params}:Context) {
           });
         } else {
           const clip=form.get('clip');
-          if (!(clip instanceof File) || !clip.size || clip.size>6_000_000) fail('Choose a short MP4 video under 6 MB.');
+          if (!(clip instanceof File) || !clip.size || clip.size>6_000_000 || clip.type!=='video/mp4' || form.getAll('clip').length!==1)
+            fail('Choose a short MP4 video under 6 MB.');
           const bytes=new Uint8Array(await (clip as File).arrayBuffer());
           if (!isProductMp4(bytes)) fail('Choose a valid MP4 video. H.264 gives the widest mobile compatibility.');
           transaction(() => {
@@ -906,6 +907,12 @@ export async function POST(req:NextRequest,{params}:Context) {
       if (mode==='disabled') return error('Online checkout is unavailable. Contact the showroom to order.',403);
       const orderMode=mode==='cod'?'live':'demo';
       back='/checkout';
+      const checkoutFields=new Set(['mode','request','offer','back','quotedSubtotal','quotedShipping','deliveryMethod',
+        'name','phone','email','address','city','state','pin','billingAddress','marketing']);
+      for(const [key,value] of form.entries()){
+        if(!checkoutFields.delete(key)||typeof value!=='string')
+          fail('Unexpected checkout information. Review your order and try again.');
+      }
       if (clean(form,'mode')!==mode) fail('Checkout has changed. Review your bag and try again.');
       const request=clean(form,'request');
       if (!/^[a-f0-9]{64}$/.test(request)) fail('Reload checkout and try again.');
@@ -957,6 +964,9 @@ export async function POST(req:NextRequest,{params}:Context) {
         });
         const secret=token();
         const shipping=pickup ? 0 : deliveryCharge(subtotal,shopSettings);
+        if ((form.has('quotedSubtotal') || form.has('quotedShipping')) &&
+            (form.get('quotedSubtotal')!==String(subtotal) || (!pickup && form.get('quotedShipping')!==String(shipping))))
+          fail('Prices or shipping changed. Review the updated total before placing your order.');
         const order=run('INSERT INTO orders(number,secret,request,mode,payment_method,placed,customer,subtotal,shipping,delivery_method) VALUES (?,?,?,?,?,?,?,?,?,?)',
           'VS-'+token().slice(0,12).toUpperCase(),secret,digest(request),orderMode,mode,new Date().toISOString(),JSON.stringify(customer),subtotal,shipping,local?'shipping':deliveryMethod).lastInsertRowid;
         for (const [index,line] of lines.entries()) {

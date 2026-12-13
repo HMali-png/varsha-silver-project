@@ -77,7 +77,8 @@ try {
   }
 
   browser=await chromium.launch({executablePath:process.env.VARSHA_BROWSER,headless:true});
-  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const page=await context.newPage();
   const pageErrors=[];
   page.on('pageerror', error=>pageErrors.push(error.message));
   await page.goto(origin+'/admin');
@@ -85,6 +86,49 @@ try {
   await page.getByLabel('Password').fill(env.OWNER_PASSWORD);
   await page.getByRole('button',{name:'Sign in'}).click();
   await page.waitForURL(origin+'/admin');
+  for(const path of ['/','/collections','/products/moonstone-ring','/admin/products/new']){
+    const probe=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    try {
+      if(path.startsWith('/admin')) await probe.context().addCookies(await page.context().cookies(origin));
+      const result=await probe.goto(origin+path,{waitUntil:'networkidle'});
+      assert.equal(result.status(),200);
+      assert.equal(new URL(probe.url()).pathname,path);
+      const profile=await probe.evaluate(()=>{
+        const sizes={js:0,css:0,font:0,sprite:0};
+        for(const item of performance.getEntriesByType('resource')){
+          const name=new URL(item.name).pathname;
+          const type=name.endsWith('.js')?'js':name.endsWith('.css')?'css':/\.woff2?$/.test(name)?'font':name.endsWith('.svg')?'sprite':null;
+          if(type) sizes[type]+=item.decodedBodySize;
+        }
+        return sizes;
+      });
+      console.log('Cold decoded bytes',path,profile);
+      assert.ok(profile.js>0&&profile.css>0&&profile.js<1000000);
+      assert.equal(profile.font,0);
+      assert.ok(profile.sprite>0&&profile.sprite<16000);
+      const rendered=await probe.locator('svg.shop-icon:visible use').evaluateAll(icons=>
+        icons.length>0&&icons.every(icon=>icon.getBBox().width>0&&icon.getBBox().height>0));
+      assert.ok(rendered,'Visible icons must render on '+path);
+    } finally { await probe.close(); }
+  }
+  // Rehearse a transient render failure in the disposable fixture only.
+  const recoveryPage=await context.newPage();
+  const faultDb=new DatabaseSync(env.SHOP_DB,{timeout:5000});
+  try {
+    const priorDate=faultDb.prepare('SELECT placed FROM orders WHERE id=1').get().placed;
+    const setDate=faultDb.prepare('UPDATE orders SET placed=? WHERE id=1');
+    try {
+      setDate.run('invalid-fixture-date');
+      await recoveryPage.goto(origin+'/admin/orders/1');
+      await recoveryPage.getByRole('heading',{name:'We could not load this page'}).waitFor({timeout:6000});
+      assert.doesNotMatch(await recoveryPage.locator('body').innerText(),/invalid-fixture-date|RangeError|VS-BROWSER-PRINT|sqlite/i);
+    } finally { setDate.run(priorDate); }
+    await recoveryPage.getByRole('button',{name:'Try again'}).click();
+    await recoveryPage.getByRole('heading',{name:'VS-BROWSER-PRINT'}).waitFor({timeout:6000});
+  } finally {
+    faultDb.close();
+    await recoveryPage.close();
+  }
   const alerts=page.getByRole('heading',{name:/Low-stock variants/}).locator('..').locator('li');
   for (const [stock,row] of stockCases.entries()) {
     const item=alerts.filter({hasText:row.name+' · '+row.size+' ·'});
@@ -258,7 +302,13 @@ try {
     await Promise.all([page.waitForNavigation(),page.locator('form[action="/admin/products"] button').click()]);
     const ms=Date.now()-started;
     console.log('Local product search',rowCount,'rows',ms,'ms');
-    if(query.startsWith('no-such')) assert.equal(await productRows.count(),0);
+    if(query.startsWith('no-such')) {
+      assert.equal(await productRows.count(),0);
+      assert.equal(await page.locator('form[action="/api/admin/bulk-collection"]').count(),0);
+      await page.getByRole('link',{name:'Clear search'}).click();
+      await page.waitForURL(origin+'/admin/products');
+      assert.equal(await productRows.count(),rowCount);
+    }
     else {
       assert.equal(await productRows.count(),1);
       assert.match(await productRows.innerText(),/Browser camera flow fixture/);
@@ -369,6 +419,20 @@ try {
   await history.waitFor({state:'hidden'});
   await page.goto(origin+'/order-confirmation/'+receiptSecret);
   await page.getByText('Request access, correction or deletion of order data').click();
+  const sendRequest=page.getByRole('button',{name:'Send request'});
+  let releaseRequest;
+  const pause=new Promise(resolve=>{releaseRequest=resolve;});
+  await page.route('**/api/privacy/request',async route=>{
+    await pause;
+    await route.fulfill({status:503,body:'Unavailable'});
+  },{times:1});
+  try {
+    await sendRequest.click();
+    await page.getByText('Sending your request…').waitFor({timeout:4000});
+    assert.ok(await sendRequest.isDisabled());
+  } finally {releaseRequest();}
+  await page.getByText(/Could not submit your request/).waitFor({timeout:5000});
+  assert.ok(await sendRequest.isEnabled());
   const [ticket]=await Promise.all([
     page.waitForResponse(r=>r.url()===origin+'/api/privacy/request',{timeout:7000}),
     page.getByRole('button',{name:'Send request'}).click()
@@ -378,6 +442,7 @@ try {
   assert.equal(requestHeaders.origin,origin);
   assert.ok(!String(requestHeaders.referer).includes(receiptSecret));
   await page.getByText('Your request has been recorded.').waitFor({timeout:5000});
+  assert.ok(await sendRequest.isDisabled());
   await page.locator('details[open] summary').filter({hasText:'Request access'}).click();
   await page.evaluate(()=>{window.print=()=>{document.body.dataset.printRequested='yes';};});
   await page.getByRole('button',{name:'Print receipt'}).click();
@@ -403,5 +468,5 @@ try {
     server.kill();
     await closed;
   }
-  rmSync(folder,{recursive:true,force:true});
+  rmSync(folder,{recursive:true,force:true,maxRetries:8,retryDelay:150});
 }

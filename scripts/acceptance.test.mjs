@@ -85,6 +85,12 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     }
     assert.equal(location(await send(owner,'/api/admin/login',credentials)),'/admin');
     const editor=await body(owner,'/admin/products/new');
+    const emptyVisitor=new Map();
+    for(const [path,copy] of [['/cart','Your bag is empty'],['/wishlist','Your wishlist is empty'],['/search?q=no-match-71934','No products found']]){
+      const empty=await body(emptyVisitor,path);
+      assert.ok(empty.includes(copy),path);
+      assert.match(empty,/href="\/collections"/);
+    }
     assert.match(editor,/enctype="multipart\/form-data"/i);
     assert.match(editor,/capture="environment"/);
     assert.match(editor,/type="file"[^>]+multiple/i);
@@ -344,6 +350,15 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       const invalidVideo=await send(owner,'/api/admin/product-video',videoForm('This is not MP4.'));
       assert.match(decodeURIComponent(invalidVideo.headers.get('location')),/valid MP4/);
       const video=readFileSync(process.env.VARSHA_MP4_FIXTURE);
+      const wrongType=videoForm(video);
+      wrongType.set('clip',new Blob([video],{type:'text/plain'}),'incorrect.mp4');
+      const ambiguous=videoForm(video);
+      ambiguous.append('clip',new Blob(['fixture'],{type:'video/mp4'}),'second.mp4');
+      for(const invalid of [wrongType,ambiguous]){
+        const response=await send(owner,'/api/admin/product-video',invalid);
+        assert.match(decodeURIComponent(response.headers.get('location')),/short MP4/);
+        assert.equal((await send(owner,'/api/video/'+id)).status,404);
+      }
       assert.equal(location(await send(owner,'/api/admin/product-video',videoForm(video))),edit);
       assert.match(await body(owner,'/admin/security'),/Upload product video/);
       assert.equal((await send(shopper,'/api/video/'+id)).status,404);
@@ -362,6 +377,15 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(await body(owner,'/admin/preview/'+id),/Acceptance side view/);
     const replace=upload({id,photo:secondId,back:edit},readFileSync('public/catalogue/10.jpg'),'replacement.jpg','image/jpeg');
     const beforeReplacement=Buffer.from(await (await send(owner,galleryUrls[1])).arrayBuffer());
+    const certificateBefore=Buffer.from(await (await send(owner,'/api/certificate/'+id)).arrayBuffer());
+    for(const action of ['replace-photo','settings','product-certificate']){
+      const mismatch=upload({id,photo:secondId,back:edit,hours:'Rejected banner hours'},coverBytes,'wrong.jpg','image/jpeg');
+      const result=await send(owner,'/api/admin/'+action,mismatch);
+      assert.match(new URL(result.headers.get('location'),origin).searchParams.get('error'),/JPEG, PNG or WebP/);
+    }
+    assert.doesNotMatch(await body(shopper,'/contact'),/Rejected banner hours/);
+    assert.deepEqual(Buffer.from(await (await send(owner,galleryUrls[1])).arrayBuffer()),beforeReplacement);
+    assert.deepEqual(Buffer.from(await (await send(owner,'/api/certificate/'+id)).arrayBuffer()),certificateBefore);
     assert.equal(location(await send(owner,'/api/admin/replace-photo',replace)),edit);
     assert.notDeepEqual(Buffer.from(await (await send(owner,galleryUrls[1])).arrayBuffer()),beforeReplacement);
     assert.equal((await send(shopper,'/api/admin/replace-photo',replace)).status,401);
@@ -545,6 +569,15 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       assert.equal((await send(shopper,'/api/admin/'+action,{})).status,401,action);
     }
     assert.match(config,/name="instagram"/);
+    const contactSettings={back:'/admin/settings',address:'Fixture showroom & office',hours:'Fixture hours 10–16',phone:'09876543210'};
+    assert.equal(location(await send(owner,'/api/admin/settings',contactSettings)),contactSettings.back);
+    for(const path of ['/','/contact']){
+      const showroom=await body(shopper,path);
+      assert.match(showroom,/Fixture showroom &amp; office/);
+      assert.match(showroom,/Fixture hours 10–16/);
+      assert.match(showroom,/href="tel:\+919876543210"/);
+    }
+    assert.match(await body(shopper,'/faq'),/Fixture hours 10–16/);
     const update={back:'/admin/settings',instagram:'https://www.instagram.com/varsha_fixture/'};
     assert.equal(location(await send(owner,'/api/admin/settings',update)),update.back);
     assert.match(await body(shopper,'/'),/href="https:\/\/www\.instagram\.com\/varsha_fixture\/"/);
@@ -552,6 +585,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.match(new URL(invalidProfile.headers.get('location'),origin).searchParams.get('error'),/Instagram profile link/);
     assert.match(await body(shopper,'/'),/href="https:\/\/www\.instagram\.com\/varsha_fixture\/"/);
     await send(owner,'/api/admin/settings',{...update,instagram:''});
+    assert.match(await body(shopper,'/contact'),/Fixture hours 10–16/);
     assert.doesNotMatch(await body(shopper,'/'),/class="shop-icon bi bi-instagram"/);
     const receiptFields={variant:size14,supplier:supplierId,quantity:'3',unitCost:'325.25',reference:'SUPPLY-TEST-001',
       confirm:'1',back:'/admin/inventory',request:randomBytes(32).toString('hex')};

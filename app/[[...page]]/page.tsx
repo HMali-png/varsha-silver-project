@@ -1,3 +1,4 @@
+import { CheckoutFields } from '../../lib/deferred-forms';
 import {storeLabels} from '../../lib/store-labels';
 import Image from 'next/image';
 import { publicSpecFields, readSpecs } from '../../lib/product-specs';
@@ -267,7 +268,10 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       <label>Sort<select name="sort" defaultValue={q.sort||''}><option value="">Newest</option><option value="low">Price low to high</option><option value="high">Price high to low</option></select></label><button>Apply</button>
     </form></CollectionFilters>}
     <p>{list.length} {list.length===1?'product':'products'} {active.map(value=><span className="tag" key={value}>{value}</span>)} {active.length>0&&<a href={'/'+path.join('/')+(q.q?'?q='+encodeURIComponent(q.q):'')}>Clear filters</a>}</p>
-    <Grid items={list} saved={saved} back={back}/></main>;
+    {route==='wishlist'&&!list.length?<p className="panel" role="status">
+      {language==='gu'?'તમારી મનપસંદ યાદી ખાલી છે. વસ્તુ ઉમેરવા હૃદયનું નિશાન દબાવો.':'Your wishlist is empty. Select the heart on a product to save it here.'}
+      {' '}<a href="/collections">{text.explore}</a>
+    </p>:<Grid items={list} saved={saved} back={back}/>}</main>;
   } else if (route==='products') {
     const product=items.find(p=>p.slug===slug);
     if (!product) notFound();
@@ -354,26 +358,17 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         {offer>0&&<small>Apply an empty code to remove the discount.</small>}
       </form>}
       {mode==='disabled'?<p>Online checkout is unavailable. <a href="/contact">Contact the showroom to order.</a></p>:<>
-        <p>{mode==='demo'?'Demo shipping':'Shipping'} <strong>{money(shipping)}</strong></p><p className="price">Total {money(subtotal+shipping)}</p>
+        {(route==='cart'||!ready)&&<><p>{mode==='demo'?'Demo shipping':'Shipping'} <strong>{money(shipping)}</strong></p><p className="price">Total {money(subtotal+shipping)}</p></>}
         {route==='cart'&&ready&&<a className="button" href="/checkout">Checkout</a>}
       </>}{route==='checkout'&&<a href="/cart">Edit bag</a>}</section>
       {route==='checkout'&&ready&&<form className="panel fields" action="/api/checkout/place" method="post">
         {hidden('request',request)}{hidden('offer',String(offer))}{hidden('back','/checkout')}{hidden('mode',mode)}
-        <div className="wide"><h2>{mode==='demo'?'Test order':'Cash on delivery'}</h2>
-          <p>{mode==='demo'?'Use sample contact details. No payment will be collected.':'Payment is due when your order arrives.'}</p>
+        {hidden('quotedSubtotal',String(subtotal))}{hidden('quotedShipping',String(shipping))}
+        <div className="wide"><h2>{mode==='demo'?'Test order':'Order details'}</h2>
+          {mode==='demo'&&<p>Use sample contact details. No payment will be collected.</p>}
         </div>
-        {(s.storePickup==='on'||s.localPins)&&<label>Fulfilment<select name="deliveryMethod" defaultValue="shipping"><option value="shipping">Ship to my address</option> {s.localPins&&<option value="local">Local delivery (standard fee)</option>}{s.storePickup==='on'&&<option value="pickup">Pick up at the showroom</option>}</select></label>}
-        {Object.entries({name:'Full name',email:'Email',phone:'Mobile number',address:'Street address',city:'City',state:'State',pin:'PIN code'}).map(([key,label])=>{
-          const contact=['name','email','phone'].includes(key);
-          return <label key={key}>{label}{!contact&&s.storePickup==='on'&&<small>Required for shipping</small>}<input required={contact||s.storePickup!=='on'} name={key} type={key==='email'?'email':key==='phone'?'tel':'text'} inputMode={key==='pin'?'numeric':undefined} pattern={key==='pin'?'[1-9][0-9]{5}':undefined} maxLength={key==='pin'?6:300}/></label>;
-        })}
-        {mode==='cod'&&<label className="wide check"><input type="checkbox" name="marketing"/>
-          I would like occasional showroom offers by email. Optional. Withdraw from the private order page.</label>}
-        <details className="wide"><summary>Use a different billing address</summary>
-          <label>Billing address, including city, state and PIN<textarea name="billingAddress" autoComplete="billing street-address" maxLength={500}/></label>
-          <small>Leave blank to use the delivery address. Optional for showroom pickup.</small>
-        </details>
-        <div className="wide"><button>{mode==='demo'?'Place demo order':'Place cash on delivery order'}</button></div>
+        <CheckoutFields pickupAvailable={s.storePickup==='on'} localAvailable={Boolean(s.localPins)} demo={mode==='demo'} shippingInfo={s.shipping}
+          shippingLabel={money(shipping)} shippedTotal={money(subtotal+shipping)} pickupTotal={money(subtotal)}/>
       </form>}</div>}</main>;
   } else if (route==='order-confirmation') {
     const order=slug&&/^[a-f0-9]{64}$/.test(slug)&&get('SELECT id,number,subtotal,shipping,mode,payment_method,payment,fulfilment,courier,tracking,delivery_method FROM orders WHERE secret=?',slug);
@@ -382,6 +377,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const orderSupport=whatsappUrl(s,(s.orderMessage||'Can you confirm the status of my order?')+' '+order.number+'.');
     const isDemo=order.mode==='demo';
     const isCod=order.payment_method==='cod';
+    const isPickup=order.delivery_method==='pickup';
     const cancelled=order.fulfilment==='cancelled';
     const adjustments=orderAdjustments(order.id);
     const reductions=adjustments.filter(row=>row.kind==='cancel').reduce((sum,row)=>sum+row.amount,0);
@@ -389,7 +385,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       paid:'Payment received',
       refunded:'Payment refunded',
       failed:'Payment unsuccessful',
-      pending:cancelled?(isCod?'No payment due':'Payment unconfirmed'):(isCod?'Due on delivery':'Awaiting payment confirmation')
+      pending:cancelled?(isCod?'No payment due':'Payment unconfirmed'):(isCod?(isPickup?'Due at pickup':'Due on delivery'):'Awaiting payment confirmation')
     };
     content=<main className="wrap print-order">
       <h1>{cancelled?'Order cancelled':isDemo?'Demo order recorded':'Order received'}</h1>
@@ -397,8 +393,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       <section className="panel" aria-labelledby="order-status">
         <h2 id="order-status">Order status</h2>
         <p><strong>Fulfilment</strong> {fulfilmentLabels[order.fulfilment]||'Awaiting an update'}</p>
-        {order.delivery_method==='pickup'&&<p><strong>Showroom pickup</strong> {s.address}. Contact the showroom to confirm when the order is ready.</p>}
-        <p><strong>Payment</strong> {isDemo?'Demo · No payment was collected.':`${isCod?'Cash on delivery':'Online payment'} · ${paymentLabels[order.payment]||'Awaiting an update'}`}</p>
+        {isPickup&&!cancelled&&<p><strong>Showroom pickup</strong> {s.address}. {order.fulfilment!=='delivered'&&'Contact the showroom to confirm when the order is ready.'}</p>}
+        <p><strong>Payment</strong> {isDemo?'Demo · No payment was collected.':`${isCod?(isPickup?'Cash at showroom':'Cash on delivery'):'Online payment'} · ${paymentLabels[order.payment]||'Awaiting an update'}`}</p>
         {!cancelled&&order.courier&&<p style={{overflowWrap:'anywhere'}}><strong>Courier</strong> {order.courier}</p>}
         {!cancelled&&order.tracking&&<p style={{overflowWrap:'anywhere'}}><strong>Tracking number</strong> {order.tracking}</p>}
         {cancelled&&<p><a href="/contact">Contact the showroom</a> if you have questions about this cancellation.</p>}

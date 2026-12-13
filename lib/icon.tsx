@@ -4,5 +4,6 @@ type IconName =
   | 'trash' | 'x-lg' | 'zoom-in';
 
 export function Icon({ name }: { name: IconName }) {
-  return <span className={`shop-icon bi bi-${name}`} aria-hidden="true"/>;
+  return <svg className={`shop-icon bi bi-${name}`} width="1em" height="1em" viewBox="0 0 16 16"
+    fill="currentColor" focusable="false" aria-hidden="true"><use href={'/shop-icons.svg#'+name}/></svg>;
 }

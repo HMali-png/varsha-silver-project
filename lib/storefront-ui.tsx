@@ -131,8 +131,9 @@ export function PrivacyRequest({receipt}:{receipt:string}) {
         <option value="erasure">Request deletion of my order data</option>
         <option value="optout">Stop marketing for this order</option>
       </select></label>
-      <button disabled={status==='sending'}>Send request</button>
+      <button disabled={status==='sending'||status==='done'}>Send request</button>
     </form>
+    {status==='sending'&&<p role="status">Sending your request…</p>}
     {status==='done'&&<p role="status">Your request has been recorded.</p>}
     {status==='failed'&&<p role="alert">Could not submit your request. Retry or contact the showroom.</p>}
   </details>;
