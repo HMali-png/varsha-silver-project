@@ -30,7 +30,7 @@ export function isProductMp4(data: Uint8Array) {
     if (size<8||offset+size>data.length) return false;
     if (offset===0&&(name!=='ftyp'||size<16)) return false;
     if (name==='ftyp') {
-      if(offset!==0) return false;
+      if(offset!==0||size%4!==0) return false;
       const allowed=new Set(['isom','iso2','iso4','iso5','iso6','mp41','mp42','avc1','dash','hvc1']);
       for (let position=offset+8;position+4<=offset+size;position+=4) {
         if (position!==offset+12&&allowed.has(id(position))) brand=true;
@@ -47,6 +47,7 @@ export function isProductMp4(data: Uint8Array) {
 }
 
 export function byteRange(header:string,size:number):{start:number;end:number}|null {
+  if(!Number.isSafeInteger(size)||size<=0) return null;
   const match=/^bytes=(\d*)-(\d*)$/.exec(header);
   if (!match||(!match[1]&&!match[2])) return null;
   if (!match[1]) {
