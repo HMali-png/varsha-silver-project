@@ -12,7 +12,7 @@ import { scaledDecimal, silverPrice } from '../../../lib/silver-price.mjs';
 import { currentSilverRate, ratePreview } from '../../../lib/silver-rate';
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
-import { all,get,run,slugify,transaction,verify } from '../../../lib/db.mjs';
+import { all,get,run,slugify,transaction as databaseTransaction,verify } from '../../../lib/db.mjs';
 import { applyStock,digest,instagramLink,owner,recordStock,recordOwnerActivity,orderAdjustments,sessionName,settings,settingsRevision,stockRevision,token } from '../../../lib/shop';
 import { checkoutMode,deliveryCharge,deliveryPrefixes,promotion,offerPrice } from '../../../lib/checkout';
 
@@ -20,8 +20,8 @@ export const dynamic = 'force-dynamic';
 type Context = { params: Promise<{action:string[]}> };
 class InputError extends Error {}
 const fail = (message:string): never => { throw new InputError(message); };
-const redirect = (origin:string,path:string) => NextResponse.redirect(new URL(path,origin),303);
 const noStore = { 'Cache-Control':'private, no-store' };
+const redirect = (origin:string,path:string) => NextResponse.redirect(new URL(path,origin),{status:303,headers:noStore});
 const error = (message:string,status:number) => NextResponse.json({error:message},{status,headers:noStore});
 const safePath = (path:string, fallback:string) => path.startsWith('/') && !path.startsWith('//') &&
   !/[\\\u0000-\u0020]/.test(path) ? path : fallback;
@@ -49,6 +49,7 @@ function readBag(req:NextRequest): Record<string,number> { // Only the browser's
   } catch { return {}; }
 }
 class MalformedForm extends Error {}
+class SessionExpired extends Error {}
 class OversizedForm extends Error {}
 const maxFormBytes=7_000_000;
 
@@ -228,9 +229,16 @@ export async function GET(req:NextRequest,{params}:Context) {
   return new NextResponse(new Uint8Array(photo.image),{headers:{...noStore,'Content-Type':'image/webp','X-Content-Type-Options':'nosniff'}});
 }
 export async function POST(req:NextRequest,{params}:Context) {
-  const [group,action] = (await params).action;
+  const [group,action,...extra] = (await params).action;
+  if (extra.length) return error('Unknown action.',404);
   const session = req.cookies.get(sessionName)?.value;
-  if (group==='admin' && action!=='login' && !owner(session)) return error('Sign in required.',401);
+  const requiresOwner=group==='admin' && action!=='login';
+  if (requiresOwner && !owner(session)) return error('Sign in required.',401);
+  // Upload processing and SQLite lock waits can outlive the original session.
+  const transaction=<T>(write:()=>T):T=>databaseTransaction(()=>{
+    if (requiresOwner && !owner(session)) throw new SessionExpired();
+    return write();
+  });
   const origin = formOrigin(req);
   if (!origin || req.headers.get('origin')!==origin) return error('Request origin rejected.',403);
   if (Number(req.headers.get('content-length'))>maxFormBytes) return error('Upload too large.',413);
@@ -250,18 +258,23 @@ export async function POST(req:NextRequest,{params}:Context) {
         if (attempts?.until>now && attempts.count>=8) {
           fail('Too many attempts. Try again in 15 minutes.');
         }
-        const rejectSignIn = () => {
-          run('INSERT INTO login_attempts VALUES (?,?,?) ON CONFLICT(scope) DO UPDATE SET count=excluded.count,until=excluded.until',scope,attempts?.until>now?attempts.count+1:1,attempts?.until>now?attempts.until:now+900000);
+        const rejectSignIn = () => transaction(()=>{
+          run(`INSERT INTO login_attempts(scope,count,until) VALUES (?,1,?)
+            ON CONFLICT(scope) DO UPDATE SET
+              count=CASE WHEN until>? THEN count+1 ELSE 1 END,
+              until=CASE WHEN until>? THEN until ELSE excluded.until END`,scope,now+900000,now,now);
           run("INSERT INTO login_history(recorded,result) VALUES (?,'failed')",new Date(now).toISOString());
-        };
+        });
         if (password.length>128 || !account || !verify(password,account.password) || account.email!==email) {
           rejectSignIn();
           fail('Sign-in details are incorrect.');
         }
         const value=token();
         const authenticated=transaction(() => {
-          const current=get('SELECT password,totp_secret,totp_last_step FROM owners WHERE id=1');
-          if (!current || current.password!==account.password) return false;
+          if (get('SELECT 1 FROM login_attempts WHERE scope=? AND until>? AND count>=8',scope,Date.now()))
+            fail('Too many attempts. Try again in 15 minutes.');
+          const current=get('SELECT email,password,totp_secret,totp_last_step FROM owners WHERE id=1');
+          if (!current || current.email!==email || current.password!==account.password) return false;
           if (current.totp_secret) {
             const provided=clean(form,'secondFactor',64);
             if (/^[a-f0-9]{24}$/i.test(provided)) {
@@ -437,7 +450,13 @@ export async function POST(req:NextRequest,{params}:Context) {
           fail('Enter a quantity, purchase cost and reference, then confirm receipt.');
         transaction(() => {
           const key=digest(request);
-          if (get('SELECT 1 FROM stock_purchases WHERE request=?',key)) return;
+          const previous=get('SELECT supplier,variant,quantity,unit_cost,reference FROM stock_purchases WHERE request=?',key);
+          if (previous) {
+            if (previous.supplier!==supplier || previous.variant!==variant || previous.quantity!==quantity ||
+                previous.unit_cost!==unitCost || previous.reference!==reference)
+              fail('This receipt was already recorded with different details. Review the stock history.');
+            return;
+          }
           const row=get("SELECT v.stock FROM variants v JOIN products p ON p.id=v.product WHERE v.id=? AND v.active=1 AND p.is_sample=0 AND p.status<>'archived'",variant);
           if (!row || !bounded(row.stock+quantity,1_000_000) || !get('SELECT 1 FROM suppliers WHERE id=?',supplier))
             fail('Choose an available product variant and supplier, within the stock limit.');
@@ -801,9 +820,13 @@ export async function POST(req:NextRequest,{params}:Context) {
             !/^[a-f0-9]{64}$/.test(request) || !form.has('confirm')) fail('Check and approve the order adjustment.');
         const requestHash=digest(request);
         transaction(() => {
-          const duplicate=get('SELECT order_id FROM order_adjustments WHERE request=?',requestHash);
+          const duplicate=get('SELECT order_id,line_key,kind,quantity,reason,received_stock,replacement FROM order_adjustments WHERE request=?',requestHash);
+          const restock=kind==='cancel' || form.has('restock');
           if (duplicate) {
-            if (duplicate.order_id!==id) fail('Reload and review the order.');
+            if (duplicate.order_id!==id || duplicate.line_key!==lineKey || duplicate.kind!==kind ||
+                duplicate.quantity!==quantity || duplicate.reason!==reason || duplicate.received_stock!==+restock ||
+                duplicate.replacement!==(kind==='exchange'?Number(form.get('replacement')):null))
+              fail('Reload and review the order.');
             return;
           }
           const order=get('SELECT * FROM orders WHERE id=?',id);
@@ -812,7 +835,6 @@ export async function POST(req:NextRequest,{params}:Context) {
           const adjusted=get('SELECT coalesce(sum(quantity),0) AS quantity FROM order_adjustments WHERE order_id=? AND line_key=?',id,lineKey).quantity;
           if (quantity>line.quantity-adjusted) fail('The quantity exceeds the eligible quantity for this line.');
           let replacement:number|null=null;
-          const restock=kind==='cancel' || form.has('restock');
           if (kind==='cancel') {
             if (order.payment==='paid' || !['pending','confirmed','processing','packed'].includes(order.fulfilment)) fail('Cancel only unpaid items before shipment.');
             const total=get('SELECT coalesce(sum(quantity),0) AS quantity FROM order_items WHERE order_id=?',id).quantity;
@@ -1054,6 +1076,7 @@ export async function POST(req:NextRequest,{params}:Context) {
     }
     return error('Unknown action.',404);
   } catch (cause) {
+    if (cause instanceof SessionExpired) return error('Sign in required.',401);
     if (cause instanceof OversizedForm) return error('Upload too large.',413);
     if (cause instanceof MalformedForm) return error('The submitted form could not be read.',400);
     if (!(cause instanceof InputError)) { reportFailure('save'); return error('The request could not be saved.',500); }

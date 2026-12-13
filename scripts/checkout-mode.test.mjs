@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -639,4 +639,124 @@ test('production defaults to browsing and explicit cash on delivery records one 
     db?.close();
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('parallel stock receipts, order retries and private responses with checkout disabled', {timeout:45000}, async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'varsha-stock-'));
+  const token=()=>randomBytes(32).toString('hex');
+  const env={...process.env,SHOP_DB:join(dir,'isolated.sqlite'),SHOP_DEMO_DB:join(dir,'unused.sqlite'),
+    SHOP_CHECKOUT_MODE:'disabled',OWNER_PASSWORD:token()};
+  const servers=[];
+  let db,logs='';
+  t.after(async()=>{
+    await Promise.all(servers.map(stop));
+    db?.close();
+    rmSync(dir,{recursive:true,force:true});
+  });
+  for(const args of [['seed'],['owner','owner@example.invalid']])
+    execFileSync(process.execPath,['scripts/shop.mjs',...args],{env});
+  db=new DatabaseSync(env.SHOP_DB,{timeout:5000});
+  db.exec("UPDATE products SET is_sample=0 WHERE slug='moonstone-ring'; INSERT INTO suppliers(name) VALUES ('Stock fixture')");
+  const variant=db.prepare("SELECT v.id,v.stock FROM variants v JOIN products p ON v.product=p.id WHERE p.slug='moonstone-ring' LIMIT 1").get();
+  const supplier=db.prepare('SELECT id FROM suppliers WHERE name=?').get('Stock fixture').id;
+  const endpoints=[];
+  let cookie='';
+  for(let i=0;i<2;i++){
+    const port=await availablePort(), origin='http://127.0.0.1:'+port;
+    const server=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',port],{
+      env:{...env,SHOP_ORIGIN:origin},stdio:['ignore','pipe','pipe']});
+    servers.push(server);
+    for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs+=chunk;});
+    const send=(path,fields,session=cookie)=>fetch(origin+path,{headers:{origin,cookie:session},
+      method:fields?'POST':'GET',body:fields?new URLSearchParams(fields):undefined,redirect:'manual',signal:AbortSignal.timeout(9000)});
+    for(let attempt=0;;attempt++){
+      try {if((await send('/admin/login')).ok) break;} catch { /* booting */ }
+      assert.ok(attempt<60 && server.exitCode===null,'server startup');
+      await delay(100);
+    }
+    endpoints.push(send);
+  }
+  const [a,b]=endpoints;
+  const login=await a('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
+  assert.equal(login.status,303);
+  cookie=login.headers.getSetCookie().find(v=>v.startsWith('varsha_owner=')).split(';')[0];
+  const path='/api/admin/receive-stock';
+  const receipt={supplier,variant:variant.id,quantity:2,unitCost:'10.00',reference:token(),confirm:1,request:token(),back:'/admin/inventory'};
+  assert.equal((await b(path,receipt,'')).status,401);
+  const errorOf=res=>{
+    assert.equal(res.status,303);
+    assert.match(res.headers.get('cache-control'),/no-store/);
+    return new URL(res.headers.get('location')).searchParams.get('error');
+  };
+  const start=performance.now();
+  db.exec('BEGIN IMMEDIATE');
+  let pending;
+  try {
+    pending=Promise.all(Array.from({length:12},(_,i)=>endpoints[i%2](path,i<6?receipt:{...receipt,request:token()})));
+    await delay(150);
+    assert.equal(db.prepare('SELECT count(*) n FROM stock_purchases').get().n,0);
+  } finally {db.exec('COMMIT');}
+  for(const res of await pending) assert.equal(errorOf(res),null);
+  t.diagnostic('12 writes across two servers including 150ms lock: '+Math.round(performance.now()-start)+'ms');
+  for(const change of [{quantity:3},{unitCost:'20'},{reference:'new'},{variant:99999},{supplier:99999}])
+    assert.match(errorOf(await a(path,{...receipt,...change})),/different details/);
+  assert.equal(db.prepare('SELECT count(*) n FROM stock_purchases').get().n,7);
+  const balances=db.prepare("SELECT quantity FROM stock_movements WHERE variant=? AND reason='Supplier purchase' ORDER BY id").all(variant.id);
+  assert.deepEqual(balances.map(v=>v.quantity),Array.from({length:7},(_,i)=>variant.stock+2*(i+1)));
+  const stock=()=>db.prepare('SELECT stock FROM variants WHERE id=?').get(variant.id).stock;
+  assert.equal(stock(),variant.stock+14);
+  const secret=token();
+  const id=db.prepare("INSERT INTO orders(number,secret,request,mode,placed,customer,subtotal,shipping) VALUES ('fixture',?,?,'demo',?,'{}',200,0)").run(secret,token(),new Date().toISOString()).lastInsertRowid;
+  db.prepare("INSERT INTO order_items(order_id,variant,name,size,quantity,price,line_key) VALUES (?,?,'fixture','M',2,100,1)").run(id,variant.id);
+  const cancel={id,line:1,kind:'cancel',quantity:1,reason:'fixture',confirm:1,request:token(),back:'/admin/orders/'+id};
+  const adjust='/api/admin/order-adjustment';
+  for(const res of await Promise.all([a(adjust,cancel),b(adjust,cancel)])) assert.equal(errorOf(res),null);
+  for(const change of [{line:2},{quantity:2},{reason:'other'},{kind:'return'},{id:id+1}])
+    assert.match(errorOf(await b(adjust,{...cancel,...change})),/Reload/);
+  assert.equal(stock(),variant.stock+15);
+  assert.equal(db.prepare('SELECT count(*) n FROM order_adjustments').get().n,1);
+  for(const res of [login,await a('/admin/inventory'),await b('/cart'),await b('/checkout'),await a('/api/receipt/'+token())])
+    assert.match(res.headers.get('cache-control')||'',/no-store/,res.url);
+  assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  // Fail after the purchase insert and stock update. None of them may survive.
+  db.exec("CREATE TRIGGER fail_history BEFORE INSERT ON stock_movements BEGIN SELECT RAISE(ABORT,'private-fixture-detail'); END");
+  const failed=await a(path,{...receipt,request:token()});
+  assert.equal(failed.status,500);
+  assert.deepEqual(await failed.json(),{error:'The request could not be saved.'});
+  db.exec('DROP TRIGGER fail_history');
+  assert.equal(stock(),variant.stock+15);
+  assert.equal(db.prepare('SELECT count(*) n FROM stock_purchases').get().n,7);
+  assert.equal((await a(path+'/extra',receipt)).status,404);
+  const route=readFileSync('app/api/[...action]/route.ts','utf8');
+  const actions=new Set([...route.split("if (group==='language'")[0].matchAll(/action==='([a-z-]+)'/g)].map(m=>m[1]));
+  actions.delete('login');
+  assert.ok(actions.size>20);
+  for(const action of actions)
+    assert.equal((await b('/api/admin/'+action,{},'')).status,401,action);
+  for(const file of ['catalogue.csv','catalogue.xlsx','catalogue-template.xlsx','reports.xlsx','reports.pdf'])
+    assert.equal((await a('/api/admin/'+file,undefined,'')).status,401,file);
+  t.diagnostic(actions.size+' unauthenticated actions and five exports denied');
+  db.exec('BEGIN IMMEDIATE');
+  let waiting;
+  try {
+    db.exec('DELETE FROM sessions');
+    waiting=b(path,{...receipt,request:token()});
+    await delay(200);
+  } finally {db.exec('COMMIT');}
+  assert.equal((await waiting).status,401);
+  assert.equal(stock(),variant.stock+15);
+  const credentials={email:'owner@example.invalid',password:env.OWNER_PASSWORD};
+  for(let round=0;round<4;round++){
+    const responses=await Promise.all(endpoints.map(send=>send('/api/admin/login',{...credentials,password:token()},'')));
+    for(const response of responses) assert.match(errorOf(response),/incorrect/);
+  }
+  assert.equal(db.prepare("SELECT count FROM login_attempts WHERE scope='owner'").get().count,8);
+  assert.match(errorOf(await a('/api/admin/login',credentials,'')),/Too many attempts/);
+  assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n,0);
+  db.exec('UPDATE login_attempts SET until=0');
+  assert.equal(errorOf(await b('/api/admin/login',credentials,'')),null);
+  assert.match(logs,/"event":"shop_failure","category":"save"/);
+  for(const value of [secret,env.OWNER_PASSWORD,receipt.reference,cookie.split('=')[1],'private-fixture-detail'])
+    assert.ok(!logs.includes(value));
 });
