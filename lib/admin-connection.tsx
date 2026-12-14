@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function AdminConnection({remaining}:{remaining:number}) {
   useEffect(()=>{
@@ -35,9 +35,25 @@ export function AdminConnection({remaining}:{remaining:number}) {
 
 export function AdminMenu({children}:{children:React.ReactNode}) {
   const [open,setOpen]=useState(true);
-  useEffect(()=>setOpen(!window.matchMedia('(max-width:760px)').matches),[]);
+  const trigger=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    const mobile=window.matchMedia('(max-width:760px)');
+    function sync(){setOpen(!mobile.matches);}
+    function escape(event:KeyboardEvent){
+      if(event.key!=='Escape'||!mobile.matches||!trigger.current?.parentElement?.contains(document.activeElement)) return;
+      setOpen(false);
+      trigger.current.focus();
+    }
+    sync();
+    mobile.addEventListener('change',sync);
+    document.addEventListener('keydown',escape);
+    return ()=>{
+      mobile.removeEventListener('change',sync);
+      document.removeEventListener('keydown',escape);
+    };
+  },[]);
   return <>
-    <button type="button" className="admin-toggle" aria-expanded={open} aria-controls="owner-menu" onClick={()=>setOpen(!open)}>
+    <button ref={trigger} type="button" className="admin-toggle" aria-expanded={open} aria-controls="owner-menu" onClick={()=>setOpen(!open)}>
       {open?'Close menu':'Admin menu'}
     </button>
     {children}

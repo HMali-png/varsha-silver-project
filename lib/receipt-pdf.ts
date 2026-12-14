@@ -1,4 +1,4 @@
-import type { salesReport } from './reports';
+import { formatDate as date, type salesReport } from './reports';
 import PDFDocument from 'pdfkit';
 import { join } from 'node:path';
 
@@ -10,7 +10,6 @@ type Receipt = {
 type Line = { name:string; size:string; quantity:number; price:number };
 type Adjustment = { kind:string; name:string; quantity:number; amount:number; refunded_at:string|null };
 const currency = (paise:number) => 'INR ' + (paise/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-const date = (value:string) => new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
 
 function startPdf(title:string) {
   const font=join(process.cwd(),'public','fonts','noto-sans-gujarati.ttf');

@@ -1,7 +1,8 @@
 import { publicSpecFields, readSpecs } from './product-specs';
 import { PrintOrder } from './print-order';
 import { curatedCollections, optionalPolicies } from './catalogue.mjs';
-import { reportPeriods, salesReport } from './reports';
+import { formatDate, reportPeriods, salesReport } from './reports';
+import { FormError } from './storefront-ui';
 import { currentSilverRate, ratePreview } from './silver-rate';
 import { scaledDecimal } from './silver-price.mjs';
 import { notFound, redirect } from 'next/navigation';
@@ -17,7 +18,6 @@ type Query = Record<string,string|undefined>;
 const statuses = ['pending','confirmed','processing','packed','shipped','delivered','cancelled'];
 const paymentMethods: Record<string,string> = {demo:'Demo',cod:'Cash on delivery',online:'Online payment'};
 const hidden = (back:string,id?:number) => <><input type="hidden" name="back" value={back}/>{id && <input type="hidden" name="id" value={id}/>}</>;
-const formatDate = (value:string) => new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}).format(new Date(value));
 function AdminAppLinks() {
   return <><link rel="manifest" href="/varsha-admin.webmanifest"/><link rel="apple-touch-icon" href="/varsha-admin-192.png"/></>;
 }
@@ -93,12 +93,12 @@ function ProductEditor({keyValue}:{keyValue:string}) {
         </div>
       </details>
       <label>Status<select name="status" defaultValue={product?.status || 'draft'}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label>
-      <label className="wide">Description<textarea name="description" rows={4} defaultValue={product?.description}/></label>
+      <label className="wide">Description<textarea name="description" maxLength={6000} rows={4} defaultValue={product?.description}/></label>
       <label className="wide">Variants and stock <small>One per line in the format size | quantity. Use Standard for products without sizes.</small><textarea required name="variants" rows={4} defaultValue={product?variants(product.id).map(row=>row.size+' | '+row.stock).join('\n'):'Standard | 0'}/></label>
       <label>Minimum stock per variant<input type="number" name="minimumStock" min="0" max="1000000" defaultValue={product?.minimum_stock ?? 3}/></label>
       <label>Stock change reason<input name="stockReason" maxLength={300} placeholder="Example: Stock count correction"/></label>
       {!product && <>
-        <ProductPhotoPicker newProduct/>
+        <ProductPhotoPicker newProduct practice={process.env.SHOP_LOCAL_MODE==='practice'}/>
         <label>Photo alt text <small>Describe the photo. Leave blank to use the product name.</small>
           <input name="imageAlt" maxLength={300}/>
         </label>
@@ -546,11 +546,15 @@ function Settings() {
 }
 export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) {
   const [,page,id]=path;
+  if(path.length>3 || (id && !(page==='products'&&id==='new') &&
+    (!['orders','products','preview'].includes(page)||!/^[1-9]\d*$/.test(id)||!Number.isSafeInteger(Number(id))))) notFound();
   const signedIn=owner(session);
+  const localMode=process.env.SHOP_LOCAL_MODE;
+  const notice=localMode&&<p className="panel" lang="gu">{localMode==='practice'?'પરીક્ષણ • અહીં ફક્ત નમૂનાની માહિતી ઉમેરો.':'મૂળ દુકાન • અહીંના ફેરફારો વાસ્તવિક કૅટલૉગમાં સાચવાશે.'}</p>;
   if (page==='login') {
     if (signedIn) redirect('/admin');
-    return <main className="login"><AdminAppLinks/><Brand/><h1>Owner sign-in</h1>
-      {q.error && <p className="error" role="alert">{q.error}</p>}
+    return <main className="login"><AdminAppLinks/><Brand/>{notice}<h1>Owner sign-in</h1>
+      {q.error && <FormError message={q.error}/>}
       <form className="panel stack" action="/api/admin/login" method="post"><label>Email<input name="email" type="email" required autoComplete="username"/></label>
         <label>Password<input name="password" type="password" required autoComplete="current-password"/></label><label>Authenticator or recovery code<input name="secondFactor" autoComplete="one-time-code" maxLength={64} placeholder="Only if two-factor is enabled"/></label><button>Sign in</button></form></main>;
   }
@@ -560,9 +564,9 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   else if (page==='products'&&id) content=<ProductEditor keyValue={id}/>;
   else if (page==='products') {
     const query=q.q?.trim().slice(0,100)||'';
-    const filter=query?'WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0':'';
-    const params=query?[query,query]:[];
-    const total=Number(get('SELECT count(*) AS n FROM products '+filter,...params)?.n??0);
+    const total=Number((query
+      ? get('SELECT count(*) AS n FROM products WHERE instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0',query,query)
+      : get('SELECT count(*) AS n FROM products'))?.n??0);
     const limit=100;
     const lastPage=Math.max(1,Math.ceil(total/limit));
     const pageNumber=Math.min(lastPage,/^[1-9]\d{0,8}$/.test(q.page??'')?Number(q.page):1);
@@ -576,7 +580,8 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     const products=all(`SELECT id,name,price,status,sku,is_sample,collection,length(trim(description))>0 AS has_description,
       EXISTS(SELECT 1 FROM photos WHERE product=p.id) AS has_photo,
       EXISTS(SELECT 1 FROM variants WHERE product=p.id AND active=1) AS has_size
-      FROM products p ${filter} ORDER BY id DESC LIMIT ? OFFSET ?`,...params,limit,offset);
+      FROM products p WHERE ?='' OR instr(lower(name),lower(?))>0 OR instr(lower(sku),lower(?))>0
+      ORDER BY id DESC LIMIT ? OFFSET ?`,query,query,query,limit,offset);
     content=<><div className="split"><h1>Products</h1><a className="button" href="/admin/products/new">Add product</a></div>
     {q.imported==='1'&&<p role="status">Imported products saved as drafts.</p>}
     <details><summary>Import or export catalogue</summary>
@@ -676,5 +681,5 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   } else notFound();
   return <div className="adminshell"><a className="skip-content" href="#main-content">Skip to main content</a><AdminAppLinks/><aside><Brand href="/admin"/><AdminMenu><nav id="owner-menu" aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['suppliers','Suppliers'],['inventory','Inventory'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security'],['privacy','Privacy requests']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav></AdminMenu>
     <a href="/">View storefront ↗</a><form action="/api/admin/logout" method="post"><button className="with-icon"><Icon name="box-arrow-right"/>Sign out</button></form></aside>
-    <main id="main-content" tabIndex={-1} className="adminmain"><AdminConnection remaining={sessionRemaining(session)}/>{q.error && <p className="error" role="alert">{q.error}</p>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
+    <main id="main-content" tabIndex={-1} className="adminmain">{notice}<AdminConnection remaining={sessionRemaining(session)}/>{q.error && <FormError message={q.error}/>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
 }

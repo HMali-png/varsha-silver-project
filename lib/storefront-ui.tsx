@@ -3,6 +3,12 @@
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Icon } from './icon';
 
+export function FormError({message,wrap=false}:{message:string,wrap?:boolean}) {
+  const alert=useRef<HTMLParagraphElement>(null);
+  useEffect(()=>{ alert.current?.focus(); },[message]);
+  return <p className={wrap?'wrap error':'error'} tabIndex={-1} role="alert" ref={alert}>{message}</p>;
+}
+
 function isPlainClick(event: MouseEvent<HTMLElement>) {
   return event.button === 0 && !event.defaultPrevented &&
     !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;

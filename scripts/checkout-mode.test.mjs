@@ -261,7 +261,16 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const login = await send('/api/admin/login',{email:'owner@example.invalid',password:env.OWNER_PASSWORD});
     assert.equal(login.status,303);
     cookie=login.headers.getSetCookie().find(value=>value.startsWith('varsha_owner=')).split(';')[0];
+    for(const id of ['0'+orderId,orderId+'e0',orderId+'.0']){
+      const refused=await send('/api/admin/order-note',{...note,id});
+      assert.match(new URL(refused.headers.get('location'),origin).searchParams.get('error'),/valid record/);
+    }
+    assert.equal(db.prepare('SELECT count(*) n FROM order_notes').get().n,0);
     for(let i=0;i<2;i++) assert.equal((await send('/api/admin/order-note',note)).status,303);
+    for(const change of [{note:'Changed note'},{note:'x'.repeat(1001)}]){
+      const res=await send('/api/admin/order-note',{...note,...change});
+      assert.match(new URL(res.headers.get('location'),origin).searchParams.get('error'),/note changed|too long/);
+    }
     assert.equal(db.prepare('SELECT count(*) n FROM order_notes').get().n,1);
     assert.match(await (await send(adminPath)).text(),/Private fixture &lt;tag&gt;/);
     assert.doesNotMatch(await (await send(receiptPath)).text(),/Private fixture|123\.45/);
@@ -270,7 +279,8 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const privacyPage=await (await send('/admin/privacy')).text();
     assert.match(privacyPage,/Order privacy requests/);
     const privacyId=db.prepare("SELECT id FROM privacy_requests WHERE kind='access'").get().id;
-    for(const change of [{confirm:'0'},{id:999999}]){
+    for(const change of [{confirm:'0'},{id:999999},{id:'0'+erase.id},{id:erase.id+'e0'},
+      {id:erase.id+'.0'},{id:' '+erase.id},{orderId:orderId}]){
       const denied=await send('/api/admin/resolve-privacy',{...erase,...change});
       assert.ok(new URL(denied.headers.get('location')).searchParams.has('error'));
     }
@@ -398,6 +408,11 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.equal(adjustment.amount,line.price);
     assert.equal(adjustment.refunded_at,null);
     const refund={...paymentFields,adjustment:adjustment.id,reference:'TEST ONLY',confirm:'1'};
+    for(const change of [{id:orderId+1},{adjustment:adjustment.id+'e0'},{confirm:'0'},{reference:'x'.repeat(301)}]){
+      const refused=await send('/api/admin/record-refund',{...refund,...change});
+      assert.match(new URL(refused.headers.get('location'),origin).searchParams.get('error'),/no COD refund|valid record|selected options|300 characters/);
+      assert.equal(db.prepare('SELECT refunded_at FROM order_adjustments WHERE id=?').get(adjustment.id).refunded_at,null);
+    }
     assert.equal(new URL((await send('/api/admin/record-refund',refund)).headers.get('location'),origin).search,'');
     assert.equal(new URL((await send('/api/admin/record-refund',{...refund,reference:'IGNORED REPLAY'})).headers.get('location'),origin).search,'');
     assert.equal(db.prepare('SELECT refund_reference FROM order_adjustments WHERE id=?').get(adjustment.id).refund_reference,'TEST ONLY');
@@ -486,6 +501,13 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.ok(!pickupRow.customer.includes('Do not store'));
     assert.equal(JSON.parse(pickupRow.customer).marketingAt,undefined);
     const pickupId=db.prepare("SELECT id FROM orders WHERE delivery_method='pickup'").get().id;
+    assert.notEqual(pickupId,orderId);
+    for(const [action,fields,reason] of [['order-note',note,/note changed/],['record-refund',refund,/no COD refund/]]){
+      const res=await send('/api/admin/'+action,{...fields,id:pickupId});
+      assert.match(new URL(res.headers.get('location'),origin).searchParams.get('error'),reason);
+    }
+    assert.equal(db.prepare('SELECT count(*) n FROM order_notes WHERE order_id=?').get(pickupId).n,0);
+    assert.equal(db.prepare('SELECT refunded_at FROM order_adjustments WHERE id=?').get(adjustment.id).refunded_at,refundAt);
     const history=await (await send('/admin/orders/'+pickupId)).text();
     assert.ok(history.includes('Orders with matching email and phone'));
     for(const row of db.prepare('SELECT number FROM orders').all()) assert.ok(history.includes(row.number));
@@ -565,16 +587,25 @@ test('production defaults to browsing and explicit cash on delivery records one 
       cookie=response.headers.getSetCookie().find(v=>v.startsWith('varsha_owner=')).split(';')[0];
       assert.equal((await send('/api/admin/reports.xlsx')).status,200);
     };
+    const correction={receipt:partialPath.split('/').at(-1),kind:'correction'};
+    assert.equal((await send('/api/privacy/request',correction)).status,303);
+    const ticket=db.prepare("SELECT id,order_id FROM privacy_requests WHERE kind='correction' AND order_id=?").get(partialId);
+    assert.equal(ticket.order_id,partialId);
+    const resolveTicket=()=>send('/api/admin/resolve-privacy',{...erase,id:ticket.id});
     db.prepare('UPDATE sessions SET last_seen=?').run(Date.now()-31*60000);
+    assert.equal((await resolveTicket()).status,401);
     assert.equal((await send('/api/admin/reports.xlsx')).status,401);
     assert.equal((await send('/api/admin/settings',{})).status,401);
     await signIn();
     db.prepare('UPDATE sessions SET expires=?').run(Date.now()-1000);
+    assert.equal((await resolveTicket()).status,401);
     assert.equal((await send('/api/admin/reports.xlsx')).status,401);
     await signIn();
     const denied=await fetch(origin+'/api/admin/settings',{method:'POST',headers:{cookie,origin:'https://other.example.org'},body:new URLSearchParams({banner:'rejected'})});
     assert.equal(denied.status,403);
     assert.equal((await send('/api/admin/logout',{})).status,303);
+    assert.equal((await resolveTicket()).status,401);
+    assert.equal(db.prepare('SELECT status FROM privacy_requests WHERE id=?').get(ticket.id).status,'pending');
     assert.equal((await send('/api/admin/reports.xlsx')).status,401);
     for (const action of ['Set owner credentials','Sign in','Sign out'])
       assert.ok(db.prepare('SELECT 1 FROM owner_activity WHERE action=?').get(action));
@@ -632,6 +663,22 @@ test('production defaults to browsing and explicit cash on delivery records one 
     assert.ok(!('aggregateRating' in org.location));
     const schemaProduct=schemas(productHtml).find(item=>item['@type']==='Product');
     assert.ok(schemaProduct.sku);
+    const sample=db.prepare("SELECT id,description FROM products WHERE slug='moonstone-ring'").get();
+    const image=db.prepare('SELECT id,source FROM photos WHERE product=? LIMIT 1').get(sample.id);
+    const description='Silver <Plain> & "quoted" </script> sample';
+    try {
+      db.prepare('UPDATE products SET description=? WHERE id=?').run(description,sample.id);
+      db.prepare('UPDATE photos SET source=? WHERE id=?').run('//untrusted.invalid/media.jpg',image.id);
+      const escaped=await (await send('/products/moonstone-ring')).text();
+      const productSchema=schemas(escaped).find(item=>item['@type']==='Product');
+      assert.equal(productSchema.description,description);
+      assert.ok(productSchema.image.includes('https://shop.example.org/api/photo/'+image.id));
+      assert.doesNotMatch(escaped,/untrusted\.invalid|<Plain>|<\/script> sample/);
+      assert.match(escaped,/Silver &lt;Plain&gt;/);
+    } finally {
+      db.prepare('UPDATE products SET description=? WHERE id=?').run(sample.description,sample.id);
+      db.prepare('UPDATE photos SET source=? WHERE id=?').run(image.source,image.id);
+    }
     assert.doesNotMatch(JSON.stringify([org,...schemas(productHtml)]),/"(?:aggregateRating|review|ratingValue|hasCertification|certification|award)"\s*:/i);
     const titles=new Set();
     const links=new Set();
@@ -653,16 +700,30 @@ test('production defaults to browsing and explicit cash on delivery records one 
       assert.ok(!/<img(?![^>]* alt=)/.test(doc),path);
     }
     const sitemap=await (await send('/sitemap.xml')).text();
+    assert.doesNotMatch(sitemap,/\/collections\/fixture-empty-owner-category/);
+    db.prepare("INSERT INTO categories(slug,name) VALUES ('fixture-empty-owner-category','Empty fixture')").run();
+    const emptyCategory=await (await send('/collections/fixture-empty-owner-category')).text();
+    assert.match(emptyCategory,/noindex/);
+    assert.doesNotMatch(emptyCategory,/rel="canonical"/);
+    assert.doesNotMatch(await (await send('/sitemap.xml')).text(),/\/collections\/fixture-empty-owner-category/);
+    const entries=new Set();
     for(const [,loc] of sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)){
       const url=new URL(loc);
       assert.equal(url.origin,'https://shop.example.org');
       links.add(url.pathname+url.search);
+      assert.ok(!entries.has(url.pathname));
+      entries.add(url.pathname);
     }
     assert.ok(links.size>=40);
     for(const path of links){
       const response=await send(path);
       assert.equal(response.status,200,path);
-      await response.arrayBuffer();
+      const text=await response.text();
+      if(entries.has(path)){
+        assert.ok(text.includes('rel="canonical" href="https://shop.example.org'+path+'"'),path);
+        assert.match(text,/<meta name="description" content="[^"]+"/,path);
+        assert.doesNotMatch(text,/<meta name="robots" content="[^"]*noindex/,path);
+      }
     }
     assert.ok(sitemap.includes('https://shop.example.org/products/moonstone-ring'));
     assert.ok(sitemap.includes('https://shop.example.org/edits/wedding'));
@@ -943,6 +1004,17 @@ test('delivery snapshots and private browsing controls on isolated demo orders',
   }
   const urls=[];
   const productId=db.prepare('SELECT product FROM variants WHERE id=?').get(variant).product;
+  for(const [path,values,key] of [
+    ['bag/add',{variant,quantity:1},'quantity'],['bag/set',{variant,quantity:0},'variant'],
+    ['wishlist/toggle',{id:productId},'id'],['language/change',{language:'gu'},'language'],
+    ['coupon/apply',{code:''},'code'],['privacy/clear',{},'unknown']
+  ]){
+    const repeated=new URLSearchParams(values);
+    repeated.append(key,'2');
+    const res=await send('/api/'+path,repeated);
+    assert.equal(res.status,400,path);
+    assert.equal(res.headers.get('set-cookie'),null,path);
+  }
   for(const route of ['/api/bag','/api/bag/unknown','/api/wishlist','/api/wishlist/unknown']){
     const res=await send(route,{id:productId,variant,quantity:1});
     assert.equal(res.status,404);

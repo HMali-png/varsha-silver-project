@@ -1,11 +1,28 @@
 ﻿import {DatabaseSync,backup} from 'node:sqlite'
 import {mkdtempSync,rmSync,linkSync,symlinkSync,readFileSync,mkdirSync} from 'node:fs'
 import {join,resolve} from 'node:path'
-import {execFileSync} from 'node:child_process'
+import {execFile,execFileSync} from 'node:child_process'
+import {promisify} from 'node:util'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
 const snapshot=process.env.VARSHA_V20_SNAPSHOT
+test('seven workers can initialize the same fresh database',async t=>{
+  const dir=mkdtempSync(join('data','parallel-open-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const file=join(dir,'fixture.sqlite')
+  const env={...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'disabled'}
+  const run=promisify(execFile)
+  const workers=await Promise.allSettled(Array.from({length:7},()=>
+    run(process.execPath,['scripts/shop.mjs','migrate'],{env,timeout:15000})))
+  for(const worker of workers) if(worker.status==='rejected') throw worker.reason
+  const db=new DatabaseSync(file)
+  try {
+    assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode,'wal')
+    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+    assert.equal(db.prepare('SELECT count(*) n FROM orders').get().n,0)
+  } finally {db.close()}
+})
 test('upgrade a schema 22 video fixture and back up both gallery positions',async t=>{
   const dir=mkdtempSync(join('data','gallery-upgrade-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -117,7 +134,7 @@ test('demo refuses business database aliases and SQLite sidecar collisions befor
 
 test('database, demo and backup paths reject public, build and Git folders before creation',t=>{
   const dir=mkdtempSync(join('data','private-storage-'));
-  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:100}));
   const root=resolve(dir);
   const cli=resolve('scripts/shop.mjs');
   const run=(settings)=>execFileSync(process.execPath,[cli,'migrate'],{

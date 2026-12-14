@@ -147,3 +147,6 @@ footer .brand .brand-metal, .adminshell .brand .brand-metal { color: #e6bdcd; }
 .skip-content:focus { transform: none; }
 #main-content { scroll-margin-top: 8rem; }
 @media print { .skip-content { display: none; } }
+
+:where(a,button,input,textarea,select,summary,[tabindex]):focus-visible, .error[role="alert"]:focus { outline: 3px solid var(--plum); outline-offset: 3px; box-shadow: 0 0 0 3px white; }
+.error[role="alert"] { overflow-wrap:anywhere; scroll-margin-block:6rem; }

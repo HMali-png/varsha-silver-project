@@ -1,7 +1,8 @@
 ﻿import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {reviewPlan} from './audit-plans.mjs'
+import {reviewPlan,workClasses} from './audit-plans.mjs'
+import {parse} from '@babel/parser'
 
 const states=['Verified','Implemented but not verified','Partially implemented','Not implemented','Externally blocked','Not applicable']
 function rows(ref){
@@ -12,8 +13,60 @@ function rows(ref){
   return items
 }
 const current=rows()
+assert.equal(workClasses.size,128)
+for(const id of workClasses.keys()) assert.ok(current.some(row=>row[0]===id),id)
+for(const [id,,state] of current) if(state!=='Verified') assert.ok(workClasses.has(id),id)
 // Compare literal POST targets in the shop and owner forms with the route branches.
-const uiFiles=execFileSync('git',['ls-files','app','lib'],{encoding:'utf8'}).trim().split(/\r?\n/).filter(f=>f.endsWith('.tsx'))
+const sources=execFileSync('git',['ls-files','app','lib'],{encoding:'utf8'}).trim().split(/\r?\n/).filter(f=>/\.(tsx?|mjs)$/.test(f))
+const uiFiles=sources.filter(f=>f.endsWith('.tsx'))
+const rawHtml=[]
+const blocks=new Map()
+const repeats=[]
+// Inspect calls in the website and panel, including queries inside JSX and callbacks.
+for(const file of sources){
+  const code=readFileSync(file,'utf8')
+  const lines=code.split(/\r?\n/).map(line=>line.trim())
+  for(let i=0;i+4<=lines.length;i++){
+    const block=lines.slice(i,i+4).join(' ')
+    if(block.length<120) continue
+    const location=file+':'+(i+1)
+    if(blocks.has(block)) repeats.push([blocks.get(block),location])
+    else blocks.set(block,location)
+  }
+  const tree=parse(code,{sourceType:'module',plugins:file.endsWith('.tsx')?['typescript','jsx']:['typescript']})
+  const names=new Set(['db.prepare','db.exec'])
+  for(const node of tree.program.body){
+    if(node.type==='ImportDeclaration'&&node.source.value.endsWith('/db.mjs')){
+      for(const spec of node.specifiers)
+        if(['all','get','run'].includes(spec.imported?.name)) names.add(spec.local.name)
+    }
+  }
+  let calls=0
+  function inspect(node){
+    if(!node||typeof node!=='object') return
+    if(node.type==='JSXAttribute'&&node.name.name==='dangerouslySetInnerHTML'){
+      rawHtml.push(file)
+      const content=code.slice(node.start,node.end)
+      assert.ok(content.includes(String.raw`JSON.stringify(data).replace(/</g,'\\u003c')`),file)
+    }
+    if(node.type==='AssignmentExpression'&&['innerHTML','outerHTML'].includes(node.left.property?.name))
+      assert.fail(file+' unreviewed HTML assignment')
+    if(node.type==='CallExpression'&&names.has(code.slice(node.callee.start,node.callee.end))){
+      const sql=node.arguments[0]
+      const wrapper=file==='lib/db.mjs'&&node.callee.property?.name==='prepare'&&sql?.name==='sql'
+      if(!wrapper){
+        assert.ok(sql?.type==='StringLiteral'||(sql?.type==='TemplateLiteral'&&!sql.expressions.length),
+          file+' line '+node.loc.start.line+' requires a fixed SQL statement and bound values')
+        calls++
+      }
+    }
+    for(const child of Object.values(node)) inspect(child)
+  }
+  inspect(tree.program)
+  if(calls) console.log(file,'fixed SQL calls',calls)
+}
+assert.deepEqual(rawHtml,['app/[[...page]]/page.tsx'])
+console.log('Four-line matches for manual review',repeats)
 const ui=uiFiles.map(file=>readFileSync(file,'utf8')).join('\n')
 const route=readFileSync('app/api/[...action]/route.ts','utf8')
 const forms=new Set([...ui.matchAll(/\/api\/([a-z-]+)\/([a-z-]+)(?![a-z.\-])/g)].map(match=>match[0]))
@@ -106,7 +159,18 @@ const statusFields={
   'Externally blocked':['See blocker','Blocked','External dependency','Obtain prerequisite and test'],
   'Not applicable':['Not applicable','Not applicable','None','None']
 }
-const reportRows=[['ID','Feature name','Current status','Existing problems','Required improvements','Suggested priority','Implementation status','Testing status','Remaining work','Source','Evidence or gap']]
+// First observed checklist status is not proof of a test run. Never infer a pass from a commit title.
+const firstSeen=new Map()
+const checkpoints=execFileSync('git',['log','--reverse','--format=%h','89a65bf','--','MASTER_CHECKLIST.md'],{encoding:'utf8'}).trim().split(/\r?\n/)
+for(const ref of checkpoints.slice(1)){
+  const past=rows(ref)
+  past.forEach(([id,target,state],i)=>{
+    assert.deepEqual(current[i].slice(0,2),[id,target],ref+' '+id)
+    if(['Verified','ચકાસાયેલ'].includes(state)&&!firstSeen.has(id)) firstSeen.set(id,ref)
+  })
+}
+console.log('Historical 701-row snapshots',checkpoints.length-1,'distinct recorded passes',firstSeen.size)
+const reportRows=[['ID','Feature name','Current status','Existing problems','Required improvements','Suggested priority','Implementation status','Testing status','Remaining work','Source','Evidence or gap','Work class at 573','Dependency or review scope','First recorded pass through 89a65bf','સ્થાનિક જૂથની તપાસ','માલિકનું પગલું']]
 for(const [id,target,state,detail] of current){
   const [source,evidence]=detail.trim().slice(0,-1).split(' | ').map(value=>value.trim())
   assert.ok(source&&evidence,id)
@@ -115,7 +179,11 @@ for(const [id,target,state,detail] of current){
   const priority=verified?'Monitor':/^(03|07|08|09|10|15|16|17|19|20)\./.test(id)?'High':id==='05.030'?'Optional':'Normal'
   const plan=verified?{gap:problem,action}:reviewPlan(id)
   const remaining=verified?'None recorded':target+' — '+plan.action
-  reportRows.push([id,target,state,plan.gap,plan.action,priority,implementation,testing,remaining,source,evidence])
+  const work=workClasses.get(id)
+  if(!verified)assert.ok(work.proof,id)
+  const owner=verified?'':work.category==='D'?'જૂની તારીખવાળી નોંધ મળે તો જ આપો.':work.dependency
+  reportRows.push([id,target,state,plan.gap,plan.action,priority,implementation,testing,remaining,source,evidence,
+    work?.category??'',work?.dependency??'',firstSeen.get(id)??'',verified?'':work.proof,owner])
 }
 const csv='\uFEFF'+reportRows.map(row=>row.map(value=>{
   assert.doesNotMatch(value,/^\s*[=+@-]/)

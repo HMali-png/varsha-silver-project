@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { publicSpecFields, type ProductSpecs } from '../../../lib/product-specs';
 import { byteRange, isProductMp4 } from '../../../lib/product-video';
 import { galleryRevision,removeClip,saveClip,videoSlots } from '../../../lib/video-gallery';
@@ -13,7 +14,7 @@ import { currentSilverRate, ratePreview } from '../../../lib/silver-rate';
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
 import { all,get,run,slugify,transaction as databaseTransaction,verify } from '../../../lib/db.mjs';
-import { applyStock,digest,instagramLink,owner,recordStock,recordOwnerActivity,orderAdjustments,sessionName,settings,settingsRevision,stockRevision,token } from '../../../lib/shop';
+import { applyStock,contactDigits,digest,instagramLink,owner,recordStock,recordOwnerActivity,orderAdjustments,sessionName,settings,settingsRevision,stockRevision,token } from '../../../lib/shop';
 import { parseBag,checkoutMode,deliveryCharge,deliveryPrefixes,promotion,offerPrice } from '../../../lib/checkout';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,14 @@ const error = (message:string,status:number) => NextResponse.json({error:message
 const safePath = (path:string, fallback:string) => path.startsWith('/') && !path.startsWith('//') &&
   !/[\\\u0000-\u0020]/.test(path) ? path : fallback;
 const bounded = (value:number, max:number) => Number.isSafeInteger(value) && value>=0 && value<=max;
-const clean = (form:FormData,name:string,max=300) => String(form.get(name) ?? '').trim().slice(0,max);
+function clean(form:FormData,name:string,max=300) {
+  const entry=form.get(name)??'';
+  if(typeof entry!=='string'||entry.includes('\0')) return fail('Check the submitted text.');
+  const value=entry.trim();
+  if(value.length>max) fail('A submitted value is too long. Shorten it and try again.');
+  return value;
+}
+const recordId=(value:string)=>/^[1-9]\d*$/.test(value)&&Number.isSafeInteger(Number(value));
 const secure = () => URL.parse(process.env.SHOP_ORIGIN || '')?.protocol==='https:';
 function formOrigin(req:NextRequest): string | null {
   const canonical = URL.parse(process.env.SHOP_ORIGIN || req.nextUrl.origin);
@@ -80,6 +88,49 @@ async function boundedForm(req:NextRequest):Promise<FormData> {
     throw new MalformedForm();
   }
 }
+function validateAdminFields(action:string,form:FormData) {
+  const fileKey=['product','photo','replace-photo','product-certificate','settings'].includes(action)
+    ? 'image' : action==='product-video' ? 'clip' : action==='import-products' ? 'catalogue' : null;
+  const seen=new Set<string>();
+  for(const [key,value] of form){
+    if(key===fileKey){
+      if(!(value instanceof File)) fail('Choose a file for the upload field.');
+      continue;
+    }
+    if(typeof value!=='string') return fail('Unexpected file field.');
+    if(seen.has(key)&&!(action==='bulk-collection'&&key==='item')) fail('Submit each field only once.');
+    seen.add(key);
+    if(value.includes('\0')) fail('Check the submitted text.');
+    if(['id','adjustment'].includes(key)&&action!=='product'&&!recordId(value))
+      fail('Select a valid record.');
+    if(key==='supplier'&&value&&!recordId(value)) fail('Choose an existing supplier.');
+    if(['minimumStock','position','returnWindowDays'].includes(key)&&value&&!/^\d+$/.test(value))
+      fail('Use whole numbers for stock, position and days.');
+    if(key==='variants'&&value.length>6000) fail('Check the variant lines.');
+    if(action==='record-refund'&&key==='reference'&&value.length>300)
+      fail('Use a refund reference of at most 300 characters.');
+    if(['confirm','cover','shared','featured','bestseller'].includes(key)&&!['1','on'].includes(value))
+      fail('Check the selected options.');
+    if(['remove','replace'].includes(key)&&value!=='1') fail('Invalid media action.');
+  }
+  if(fileKey==='image'){
+    const files=form.getAll('image') as File[];
+    const batch=action==='product'||action==='photo';
+    if(files.length>1&&(!batch||files.some(file=>!file.name&&!file.size)))
+      fail('Check the number of selected photos.');
+    if(files.some(file=>file.name||file.size)&&
+      (form.has('remove')||(action==='photo'&&form.has('photo'))||(action==='product'&&form.get('id'))))
+      fail('Upload photos separately from this change.');
+  }
+  if(action==='product-video'){
+    for(const key of ['slot','swap']){
+      if(form.has(key)&&!/^[1-6]$/.test(String(form.get(key)))) fail('Choose a video position from 1 to 6.');
+    }
+    if((form.has('swap')||form.has('remove'))&&(form.has('clip')||form.has('replace')))
+      fail('Submit one video action at a time.');
+  }
+}
+
 async function image(file:FormDataEntryValue|null) {
   if (!(file instanceof File) || (!file.name && !file.size)) return null;
   if (!file.size) fail('The selected image is empty.');
@@ -119,6 +170,14 @@ async function productImages(form: FormData) {
     images.push({binary, thumbnail:await thumbnailOf(binary)});
   }
   return images;
+}
+
+function publishedImage(req:NextRequest,bytes:Uint8Array){
+  const etag='"'+createHash('sha256').update(bytes).digest('hex')+'"';
+  const headers={'Cache-Control':'private, no-cache, must-revalidate',ETag:etag,'Content-Type':'image/webp','X-Content-Type-Options':'nosniff'};
+  const tags=req.headers.get('if-none-match')?.split(',').map(tag=>tag.trim().replace(/^W\//,''));
+  if(tags?.includes(etag)||tags?.includes('*')) return new NextResponse(null,{status:304,headers});
+  return new NextResponse(new Uint8Array(bytes),{headers});
 }
 
 export async function GET(req:NextRequest,{params}:Context) {
@@ -190,13 +249,13 @@ export async function GET(req:NextRequest,{params}:Context) {
       'Content-Disposition':'attachment; filename="varsha-catalogue.csv"'}});
   }
   if (group==='admin') return owner(req.cookies.get(sessionName)?.value) ? error('Use the owner dashboard.',405) : error('Sign in required.',401);
-  if (group==='certificate' && id && /^\d+$/.test(id) && !representation) {
+  if (group==='certificate' && id && recordId(id) && !representation) {
     const certificate=get('SELECT c.image,c.shared,p.status FROM product_certificates c JOIN products p ON p.id=c.product WHERE c.product=?',Number(id));
     if (!certificate || (!(certificate.shared&&certificate.status==='published')&&!owner(req.cookies.get(sessionName)?.value)))
       return error('Not found.',404);
     return new NextResponse(new Uint8Array(certificate.image),{headers:{...noStore,'Content-Type':'image/webp','X-Robots-Tag':'noindex, nofollow'}});
   }
-  if (group==='video' && id && /^\d+$/.test(id) && !extra.length) {
+  if (group==='video' && id && recordId(id) && !extra.length) {
     const slot=representation===undefined?1:Number(representation);
     if(!videoSlots.includes(slot)||String(slot)!==(representation??'1')) return error('Not found.',404);
     const video=get(`SELECT v.clip FROM video_gallery v JOIN products p ON p.id=v.product
@@ -217,12 +276,14 @@ export async function GET(req:NextRequest,{params}:Context) {
   if (group==='banner' && !id) {
     const photo = get("SELECT value FROM settings WHERE key='bannerPhoto'")?.value;
     if (!photo) return error('Not found.',404);
-    return new NextResponse(new Uint8Array(Buffer.from(photo,'base64')),{headers:{...noStore,'Content-Type':'image/webp'}});
+    return publishedImage(req,Buffer.from(photo,'base64'));
   }
-  if (group!=='photo' || !/^\d+$/.test(id || '') || (representation && representation!=='thumb') || extra.length) return error('Not found.',404);
-  const selected=representation==='thumb' ? 'coalesce(photos.thumbnail,photos.image)' : 'photos.image';
-  const photo = get(`SELECT ${selected} AS image,products.status FROM photos JOIN products ON products.id=photos.product WHERE photos.id=?`,Number(id));
+  if (group!=='photo' || !recordId(id||'') || (representation && representation!=='thumb') || extra.length) return error('Not found.',404);
+  const photo = get(`SELECT CASE WHEN ? THEN coalesce(photos.thumbnail,photos.image) ELSE photos.image END AS image,
+    products.status FROM photos JOIN products ON products.id=photos.product WHERE photos.id=?`,
+    Number(representation==='thumb'),Number(id));
   if (!photo?.image || (photo.status!=='published' && !owner(req.cookies.get(sessionName)?.value))) return error('Not found.',404);
+  if (photo.status==='published') return publishedImage(req,photo.image);
   return new NextResponse(new Uint8Array(photo.image),{headers:{...noStore,'Content-Type':'image/webp','X-Content-Type-Options':'nosniff'}});
 }
 export async function POST(req:NextRequest,{params}:Context) {
@@ -242,14 +303,13 @@ export async function POST(req:NextRequest,{params}:Context) {
   let back = '/';
   try {
     const form = await boundedForm(req);
-    back = safePath(clean(form,'back'),'/');
+    back = safePath(clean(form,'back',4096),'/');
     if (group==='admin') {
       if (['photo','remove-photo','replace-photo','product-certificate','product-video'].includes(action)) {
         for(const key of ['id','photo']){
           const values=form.getAll(key);
           if(key==='photo' && !values.length && action!=='remove-photo' && action!=='replace-photo') continue;
-          if(values.length!==1 || typeof values[0]!=='string' || !/^[1-9]\d*$/.test(values[0]) ||
-              !Number.isSafeInteger(Number(values[0]))) fail('Select one valid product and photo.');
+          if(values.length!==1 || typeof values[0]!=='string' || !recordId(values[0])) fail('Select one valid product and photo.');
         }
       }
       if (['receive-stock','damaged-stock','quick-stock','order-adjustment'].includes(action)) {
@@ -266,6 +326,7 @@ export async function POST(req:NextRequest,{params}:Context) {
             fail('Review the selected item and quantity.');
         }
       }
+      validateAdminFields(action,form);
       if (action==='login') {
         back='/admin/login';
         const email=clean(form,'email').toLowerCase();
@@ -335,6 +396,10 @@ export async function POST(req:NextRequest,{params}:Context) {
       }
       if (action==='product') {
         const id=Number(form.get('id'));
+        if(form.has('id')&&!recordId(String(form.get('id'))))
+          fail('Select a valid product.');
+        if(form.has('pricingMode')&&!['fixed','silver'].includes(String(form.get('pricingMode'))))
+          fail('Choose a valid pricing method.');
         const name=clean(form,'name');
         const fixedPrice=scaledDecimal(clean(form,'price'),2,100_000_000);
         const category=clean(form,'category');
@@ -448,8 +513,11 @@ export async function POST(req:NextRequest,{params}:Context) {
         return redirect(origin,'/admin/pricing?saved=1');
       }
       if (action==='resolve-privacy') {
-        const id=Number(form.get('id'));
-        if (form.getAll('id').length!==1 || !Number.isSafeInteger(id) || id<1 ||
+        const rawId=form.get('id');
+        const id=Number(rawId);
+        if (typeof rawId!=='string' || !/^[1-9]\d*$/.test(rawId) || !Number.isSafeInteger(id) ||
+            form.getAll('id').length!==1 || form.getAll('back').length>1 ||
+            Array.from(form.keys()).some(key=>!['id','confirm','back'].includes(key)) ||
             form.getAll('confirm').length!==1 || !['1','on'].includes(String(form.get('confirm'))))
           fail('Confirm that you have responded to this privacy request.');
         transaction(()=>{
@@ -635,8 +703,13 @@ export async function POST(req:NextRequest,{params}:Context) {
         const key=clean(form,'request');
         if (!body || !/^[a-f0-9]{64}$/.test(key) || !get('SELECT 1 FROM orders WHERE id=?',id)) fail('Check order and note.');
         transaction(()=>{
-          const saved=run('INSERT INTO order_notes(order_id,body,recorded,request) VALUES (?,?,?,?) ON CONFLICT(request) DO NOTHING',id,body,new Date().toISOString(),key);
-          if (saved.changes) recordOwnerActivity('Add private note','order',id);
+          const existing=get('SELECT order_id,body FROM order_notes WHERE request=?',key);
+          if(existing){
+            if(existing.order_id!==id||existing.body!==body) fail('The note changed. Reload the order and try again.');
+            return;
+          }
+          run('INSERT INTO order_notes(order_id,body,recorded,request) VALUES (?,?,?,?)',id,body,new Date().toISOString(),key);
+          recordOwnerActivity('Add private note','order',id);
         });
         return redirect(origin,'/admin/orders/'+id);
       }
@@ -926,6 +999,11 @@ export async function POST(req:NextRequest,{params}:Context) {
         const returnWindow=Number(clean(form,'returnWindowDays') || '0');
         if (fee===null || free===null || !bounded(returnWindow,365)) fail('Check the shipping fee, free shipping threshold and return window.');
         const prefixes=deliveryPrefixes(clean(form,'shippingPins',8000)) ?? fail('Enter delivery PIN codes or prefixes separated by commas.');
+        for(const field of ['phone','whatsapp']){
+          const number=clean(form,field,8000);
+          if(number&&!contactDigits(number,field==='phone'))
+            fail('Check the showroom phone and WhatsApp number including country code.');
+        }
         const instagram=clean(form,'instagram',500);
         const profile=instagram ? instagramLink(instagram) ?? fail('Enter a full HTTPS Instagram profile link.') : '';
         for (const name of ['productMessage','customMessage','orderMessage']) {
@@ -963,6 +1041,20 @@ export async function POST(req:NextRequest,{params}:Context) {
       } else return error('Unknown action.',404);
       return redirect(origin,back);
     }
+    const cookieForms=new Map([
+      ['language/change',['language','back']],['coupon/apply',['code','back']],
+      ['bag/add',['variant','quantity','back','buy']],['bag/set',['variant','quantity','back']],
+      ['wishlist/toggle',['id','back']],['privacy/clear',[]]
+    ]);
+    const fields=cookieForms.get(group+'/'+action);
+    if(fields){
+      const allowed=new Set(fields);
+      for(const [key,value] of form){
+        if(!allowed.delete(key)||typeof value!=='string'||value.length>(key==='code'?32:key==='back'?4096:300))
+          return error('Invalid shopping form.',400);
+      }
+      if(form.has('buy')&&form.get('buy')!=='1') return error('Invalid purchase option.',400);
+    }
     if (group==='language' && action==='change') {
       const lang=clean(form,'language');
       if (lang!=='en' && lang!=='gu') return error('Unknown language.',400);
@@ -974,7 +1066,7 @@ export async function POST(req:NextRequest,{params}:Context) {
       back='/cart';
       const code=clean(form,'code').toUpperCase();
       const s=settings();
-      if (checkoutMode()==='disabled' || (code&&(!s.offerCode || !promotion(s,code)))) fail('Coupon unavailable.');
+      if (!form.has('code') || checkoutMode()==='disabled' || (code&&(!s.offerCode || !promotion(s,code)))) fail('Coupon unavailable.');
       const response=redirect(origin,back);
       setCookie(response,'varsha_offer',code,code?3600:0);
       return response;

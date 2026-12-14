@@ -343,6 +343,19 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const edit=location(await send(owner,'/api/admin/product',upload({...product,imageAlt:coverAlt},readFileSync('public/catalogue/8.jpg'),'ring.jpg','image/jpeg')));
     const id=edit.split('/').at(-1);
     assert.match(id,/^\d+$/);
+    for(const path of [edit+'/extra','/admin/preview/'+id+'e0','/admin/settings/1','/admin/orders/01']){
+      assert.equal((await send(owner,path)).status,404,path);
+    }
+    for(const fields of [{name:'x'.repeat(301)},{description:'x'.repeat(6001)},{minimumStock:'1e2'},
+      {supplier:'1.0'},{barcode:'x'.repeat(61)},{storageLocation:'x'.repeat(101)}]){
+      const result=await send(owner,'/api/admin/product',{...product,...fields,back:edit});
+      assert.match(new URL(result.headers.get('location'),origin).searchParams.get('error'),/too long|whole numbers|existing supplier/);
+    }
+    for(const fields of [{id:'1.0'},{name:'a'.repeat(151)},{name:'bad\0text'}]){
+      const result=await send(owner,'/api/admin/supplier',{name:'Rejected supplier',...fields});
+      assert.match(new URL(result.headers.get('location'),origin).searchParams.get('error'),/valid record|too long|submitted text/);
+    }
+    assert.doesNotMatch(await body(owner,'/admin/suppliers'),/Rejected supplier/);
     assert.match(await body(owner,edit),/Acceptance ring on velvet/);
     const preview=await body(owner,'/admin/preview/'+id);
     assert.match(preview,/Acceptance ring on velvet/);
@@ -396,7 +409,7 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       wrongType.set('clip',new Blob([video],{type:'text/plain'}),'incorrect.mp4');
       const ambiguous=videoForm(video);
       ambiguous.append('clip',new Blob(['fixture'],{type:'video/mp4'}),'second.mp4');
-      for(const invalid of [wrongType,ambiguous]){
+      for(const invalid of [wrongType,ambiguous,videoForm(Buffer.alloc(6_000_001))]){
         const response=await send(owner,'/api/admin/product-video',invalid);
         assert.match(decodeURIComponent(response.headers.get('location')),/short MP4/);
         assert.equal((await send(owner,'/api/video/'+id)).status,404);
@@ -416,6 +429,14 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       assert.equal((await send(shopper,galleryPath,extra)).status,401);
       assert.equal(location(await send(owner,galleryPath,extra)),edit);
       const videoUrl='/api/video/'+id;
+      for(const [key,value] of [['remove','1'],['remove','0'],['swap','2'],['slot','1e0'],['replace','false']]){
+        const mixed=videoForm(video);
+        mixed.set('galleryRevision',await galleryRevision());
+        mixed.set(key,value);
+        const rejected=await send(owner,galleryPath,mixed);
+        assert.match(new URL(rejected.headers.get('location'),origin).searchParams.get('error'),/video action|media action|video position/);
+        assert.deepEqual(Buffer.from(await (await send(owner,videoUrl)).arrayBuffer()),video);
+      }
       assert.equal((await send(shopper,videoUrl+'/2')).status,404);
       assert.equal((await send(owner,videoUrl+'/7')).status,404);
       assert.equal((await send(owner,videoUrl+'/2/extra')).status,404);
@@ -445,7 +466,29 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const replace=upload({id,photo:secondId,back:edit},readFileSync('public/catalogue/10.jpg'),'replacement.jpg','image/jpeg');
     const beforeReplacement=Buffer.from(await (await send(owner,galleryUrls[1])).arrayBuffer());
     const certificateBefore=Buffer.from(await (await send(owner,'/api/certificate/'+id)).arrayBuffer());
+    for(const [key,value] of [['remove','0'],['remove','1'],['shared','false'],['image','text'],['back','/admin']]){
+      const mixed=upload({id,back:edit},readFileSync('public/catalogue/9.jpg'),'side.jpg','image/jpeg');
+      mixed.append(key,value);
+      const response=await send(owner,'/api/admin/product-certificate',mixed);
+      assert.match(new URL(response.headers.get('location'),origin).searchParams.get('error'),/media action|separately|selected options|file for|only once/);
+      assert.deepEqual(Buffer.from(await (await send(owner,'/api/certificate/'+id)).arrayBuffer()),certificateBefore);
+    }
+    for(const action of ['settings','replace-photo','product-certificate','product','photo']){
+      const mixed=upload({id,photo:secondId,back:edit,hours:'Rejected banner hours'},coverBytes,'photo.webp','image/webp');
+      mixed.append('extra',new Blob(['invalid']),'unexpected.txt');
+      const response=await send(owner,'/api/admin/'+action,mixed);
+      assert.match(new URL(response.headers.get('location'),origin).searchParams.get('error'),/Unexpected file field/);
+    }
+    for(const fields of [{id:'invalid'},{id:'0'+id},{pricingMode:'unknown'},{featured:'false'}]){
+      const response=await send(owner,'/api/admin/product',{...product,back:edit,...fields});
+      assert.match(new URL(response.headers.get('location'),origin).searchParams.get('error'),/valid product|pricing method|selected options/);
+    }
     for(const action of ['replace-photo','settings','product-certificate']){
+      for(const [bytes,reason] of [[Buffer.alloc(6_000_001),/6 MB/],[Buffer.from('ffd8ff00','hex'),/could not be read/]]){
+        const damaged=upload({id,photo:secondId,back:edit,hours:'Rejected banner hours'},bytes,'photo.jpg','image/jpeg');
+        const response=await send(owner,'/api/admin/'+action,damaged);
+        assert.match(new URL(response.headers.get('location'),origin).searchParams.get('error'),reason);
+      }
       const mismatch=upload({id,photo:secondId,back:edit,hours:'Rejected banner hours'},coverBytes,'wrong.jpg','image/jpeg');
       const result=await send(owner,'/api/admin/'+action,mismatch);
       assert.match(new URL(result.headers.get('location'),origin).searchParams.get('error'),/JPEG, PNG or WebP/);
@@ -466,7 +509,17 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const revision=async()=> (await body(owner,edit)).match(/name="revision" value="([a-f0-9]{64})"/)[1];
     product.revision=await revision();
     await send(owner,'/api/admin/product',product);
-    assert.equal((await send(shopper,photoPath)).status,200);
+    const publishedImage=await send(shopper,photoPath);
+    assert.equal(publishedImage.status,200);
+    const tag=publishedImage.headers.get('etag');
+    assert.match(tag,/^"[a-f0-9]{64}"$/);
+    assert.match(publishedImage.headers.get('cache-control'),/must-revalidate/);
+    const validated=await fetch(origin+photoPath,{headers:{'If-None-Match':'W/'+tag}});
+    assert.equal(validated.status,304);
+    assert.equal((await validated.arrayBuffer()).byteLength,0);
+    const smaller=await fetch(origin+photoPath+'/thumb',{headers:{'If-None-Match':tag}});
+    assert.equal(smaller.status,200);
+    assert.notEqual(smaller.headers.get('etag'),tag);
     assert.equal((await send(shopper,'/api/certificate/'+id)).status,404);
     await send(owner,'/api/admin/product-certificate',{id,back:edit,shared:'1'});
     assert.equal((await send(shopper,'/api/certificate/'+id)).status,200);
@@ -487,6 +540,11 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
       const response=await send(owner,'/api/admin/product',change);
       assert.equal(new URL(response.headers.get('location'),origin).search,'');
       assert.equal((await send(shopper,photoPath)).status,status==='published'?200:404);
+      if(status!=='published'){
+        const hidden=await fetch(origin+photoPath,{headers:{'If-None-Match':tag}});
+        assert.equal(hidden.status,404);
+        assert.match(hidden.headers.get('cache-control'),/no-store/);
+      }
       const db=dbView();
       try {
         const row=db.prepare('SELECT name,category,description,status,price,minimum_stock,featured,hallmark FROM products WHERE id=?').get(id);
@@ -658,6 +716,33 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     await send(owner,'/api/admin/settings',{...update,instagram:''});
     assert.match(await body(shopper,'/contact'),/Fixture hours 10–16/);
     assert.doesNotMatch(await body(shopper,'/'),/class="shop-icon bi bi-instagram"/);
+    for(const invalid of [{phone:'123'},{whatsapp:'bad919999999999'}]){
+      const failed=await send(owner,'/api/admin/settings',{...contactSettings,hours:'Invalid update',...invalid});
+      assert.match(new URL(failed.headers.get('location'),origin).searchParams.get('error'),/showroom phone/);
+      assert.doesNotMatch(await body(shopper,'/contact'),/Invalid update/);
+    }
+    const clear={back:update.back,phone:'',whatsapp:'',hours:''};
+    assert.equal(location(await send(owner,'/api/admin/settings',clear)),clear.back);
+    for(const path of ['/','/contact','/faq','/products/fine-bead-payal']){
+      const page=await body(shopper,path);
+      assert.doesNotMatch(page,/href="tel:|wa\.me\/919999999999|What are the showroom hours|Fixture hours|bi-instagram/);
+      assert.match(page,/Fixture showroom &amp; office/);
+    }
+    assert.equal(location(await send(owner,'/api/admin/settings',{...contactSettings,whatsapp:'+91 99999 99999'})),update.back);
+    assert.match(await body(shopper,'/contact'),/wa\.me\/919999999999\?text=/);
+    const home=await body(shopper,'/');
+    const chunk=home.match(/src="(\/_next\/static\/[^"]+\.js)"/)[1];
+    assert.match((await send(shopper,chunk)).headers.get('cache-control'),/immutable/);
+    for(const path of ['/hero.png','/shop-icons.svg','/varsha-logo.webp','/catalogue/12.jpg','/varsha-admin.webmanifest','/varsha-admin-192.png','/varsha-admin-512.png']){
+      const resource=await send(shopper,path);
+      assert.equal(resource.status,200,path);
+      assert.match(resource.headers.get('cache-control'),/max-age=0/,path);
+      const tag=resource.headers.get('etag');
+      assert.ok(tag,path);
+      await resource.arrayBuffer();
+      // Prevent Node fetch from implicitly adding Cache-Control: no-cache on conditional GET.
+      assert.equal((await fetch(origin+path,{cache:'no-store',headers:{'Cache-Control':'max-age=0','If-None-Match':tag}})).status,304,path);
+    }
     const receiptFields={variant:size14,supplier:supplierId,quantity:'3',unitCost:'325.25',reference:'SUPPLY-TEST-001',
       confirm:'1',back:'/admin/inventory',request:randomBytes(32).toString('hex')};
     for (let retry=0;retry<2;retry++) assert.equal(location(await send(owner,'/api/admin/receive-stock',receiptFields)),'/admin/inventory');
@@ -759,6 +844,27 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     }
     assert.throws(()=>execFileSync(process.execPath,['scripts/shop.mjs','migrate'],
       {env:{...env,SHOP_DEMO_DB:env.SHOP_DB},stdio:'pipe'}));
+    const literalName="Owner's 100%_Silver & <Plain>";
+    const literalPath=location(await send(owner,'/api/admin/product',{category:'rings',price:'1500',variants:'Standard | 1',name:literalName,
+      creationRequest:randomBytes(32).toString('hex'),status:'draft'}));
+    assert.match(literalPath,/^\/admin\/products\/\d+$/);
+    const literalId=literalPath.split('/').at(-1);
+    const checkLiteral=dbView();
+    let literalSlug;
+    try {
+      const saved=checkLiteral.prepare('SELECT name,slug FROM products WHERE id=?').get(literalId);
+      assert.equal(saved.name,literalName);
+      literalSlug=saved.slug;
+    } finally {checkLiteral.close();}
+    const matches=await body(owner,'/admin/products?q='+encodeURIComponent(literalName));
+    assert.match(matches.replaceAll('<!-- -->',''),/of 1 products/);
+    assert.ok(matches.includes('href="'+literalPath+'"'));
+    assert.match(matches,/100%_Silver &amp; &lt;Plain&gt;/);
+    assert.doesNotMatch(matches,/<Plain>/);
+    assert.match(await body(owner,'/admin/products?q='+encodeURIComponent("Owner's 100%XSilver")),/No matching products/);
+    assert.ok(!(await body(shopper,'/search?q='+encodeURIComponent(literalName))).includes('href="/products/'+literalSlug+'"'));
+    assert.equal((await send(shopper,'/products/'+literalSlug)).status,404);
+    assert.equal((await send(shopper,'/admin/preview/'+literalId)).status,307);
     const archive={back:'/admin/products',confirm:'1'};
     assert.equal((await send(shopper,'/api/admin/archive-samples',archive)).status,401);
     const beforeArchive=dbView();
@@ -845,6 +951,26 @@ async function checkLargeCatalogue(filename,read) {
     assert.deepEqual(names(await read(path)),names(expected),path);
   }));
   console.log('12 concurrent catalogue reads',Math.round(performance.now()-started),'ms');
+  const shop=new DatabaseSync(filename);
+  try {
+    shop.exec("UPDATE products SET status='published' WHERE slug LIKE 'scale-%'");
+    const query='/search?q=Scale+%26+Silver&size=Standard&stock=1&sort=low';
+    const results=await measured(query);
+    assert.equal(names(results).length,48);
+    assert.ok(Buffer.byteLength(results)<550000);
+    const secondLink=results.match(/href="([^"]+)">Next page<\/a>/)?.[1].replaceAll('&amp;','&');
+    const target=new URL(secondLink,'http://localhost');
+    assert.equal(target.pathname,'/search');
+    assert.deepEqual([...target.searchParams].sort(),[...new URL(query+'&page=2',target).searchParams].sort());
+    const pageTwo=await read(secondLink);
+    assert.equal(new Set([...names(results),...names(pageTwo)]).size,96);
+    const end=await measured(query+'&page=999999');
+    assert.equal(names(end).length,24);
+    assert.equal(names(end).at(-1),'0001');
+    assert.doesNotMatch(end,/>Next page<\/a>/);
+    assert.deepEqual(names(await read('/search?q='+encodeURIComponent(sku))),['0001']);
+    assert.deepEqual(names(await read(query.replace('Standard','Other'))),[]);
+  } finally {shop.close();}
 }
 
 test('catalogue workbook keeps Gujarati text and rejects conflicting cells and invalid references',()=>{

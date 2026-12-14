@@ -5,7 +5,7 @@ import { defaults } from './catalogue.mjs';
 migrate();
 export const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 export const token = () => randomBytes(32).toString('hex');
-export const sessionName = 'varsha_owner';
+export const sessionName = process.env.SHOP_LOCAL_MODE==='practice'?'varsha_practice_owner':'varsha_owner';
 const sessionIdleMs = 30 * 60 * 1000;
 export function owner(session?: string): boolean {
   if (!session) return false;
@@ -29,9 +29,22 @@ export const stockRevision = (id: number) => digest(JSON.stringify(variants(id).
 export const photos = (id: number) => all('SELECT id,alt,position,cover,source FROM photos WHERE product=? ORDER BY cover DESC, position,id',id);
 export const localDay = (date = new Date()) => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(date);
 export const money = (paise: number) => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2,minimumFractionDigits:0}).format(paise/100);
-export const phoneLink = (phone: string) => 'tel:+' + (phone.replace(/\D/g,'').replace(/^0/,'').length === 10 ? '91' : '') + phone.replace(/\D/g,'').replace(/^0/,'');
-export const photoUrl = (photo: {id:number,source?:string|null}) => photo.source || '/api/photo/'+photo.id;
-export const photoThumb = (photo: {id:number,source?:string|null}) => photo.source || '/api/photo/'+photo.id+'/thumb';
+export function contactDigits(value:string,local=false) {
+  if(!/^\+?[\d ()-]+$/.test(value.trim())) return '';
+  let digits=value.replace(/\D/g,'');
+  if(local && !value.trim().startsWith('+') && /^0?[1-9]\d{9}$/.test(digits))
+    digits='91'+digits.replace(/^0/,'');
+  return /^[1-9]\d{7,14}$/.test(digits)?digits:'';
+}
+export const phoneLink = (phone:string) => 'tel:+'+contactDigits(phone,true);
+type PhotoRef = {id:number,source?:string|null};
+function mediaPath(photo:PhotoRef,thumb=false){
+  // Only seeded catalogue assets are paths. Uploaded images use access-checked routes.
+  if(photo.source&&/^\/catalogue\/[\w-]+\.(?:jpe?g|png|webp)$/i.test(photo.source)) return photo.source;
+  return '/api/photo/'+photo.id+(thumb?'/thumb':'');
+}
+export const photoUrl = (photo:PhotoRef) => mediaPath(photo);
+export const photoThumb = (photo:PhotoRef) => mediaPath(photo,true);
 export function instagramLink(value: string): string | null {
   const url = URL.parse(value);
   if (!url || url.protocol !== 'https:' || !['instagram.com','www.instagram.com'].includes(url.hostname) ||

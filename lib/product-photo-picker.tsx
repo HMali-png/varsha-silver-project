@@ -128,10 +128,10 @@ async function preparePhoto(original: File, turns = 0, square = false, cutout=fa
   }
 }
 
-const draftKey='varsha.new-product.description';
 const draftFields=['name','category','description','imageAlt'];
 
-export function ProductPhotoPicker({single=false,newProduct=false}:{single?:boolean;newProduct?:boolean}) {
+export function ProductPhotoPicker({single=false,newProduct=false,practice=false}:{single?:boolean;newProduct?:boolean;practice?:boolean}) {
+  const draftKey=practice?'varsha.practice.new-product.description':'varsha.new-product.description';
   const [draftStatus,setDraftStatus]=useState('');
   const saved=useRef(false);
   const limit=single ? 1 : maxFiles;
@@ -143,6 +143,14 @@ export function ProductPhotoPicker({single=false,newProduct=false}:{single?:bool
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
+  const focusAfterEdit=useRef<string|null>(null);
+  useEffect(()=>{
+    if(busy||!focusAfterEdit.current) return;
+    const selector=focusAfterEdit.current;
+    focusAfterEdit.current=null;
+    if(document.activeElement===document.body)
+      anchor.current?.querySelector<HTMLElement>(selector)?.focus();
+  },[busy,photos]);
 
   useEffect(() => {
     const form = anchor.current?.closest('form');
@@ -237,12 +245,12 @@ export function ProductPhotoPicker({single=false,newProduct=false}:{single?:bool
       upload.current?.abort();
       for (const photo of selections.current) URL.revokeObjectURL(photo.url);
     };
-  }, [newProduct]);
+  }, [newProduct,draftKey]);
 
   async function select(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
-    if (preparing.current || upload.current) return;
+    if (!files.length || preparing.current || upload.current) return;
     preparing.current = true;
     setBusy(true);
     const next = [...selections.current];
@@ -269,6 +277,7 @@ export function ProductPhotoPicker({single=false,newProduct=false}:{single?:bool
   async function edit(index: number, action:'rotate'|'crop'|'backdrop') {
     if (preparing.current || upload.current) return;
     const photo = selections.current[index];
+    focusAfterEdit.current='[data-photo="'+index+'"] [data-edit="'+action+'"]';
     preparing.current = true;
     setBusy(true);
     try {
@@ -289,6 +298,8 @@ export function ProductPhotoPicker({single=false,newProduct=false}:{single?:bool
   function remove(index: number) {
     URL.revokeObjectURL(selections.current[index].url);
     selections.current = selections.current.filter((_, position) => position !== index);
+    const last=selections.current.length-1;
+    focusAfterEdit.current=last<0?'input[capture]':'[data-photo="'+Math.min(index,last)+'"] button';
     setPhotos(selections.current);
     setMessage('');
   }
@@ -306,12 +317,12 @@ export function ProductPhotoPicker({single=false,newProduct=false}:{single?:bool
     {progress !== null && <label>{progress === 100 ? 'Saving product photos…' : 'Uploading photos'}<progress value={progress} max={100}/></label>}
     {message && <p role="status">{message}</p>}
     {photos.length>0&&<small>Green screen removes only the outer green area. Avoid green stones or reflections. Check edges before saving. Keep the original on your device.</small>}
-    {photos.length > 0 && <div className="photo-admin">{photos.map(({ file, url, square, cutout }, index) => <div key={url} className="stack">
+    {photos.length > 0 && <div className="photo-admin">{photos.map(({ file, url, square, cutout }, index) => <div key={url} className="stack" role="group" aria-label={'Photo '+(index+1)+' of '+photos.length} data-photo={index}>
       <img src={url} alt={file.name} width={160} height={120}/>
       <div className="inline">
-        <button type="button" className="outline" onClick={() => edit(index,'rotate')} disabled={disabled}>Rotate</button>
-        <button type="button" className="outline" onClick={() => edit(index,'crop')} disabled={disabled}>{square ? 'Undo crop' : 'Square crop'}</button>
-        <button type="button" className="outline" onClick={() => edit(index,'backdrop')} disabled={disabled}>{cutout?'Restore background':'Remove green screen'}</button>
+        <button type="button" data-edit="rotate" className="outline" onClick={() => edit(index,'rotate')} disabled={disabled}>Rotate</button>
+        <button type="button" data-edit="crop" className="outline" onClick={() => edit(index,'crop')} disabled={disabled}>{square ? 'Undo crop' : 'Square crop'}</button>
+        <button type="button" data-edit="backdrop" className="outline" onClick={() => edit(index,'backdrop')} disabled={disabled}>{cutout?'Restore background':'Remove green screen'}</button>
         {cutout&&<a href={url} target="_blank" rel="noreferrer">Inspect full size</a>}
         <button type="button" className="outline" onClick={() => remove(index)} disabled={disabled}>Remove</button>
       </div>

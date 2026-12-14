@@ -14,17 +14,19 @@ import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { all,get } from '../../lib/db.mjs';
-import { categories, instagramLink, money, orderAdjustments, phoneLink, photos, photoThumb, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
+import { categories, contactDigits, instagramLink, money, orderAdjustments, phoneLink, photos, photoThumb, photoUrl, sessionName, settings, token, variants } from '../../lib/shop';
 import { Admin } from '../../lib/admin';
 import { parseBag, checkoutMode, deliveryCharge, promotion, offerPrice, type CheckoutMode } from '../../lib/checkout';
-import { BagDrawer, CollectionFilters, MobileShopMenu, ProductGallery, PrivacyRequest } from '../../lib/storefront-ui';
+import { FormError, BagDrawer, CollectionFilters, MobileShopMenu, ProductGallery, PrivacyRequest } from '../../lib/storefront-ui';
 import { Brand } from '../../lib/brand';
 import { Icon } from '../../lib/icon';
 
 export const dynamic='force-dynamic';
 type Query=Record<string,string|undefined>;
 type Product={id:number;name:string;slug:string;category:string;price:number;description:string;featured:number;bestseller:number;is_sample:number;pricing:string|null;specifications:string;collection:keyof typeof curatedCollections|null;sku:string;gross_weight:number|null;net_weight:number|null;purity:number|null;hallmark:string};
-const published=():Product[]=>all("SELECT * FROM products WHERE status='published' AND (?=0 OR is_sample=0) ORDER BY id DESC",Number(checkoutMode()==='cod'));
+const published=():Product[]=>all(`SELECT id,name,slug,category,price,description,featured,bestseller,is_sample,
+  pricing,specifications,collection,sku,gross_weight,net_weight,purity,hallmark FROM products
+  WHERE status='published' AND (?=0 OR is_sample=0) ORDER BY id DESC`,Number(checkoutMode()==='cod'));
 const hidden=(name:string,value:string|number)=><input type="hidden" name={name} value={value}/>;
 const productLink=(p:Product)=>'/products/'+p.slug;
 const categoryLink=(slug:string)=>'/collections/'+slug;
@@ -69,19 +71,19 @@ function CategoryGrid({items}:{items:Product[]}) {
   })}</div>;
 }
 function whatsappUrl(settings:Record<string,string>, message:string):string|null {
-  const phone=settings.whatsapp.replace(/\D/g,'');
-  return /^[1-9]\d{7,14}$/.test(phone) ? 'https://wa.me/'+phone+'?text='+encodeURIComponent(message) : null;
+  const phone=contactDigits(settings.whatsapp);
+  return phone ? 'https://wa.me/'+phone+'?text='+encodeURIComponent(message) : null;
 }
 function Showroom({s}:{s:Record<string,string>}) {
   const support=whatsappUrl(s,'Hello Varsha Silver, I have a question about the showroom.');
-  return <section className="showroom"><div><h2>Visit our Nikol showroom</h2><p>{s.address}</p><p>{s.hours} · <a href={phoneLink(s.phone)}>{s.phone}</a></p>{support&&<p><a href={support}>WhatsApp the showroom</a></p>}</div><a className="button with-icon" href={showroomMap}><Icon name="geo-alt"/>Get directions</a></section>;
+  return <section className="showroom"><div><h2>Visit our Nikol showroom</h2><p>{s.address}</p><p>{s.hours} · {contactDigits(s.phone,true)&&<a href={phoneLink(s.phone)}>{s.phone}</a>}</p>{support&&<p><a href={support}>WhatsApp the showroom</a></p>}</div><a className="button with-icon" href={showroomMap}><Icon name="geo-alt"/>Get directions</a></section>;
 }
 function Frame({children,bagPreview,mode,s,q,language,back}:{language:'gu'|'en';back:string;children:ReactNode;bagPreview:ReactNode;mode:CheckoutMode;s:Record<string,string>;q:Query}) {
   const instagram=instagramLink(s.instagram);
   const text=storeLabels[language];
   const categoryLinks=categories().map(row=><a href={categoryLink(row.slug)} key={row.slug}>{row.name}</a>);
   return <><a className="skip-content" lang={language} href="#main-content">{language==='gu'?'મુખ્ય માહિતી પર જાઓ':'Skip to main content'}</a>
-    <div className="announcement"><span lang={language}>{mode==='demo'?text.demo:mode==='cod'?text.cod:text.browse}</span>
+    <div className="announcement">{process.env.SHOP_LOCAL_MODE==='practice'&&<strong lang="gu">પરીક્ષણ</strong>}<span lang={language}>{mode==='demo'?text.demo:mode==='cod'?text.cod:text.browse}</span>
       {back&&<form method="post" action="/api/language/change">{hidden('back',back)}
         <button name="language" value={language==='gu'?'en':'gu'} lang={language==='gu'?'en':'gu'}>{language==='gu'?'English':'ગુજરાતી'}</button>
       </form>}</div><header className="shophead"><div className="head-inner">
@@ -97,8 +99,8 @@ function Frame({children,bagPreview,mode,s,q,language,back}:{language:'gu'|'en';
       <a href="/collections">{text.all}</a>{categoryLinks}
     </MobileShopMenu>
   </nav></header>
-  {q.error&&<p className="wrap error" role="alert">{q.error}</p>}{children}
-  <footer><div><Brand/><p>{s.address}</p><a href={phoneLink(s.phone)}>{s.phone}</a></div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{Object.entries(optionalPolicies).map(([key,label])=>s[key]?.trim()&&<a key={key} href={'/policies/'+key}>{label}</a>)}{instagram&&<a className="with-icon"  href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer>
+  {q.error&&<FormError message={q.error} wrap/>}{children}
+  <footer><div><Brand/><p>{s.address}</p>{contactDigits(s.phone,true)&&<a href={phoneLink(s.phone)}>{s.phone}</a>}</div><nav aria-label="Customer care">{footer.map(([href,label])=><a href={href} key={href}>{label}</a>)}{Object.entries(optionalPolicies).map(([key,label])=>s[key]?.trim()&&<a key={key} href={'/policies/'+key}>{label}</a>)}{instagram&&<a className="with-icon"  href={instagram}><Icon name="instagram"/>Instagram</a>}</nav></footer>
     <nav className="shop-bottom" aria-label={language==='gu'?'ઝડપી લિંક્સ':'Mobile shortcuts'} lang={language}>
       <a href="/"><Icon name="house"/>{text.home}</a>
       <a href="/collections"><Icon name="grid"/>{text.shop}</a>
@@ -128,7 +130,7 @@ export async function generateMetadata({params}:{params:Promise<{page?:string[]}
     if (category) {
       name=category.name;
       description='Explore '+category.name+' at Varsha Silver in Nikol, Ahmedabad.';
-      indexable=true;
+      indexable=Boolean(get("SELECT 1 FROM products WHERE category=? AND status='published' AND is_sample=0 LIMIT 1",slug));
     }
   } else if (route === 'edits' && slug && path.length===2 && Object.hasOwn(curatedCollections,slug)) {
     name=curatedCollections[slug as keyof typeof curatedCollections];
@@ -165,7 +167,8 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   if (path.length>2) notFound();
   const s=settings();
   const mode=checkoutMode();
-  const items=published();
+  const listings=['collections','edits','bestsellers','new-arrivals','search','wishlist'];
+  const items=(!route||route==='products'||listings.includes(route))?published():[];
   const saved=new Set((jar.get('varsha_saved')?.value||'').split(',').map(Number));
   const bag=parseBag(jar.get('varsha_bag')?.value);
   const count=Object.values(bag).reduce((sum,value)=>sum+value,0);
@@ -225,8 +228,10 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
         return <a key={key} href={'/edits/'+key}>{cover&&<Photo product={cover}/>}<span>{label} →</span></a>;
       })}
     </div></section></main>;
-  else if (['collections','edits','bestsellers','new-arrivals','search','wishlist'].includes(route)) {
-    const category=categories().find(row=>row.slug===slug);
+  else if (listings.includes(route)) {
+    const groups=categories();
+    const category=groups.find(row=>row.slug===slug);
+    const groupNames=new Map(groups.map(row=>[row.slug,row.name]));
     const edit=route==='edits'&&slug&&Object.hasOwn(curatedCollections,slug) ? slug as keyof typeof curatedCollections : null;
     if ((route==='collections'&&!category)||(route==='edits'&&!edit)||(route!=='collections'&&route!=='edits'&&slug)) notFound();
     const title=category?.name||(edit&&curatedCollections[edit])||({bestsellers:text.best,'new-arrivals':text.arrivals,search:text.searchLabel,wishlist:text.wishlist} as Record<string,string>)[route];
@@ -236,20 +241,37 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       if (edit) return p.collection===edit;
       if (route==='bestsellers') return p.bestseller;
       if (route==='wishlist') return saved.has(p.id);
-      if (route==='search') return words.every(word=>(p.name+' '+p.description+' '+p.category.replaceAll('-',' ')+' '+(categories().find(c=>c.slug===p.category)?.name||'')).toLowerCase().includes(word));
+      if (route==='search') {
+        const content=[p.name,p.sku,p.description,p.category.replaceAll('-',' '),groupNames.get(p.category)].join(' ').toLowerCase();
+        return words.every(word=>content.includes(word));
+      }
       return true;
     });
     if (q.min && /^\d+$/.test(q.min)) list=list.filter(p=>p.price>=Number(q.min)*100);
-    if (q.size) list=list.filter(p=>variants(p.id).some(v=>String(v.size).toLowerCase()===q.size!.trim().toLowerCase() && (q.stock!=='1'||v.stock>0)));
+    if (q.size || q.stock==='1'){
+      const size=q.size?.trim().toLowerCase();
+      const matches=new Set(all(`SELECT v.product,v.size FROM variants v JOIN products p ON p.id=v.product
+        WHERE v.active=1 AND p.status='published' AND (?=0 OR v.stock>0)`,Number(q.stock==='1'))
+        .filter(row=>!size||row.size.toLowerCase()===size).map(row=>row.product));
+      list=list.filter(p=>matches.has(p.id));
+    }
     const tags=['color','finish'] as const;
     for (const field of tags) {
       const value=q[field]?.trim().toLowerCase();
       if (value) list=list.filter(p=>readSpecs(p.specifications)[field]?.toLowerCase()===value);
     }
     if (q.max) list=list.filter(p=>p.price<=Number(q.max)*100);
-    if (q.stock==='1') list=list.filter(p=>variants(p.id).some(v=>v.stock>0));
     if (q.sort==='low') list.sort((a,b)=>a.price-b.price);
     if (q.sort==='high') list.sort((a,b)=>b.price-a.price);
+    const limit=48;
+    const last=Math.max(1,Math.ceil(list.length/limit));
+    const current=Math.max(1,Math.min(last,Math.floor(Number(q.page)||1)));
+    const pageLink=(n:number)=>{
+      const params=new URLSearchParams();
+      for(const key of ['q','min','max','stock','size','color','finish','sort']) if(q[key]) params.set(key,q[key]);
+      if(n>1) params.set('page',String(n));
+      return '/'+path.map(encodeURIComponent).join('/')+(params.size?'?'+params:'');
+    };
     const active=[q.min?'From ₹'+q.min:'',q.size?'Size '+q.size:'',q.color?'Colour '+q.color:'',q.finish?'Finish '+q.finish:'',q.max?'Up to ₹'+q.max:'',q.stock==='1'?'In stock':'',q.sort==='low'?'Price low to high':q.sort==='high'?'Price high to low':''].filter(Boolean);
     content=<main id="main-content" tabIndex={-1} className="wrap"><p className="crumb"><a href="/">Home</a> / <a href="/collections">Collections</a>{category&&' / '+category.name}</p><h1>{title}</h1>
     {route==='search'&&<p>{words.length?'Results for “'+q.q+'”':<>Try <a href="/search?q=payal">payal</a>, <a href="/search?q=kada">kada</a> or <a href="/search?q=ring">rings</a>.</>}</p>}
@@ -271,7 +293,12 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     {route==='wishlist'&&!list.length?<p className="panel" role="status">
       {language==='gu'?'તમારી મનપસંદ યાદી ખાલી છે. વસ્તુ ઉમેરવા હૃદયનું નિશાન દબાવો.':'Your wishlist is empty. Select the heart on a product to save it here.'}
       {' '}<a href="/collections">{text.explore}</a>
-    </p>:<Grid items={list} saved={saved} back={back}/>}</main>;
+    </p>:<Grid items={list.slice((current-1)*limit,current*limit)} saved={saved} back={back}/>}
+    {last>1&&<nav className="inline" lang={language} aria-label={language==='gu'?'વસ્તુઓનાં પાનાં':'Product pages'}>
+      {current>1&&<a href={pageLink(current-1)}>{language==='gu'?'પાછલું પાનું':'Previous page'}</a>}
+      <span>{current} / {last}</span>
+      {current<last&&<a href={pageLink(current+1)}>{language==='gu'?'આગલું પાનું':'Next page'}</a>}
+    </nav>}</main>;
   } else if (route==='products') {
     const product=items.find(p=>p.slug===slug);
     if (!product) notFound();
@@ -421,7 +448,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     </main>;
   } else if (route==='contact'&&!slug) content=<main id="main-content" tabIndex={-1} className="wrap"><h1>{text.contact}</h1><Showroom s={s}/></main>;
   else if (route==='about'&&!slug) content=<main id="main-content" tabIndex={-1} className="wrap prose"><h1>About Varsha Silver</h1><p>Explore silver jewellery at Varsha Silver in Nikol, Ahmedabad. Browse the collections online or visit the showroom to compare pieces and ask about fit and availability.</p><a href="/contact">Find the showroom</a></main>;
-  else if (route==='faq'&&!slug) content=<main id="main-content" tabIndex={-1} className="wrap prose"><h1>Frequently asked questions</h1><h2>How do I choose a size?</h2><p>Choose from the sizes shown on the product page. Contact the showroom if you need help with fit.</p><h2>Can I place a real order online?</h2><p>{mode==='cod'?'Yes. Place your order online and pay on delivery.':mode==='demo'?'Online checkout is in demo mode. Call the showroom to ask about purchasing.':'Call the showroom to ask about purchasing.'}</p><h2>What are the showroom hours?</h2><p>{s.hours}</p></main>;
+  else if (route==='faq'&&!slug) content=<main id="main-content" tabIndex={-1} className="wrap prose"><h1>Frequently asked questions</h1><h2>How do I choose a size?</h2><p>Choose from the sizes shown on the product page. Contact the showroom if you need help with fit.</p><h2>Can I place a real order online?</h2><p>{mode==='cod'?'Yes. Place your order online and pay on delivery.':mode==='demo'?'Online checkout is in demo mode. Call the showroom to ask about purchasing.':'Call the showroom to ask about purchasing.'}</p>{s.hours&&<><h2>What are the showroom hours?</h2><p>{s.hours}</p></>}</main>;
   else if (route==='policies'&&slug&&policyTitle(slug,s)) content=<main id="main-content" tabIndex={-1} className="wrap prose"><h1>{policyTitle(slug,s)}</h1><p style={{whiteSpace:'pre-line'}}>{s[slug]}</p>
     {slug==='privacy'&&<section>
       <h2>{language==='gu'?'આ બ્રાઉઝરમાં સાચવેલી માહિતી':'Data on this browser'}</h2>
@@ -440,7 +467,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       name:'Varsha Silver',url:home.href,
       ...(s.address?.trim()?{location:{
         '@type':'JewelryStore','@id':home.href+'#showroom',name:'Varsha Silver',
-        url:home.href,address:s.address,...(s.phone?.trim()?{telephone:s.phone}:{})
+        url:home.href,address:s.address,...(contactDigits(s.phone,true)?{telephone:s.phone}:{})
       }}:{})
     }}/>}
     {content}

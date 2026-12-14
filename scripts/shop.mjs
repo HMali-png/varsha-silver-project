@@ -9,7 +9,10 @@ import {privateFolder} from './backup-schedule.mjs';
 import { catalogue, defaults } from '../lib/catalogue.mjs';
 
 const [command, arg] = process.argv.slice(2);
-if (command==='backup-auto'||command==='backup') {
+if(command==='mobile'){
+  const {mobile}=await import('./mobile-admin.mjs');
+  await mobile(arg);
+} else if (command==='backup-auto'||command==='backup') {
   await saveBackup();
 } else {
   const { migrate, get, run, transaction, slugify, passwordHash, verify }=await import('../lib/db.mjs');

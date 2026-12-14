@@ -1,6 +1,9 @@
 import { all, get } from './db.mjs';
 import { localDay } from './shop';
 
+const localTimestamp=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'});
+export const formatDate=(value:string)=>localTimestamp.format(new Date(value));
+
 export function validDay(value?: string): string | undefined {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
   const date=new Date(value+'T00:00:00.000Z');

@@ -24,13 +24,19 @@ try {
     await delay(250);
   }
   browser=await puppeteer.launch({executablePath:env.CHROME_PATH,headless:true,pipe:true});
-  const page=await browser.newPage();
-  const {lhr:result}=await lighthouse(origin,{output:'json',logLevel:'error',onlyCategories:['performance','accessibility','best-practices','seo']},undefined,page);
-  writeFileSync(resolve('data/lighthouse-home.json'),JSON.stringify(result));
-  if(result.runtimeError) throw Error(result.runtimeError.message);
-  for(const category of Object.values(result.categories)){
-    console.log(category.title,category.score);
-    console.log(category.auditRefs.filter(a=>a.weight&&result.audits[a.id].score!==null&&result.audits[a.id].score<1).map(a=>a.id).join(', '));
+  const paths={home:'/',collection:'/collections/rings',product:'/products/moonstone-ring',login:'/admin/login'};
+  for(const [name,path] of Object.entries(paths)){
+    const page=await browser.newPage();
+    try {
+      const {lhr:result}=await lighthouse(origin+path,{output:'json',logLevel:'error',onlyCategories:['performance','accessibility','best-practices','seo']},undefined,page);
+      writeFileSync(resolve('data/lighthouse-'+name+'.json'),JSON.stringify(result));
+      if(result.runtimeError) throw Error(result.runtimeError.message);
+      console.log(path,'LCP',result.audits['largest-contentful-paint'].displayValue,'CLS',result.audits['cumulative-layout-shift'].numericValue);
+      for(const category of Object.values(result.categories)){
+        const failed=category.auditRefs.filter(a=>a.weight&&result.audits[a.id].score!==null&&result.audits[a.id].score<1);
+        console.log(category.title,category.score,failed.map(a=>a.id).join(', '));
+      }
+    } finally {await page.close();}
   }
 }finally{
   if(browser) await browser.close();

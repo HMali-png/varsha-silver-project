@@ -1,23 +1,45 @@
 export function isProductMp4(data: Uint8Array) {
   const view=new DataView(data.buffer,data.byteOffset,data.byteLength);
   const id=(offset:number)=>String.fromCharCode(...data.subarray(offset,offset+4));
-  // Look only along moov/trak/mdia. An audio-only MP4 has no video handler.
+  // A video handler and a visual sample description must belong to the same media track.
+  function visualSamples(start:number,end:number) {
+    if(end-start<8||view.getUint32(start)!==0) return false;
+    const count=view.getUint32(start+4);
+    if(!count||count>1024) return false;
+    let entry=start+8;
+    for(let n=0;n<count;n++){
+      // VisualSampleEntry has an 86-byte fixed header including size and format.
+      if(end-entry<86) return false;
+      const length=view.getUint32(entry);
+      if(length<86||length>end-entry||!view.getUint16(entry+14)||
+        !view.getUint16(entry+32)||!view.getUint16(entry+34)) return false;
+      entry+=length;
+    }
+    return entry===end;
+  }
   function hasVideo(start:number,end:number,depth:number):boolean {
     let found=false;
+    let videoHandler=false;
     let cursor=start;
-    const wanted=['trak','mdia','hdlr'][depth];
+    const wanted=['trak','mdia','minf','stbl','stsd'][depth];
     for(let count=0;cursor<end&&count<1024;count++){
       if(end-cursor<8) return false;
       const size=view.getUint32(cursor);
       if(size<8||size>end-cursor) return false;
-      if(id(cursor+4)===wanted){
-        if(depth===2){
-          if(size>=32&&id(cursor+16)==='vide') found=true;
+      const name=id(cursor+4);
+      if(depth===2&&name==='hdlr'){
+        if(videoHandler||size<32||id(cursor+16)!=='vide') return false;
+        videoHandler=true;
+      }
+      if(name===wanted){
+        if(depth===4){
+          if(found||!visualSamples(cursor+8,cursor+size)) return false;
+          found=true;
         }else if(hasVideo(cursor+8,cursor+size,depth+1)) found=true;
       }
       cursor+=size;
     }
-    return found&&cursor===end;
+    return found&&cursor===end&&(depth!==2||videoHandler);
   }
   let brand=false;
   let movie=false;

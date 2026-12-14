@@ -87,11 +87,24 @@ try {
   await page.getByLabel('Password').fill(env.OWNER_PASSWORD);
   await page.getByRole('button',{name:'Sign in'}).click();
   await page.waitForURL(origin+'/admin');
-  for(const path of ['/','/collections','/products/moonstone-ring','/admin/products/new']){
+  for(const path of ['/','/collections','/collections/rings','/products/moonstone-ring','/admin/products/new']){
     const probe=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     try {
       if(path.startsWith('/admin')) await probe.context().addCookies(await page.context().cookies(origin));
+      await probe.addInitScript(()=>{
+        window.shiftTotal=0;
+        new PerformanceObserver(list=>{
+          for(const entry of list.getEntries()) if(!entry.hadRecentInput) window.shiftTotal+=entry.value;
+        }).observe({type:'layout-shift',buffered:true});
+      });
+      const measure=()=>probe.evaluate(()=>{
+        const resources=performance.getEntriesByType('resource');
+        return {bytes:resources.reduce((n,r)=>n+r.transferSize,0),shift:window.shiftTotal,
+          cached:resources.filter(r=>r.name.includes('/_next/static/')&&r.transferSize===0&&r.decodedBodySize>0).length};
+      });
       const result=await probe.goto(origin+path,{waitUntil:'networkidle'});
+      if(path.startsWith('/admin')) assert.match(result.headers()['cache-control'],/no-store/);
+      const cold=await measure();
       assert.equal(result.status(),200);
       assert.equal(new URL(probe.url()).pathname,path);
       const profile=await probe.evaluate(()=>{
@@ -110,6 +123,11 @@ try {
       const rendered=await probe.locator('svg.shop-icon:visible use').evaluateAll(icons=>
         icons.length>0&&icons.every(icon=>icon.getBBox().width>0&&icon.getBBox().height>0));
       assert.ok(rendered,'Visible icons must render on '+path);
+      await probe.goto(origin+path,{waitUntil:'networkidle'});
+      const warm=await measure();
+      console.log(path,{cold,warm});
+      assert.ok(warm.cached>0&&warm.bytes<cold.bytes,path);
+      assert.ok(cold.shift<=0.1&&warm.shift<=0.1,path);
     } finally { await probe.close(); }
   }
   // Rehearse a transient render failure in the disposable fixture only.
@@ -147,6 +165,21 @@ try {
   assert.ok(await nav.locator('a').evaluateAll(links=>links.every(link=>link.getBoundingClientRect().height>=44)));
   await page.getByRole('button',{name:'Close menu'}).click();
   assert.ok(!await nav.isVisible());
+  await menu.click();
+  await nav.locator('a').first().focus();
+  await page.keyboard.press('Escape');
+  await menu.waitFor({timeout:5000});
+  assert.ok(await menu.evaluate(el=>document.activeElement===el));
+  assert.ok(!await nav.isVisible());
+  for(const path of ['/admin/settings','/contact']){
+    const message='Check <Plain> & "quoted"';
+    await page.goto(origin+path+'?error='+encodeURIComponent(message));
+    const alert=page.locator('[role="alert"]:focus');
+    await alert.waitFor({timeout:5000});
+    assert.equal(await alert.innerText(),message);
+    assert.equal(await alert.locator('*').count(),0);
+  }
+  await page.goto(origin+'/admin');
   await page.context().setOffline(true);
   await page.getByText('You are offline. Reconnect before saving changes.').waitFor({timeout:5000});
   await page.context().setOffline(false);
@@ -253,6 +286,15 @@ try {
   for(let y=40;y<100;y++) pixels.fill(245,(1600*y+500)*3,(1600*y+501)*3);
   green.copy(pixels,(1600*400+400)*3);
   await sharp(pixels,{raw:{width:1600,height:1000,channels:3}}).png().toFile(chartPath);
+  const camera=page.getByLabel('Take photo');
+  assert.equal(await camera.getAttribute('capture'),'environment');
+  await camera.setInputFiles('public/catalogue/8.jpg');
+  const firstPhoto=page.getByRole('group',{name:'Photo 1 of 1'});
+  await firstPhoto.waitFor({timeout:5000});
+  await camera.setInputFiles([]);
+  assert.ok(await firstPhoto.isVisible());
+  await firstPhoto.getByRole('button',{name:'Remove',exact:true}).click();
+  await page.locator('input[capture]:focus').waitFor({state:'attached',timeout:5000});
   await page.getByLabel('Choose from gallery').setInputFiles([fixture||'public/catalogue/8.jpg',chartPath]);
   await page.getByRole('button',{name:'Rotate',exact:true}).nth(1).waitFor();
   const cutout=page.getByRole('button',{name:'Remove green screen',exact:true});
@@ -263,6 +305,7 @@ try {
   await cutout.nth(1).click();
   await page.getByRole('link',{name:'Inspect full size'}).waitFor();
   await page.getByRole('button',{name:'Rotate',exact:true}).first().click();
+  await page.locator('[data-photo="0"] [data-edit="rotate"]:focus').waitFor({timeout:5000});
   await page.getByRole('button',{name:'Rotate',exact:true}).first().locator('xpath=..').locator('button:enabled').first().waitFor();
   await page.getByRole('button',{name:'Square crop',exact:true}).first().click();
   await page.getByRole('button',{name:'Undo crop',exact:true}).waitFor();
