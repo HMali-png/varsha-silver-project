@@ -401,7 +401,10 @@ export async function POST(req:NextRequest,{params}:Context) {
           run('DELETE FROM login_attempts WHERE scope=?',scope);
           if(changing){
             run('UPDATE owners SET email=?,password=? WHERE id=1',email,replacement);
+            const saved=get('SELECT email,password FROM owners WHERE id=1');
+            if(!saved||saved.email!==email||!verify(nextPassword||password,saved.password))throw Error('Account verification failed');
             run('DELETE FROM sessions');
+            if(!current.totp_secret)run('DELETE FROM recovery_codes');
             recordOwnerActivity(process.env.SHOP_LOCAL_MODE==='practice'?'Practice account updated':'Account updated','owner',1);
             return true;
           }

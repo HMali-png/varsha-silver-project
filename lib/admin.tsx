@@ -611,7 +611,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     if (signedIn) redirect('/admin');
     return <main className="login"><AdminAppLinks/><Brand/>{notice}<h1>Owner sign-in</h1>
       {q.updated==='1'&&<p role="status">Account updated. Sign in again with your new details.</p>}
-      {localMode==='practice'&&<p lang="gu">ટેસ્ટ લૉગિન ભૂલી ગયા? લેપટોપમાં GOLD ફોલ્ડરમાં SHOW_VARSHA_TEST_LOGIN.cmd ખોલો.</p>}
+      {localMode==='practice'&&<p lang="gu">ટેસ્ટ લૉગિન ભૂલી ગયા? સર્વર બંધ કરો. 05 SETTINGS માં 3 પસંદ કરો.</p>}
       {q.error && <FormError message={q.error}/>}
       <form className="panel stack" action="/api/admin/login" method="post"><label>Email<input name="email" type="email" required autoComplete="username"/></label>
         <label>Password<input name="password" type="password" required autoComplete="current-password"/></label><label>Authenticator or recovery code<input name="secondFactor" autoComplete="one-time-code" maxLength={64} placeholder="Only if two-factor is enabled"/></label><button>Sign in</button></form></main>;

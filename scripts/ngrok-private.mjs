@@ -60,14 +60,13 @@ try{
   if(local||check||!env.RAZORPAY_TEST_KEY_ID){env.RAZORPAY_TEST_KEY_ID='';env.RAZORPAY_TEST_KEY_SECRET=''}
   const cli=(args,extra)=>execFileSync(process.execPath,['scripts/shop.mjs',...args],{env:{...env,...extra},stdio:'ignore'})
   const password=randomBytes(20).toString('base64url')
+  const practice=check?null:(await import('./mobile-admin.mjs')).practiceAccount()
   if(!existsSync(db)){
-    if(!check&&!process.stdout.isTTY)throw Error('Open the shortcut in a private console for first setup.')
     cli(['seed'])
     cli(['owner','preview@example.invalid'],{OWNER_PASSWORD:password})
     const fixture=new DatabaseSync(db)
     fixture.exec("INSERT INTO settings(key,value) VALUES('private_preview','isolated-v1')")
     fixture.close()
-    if(!check)console.log('Save private test login now: preview@example.invalid',password)
   }
   const fixture=new DatabaseSync(db,{readOnly:true})
   try{
@@ -75,6 +74,14 @@ try{
     assert(!fixture.prepare("SELECT 1 FROM orders WHERE mode!='demo' LIMIT 1").get())
     assert.equal(fixture.prepare('pragma quick_check').get().quick_check,'ok')
   }finally{fixture.close()}
+  if(practice){
+    const copy=new DatabaseSync(db)
+    try{
+      copy.exec('BEGIN IMMEDIATE')
+      copy.prepare('UPDATE owners SET email=?,password=? WHERE id=1').run(practice.email,practice.password)
+      copy.exec('DELETE FROM sessions; DELETE FROM recovery_codes; COMMIT')
+    }finally{copy.close()}
+  }
   if(local){
     const {default:next}=await import('next')
     app=next({dev:false,hostname:'127.0.0.1',port:3451})
@@ -88,7 +95,8 @@ try{
     })
     server.listen(3451,'127.0.0.1')
     await once(server,'listening')
-    console.log('Local demo only',origin+'/',origin+'/admin')
+    writeFileSync(running,JSON.stringify({id,pid:process.pid,local:true,ready:true}))
+    console.log('ફક્ત નમૂનાનો ઓર્ડર',origin+'/',origin+'/admin')
     const close=()=>server.close()
     process.once('SIGINT',close);process.once('SIGTERM',close)
     timer=setInterval(()=>{if(existsSync(stop)&&readFileSync(stop,'utf8')===readFileSync(running,'utf8'))close()},500)
@@ -106,7 +114,9 @@ try{
   app=next({dev:false,hostname:'127.0.0.1'})
   await app.prepare()
   const handle=app.getRequestHandler()
+  let checking=false
   server=createServer((req,res)=>{
+    if(checking){res.writeHead(503).end();return}
     if(req.headers['x-varsha-preview']!==gate||req.headers.host!==host||req.headers['x-forwarded-proto']!=='https'||
        !req.url?.startsWith('/')||req.url.startsWith('//')||req.headers.upgrade){
       res.writeHead(403,{'Cache-Control':'no-store'}).end();return
@@ -143,14 +153,35 @@ try{
     for(const attr of ['HttpOnly','Secure','SameSite'])assert(cookie?.toLowerCase().includes(attr.toLowerCase()))
     console.log('Local access gate, isolated database, admin session, origin and cookie checks passed. No tunnel opened.')
   }else{
+    checking=true
     child=spawn(agent,['http','http://127.0.0.1:'+port,'--config',config,'--url',origin,'--traffic-policy-file',policy,'--inspect=false'],
       {windowsHide:true,stdio:'inherit',env:{SystemRoot:env.SystemRoot,USERPROFILE:env.USERPROFILE,LOCALAPPDATA:env.LOCALAPPDATA,
         TEMP:env.TEMP,TMP:env.TMP,NGROK_AUTHTOKEN:token}})
-    console.log('Wait for ngrok online status before testing:',origin+'/',origin+'/admin')
+    const exited=once(child,'exit')
+    let protectedRoute=false
+    for(let i=0;i<12&&child.exitCode===null;i++){
+      await new Promise(done=>setTimeout(done,1000))
+      const res=await fetch(origin+'/admin',{redirect:'manual',headers:{'ngrok-skip-browser-warning':'1'},signal:AbortSignal.timeout(5000)}).catch(()=>null)
+      const location=res?.headers.get('location')
+      if(location&&[302,303,307].includes(res.status)){
+        const target=new URL(location,origin)
+        if(target.protocol==='https:'&&target.hostname==='accounts.google.com'){
+          protectedRoute=true
+          break
+        }
+      }
+    }
+    if(!protectedRoute)throw Error('Google સુરક્ષા ચકાસાઈ નથી. કડી બંધ કરી.')
+    const {qr}=await import('./mobile-admin.mjs')
+    qr(origin+'/admin')
+    qr(origin+'/','Website-QR.png')
+    checking=false
+    writeFileSync(running,JSON.stringify({id,pid:process.pid,ready:true}))
+    console.log('ફક્ત માલિક માટે ટેસ્ટ',origin+'/',origin+'/admin')
     const close=()=>{server.close();child.kill()}
     process.once('SIGINT',close);process.once('SIGTERM',close)
     timer=setInterval(()=>{if(existsSync(stop)&&readFileSync(stop,'utf8')===readFileSync(running,'utf8'))close()},500)
-    const [code]=await once(child,'exit')
+    const [code]=await exited
     if(code)throw Error('Agent stopped. Check account, policy and domain.')
   }
   }

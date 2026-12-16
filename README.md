@@ -1,3 +1,7 @@
+# રોજનું કામ
+
+Desktop પર VARSHA SILVER ખોલો. પહેલા 06 HELP GUJARATI વાંચો. નીચેની તકનીકી નોંધો વિકાસ અને જૂના સંદર્ભ માટે છે.
+
 ﻿## 12 ડિસેમ્બર 2026 · હાલની નોંધ
 
 હાલનો અહેવાલ COMPLETION_REPORT_GU.md અને આગળનું કામ REMAINING_WORK.md માં છે. જૂના આંકડા ઐતિહાસિક છે. node scripts/checklist-audit.mjs વડે 701 મુદ્દા સરખાવો.

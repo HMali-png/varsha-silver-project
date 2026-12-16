@@ -187,6 +187,8 @@ for(const [id,target,state,detail] of current){
   reportRows.push([id,target,state,plan.gap,plan.action,priority,implementation,testing,remaining,source,evidence,
     work?.category??'',work?.dependency??'',firstSeen.get(id)??'',verified?'':work.proof,owner])
 }
+reportRows[0].push('હાલની સ્થિતિ')
+for(const row of reportRows.slice(1))row.push(labels[states.indexOf(row[2])])
 const csv='\uFEFF'+reportRows.map(row=>row.map(value=>{
   assert.doesNotMatch(value,/^\s*[=+@-]/)
   return '"'+value.replaceAll('"','""')+'"'

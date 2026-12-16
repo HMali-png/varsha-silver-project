@@ -10,7 +10,9 @@ import {once} from 'node:events'
 import {setTimeout as wait} from 'node:timers/promises'
 import {DatabaseSync} from 'node:sqlite'
 import {assertPrivateStorage,overlapsStorage} from '../lib/storage-paths.mjs'
-import {verify} from '../lib/password.mjs'
+import {createServer as httpServer} from 'node:http'
+import {rmSync} from 'node:fs'
+import {passwordHash,verify} from '../lib/password.mjs'
 
 const env=process.env
 const port=3443
@@ -62,14 +64,7 @@ async function database(real){
     cli(['backup',snapshot])
     validateDB(snapshot,false)
     console.log('ચકાસેલો બૅકઅપ',snapshot)
-  }else if(!existsSync(fixture)){
-    if(existsSync(file('camera.dpapi')))fail('DATABASE')
-    const pass=randomBytes(15).toString('base64url')
-    cli(['seed'])
-    cli(['owner',email],{OWNER_PASSWORD:pass})
-    command('Save',pass)
   }
-  if(!real&&!existsSync(file('camera.dpapi')))fail('DATABASE')
   validateDB(env.SHOP_DB,!real)
 }
 function identity(host,ca){
@@ -91,9 +86,9 @@ function probe(origin,ca,path,status){
   })
 }
 async function stop(){
-  if(!existsSync(file('running.json')))fail('STOP')
+  if(!existsSync(file('running.json')))return
   const state=JSON.parse(read('running.json'))
-  if(state.stopped)fail('STOP')
+  if(state.stopped)return
   writeFileSync(file('stop.txt'),state.id)
   for(let tries=0;tries<60;tries++){
     await wait(250)
@@ -102,61 +97,77 @@ async function stop(){
   }
   fail('STOP')
 }
-function qr(url){
+export function qr(url,name='Admin-QR.png'){
   const tool=resolve('data/qr-tools')
   const script="import sys;sys.path.insert(0,sys.argv[1]);import qrcode;qrcode.make(sys.argv[2],box_size=12,border=5).save(sys.argv[3])"
-  execFileSync('python.exe',['-I','-B','-c',script,tool,url,file('Admin-QR.png')],{windowsHide:true,stdio:'ignore',timeout:10000})
+  execFileSync('python.exe',['-I','-B','-c',script,tool,url,file(name)],{windowsHide:true,stdio:'ignore',timeout:10000})
+}
+export function practiceAccount(){
+  const fixture=file('practice.sqlite')
+  assertPrivateStorage(fixture)
+  if(overlapsStorage(resolve('data/shop.sqlite'),fixture))fail('DATABASE')
+  return validateDB(fixture,true)
+}
+async function resetPractice(){
+  command('Access')
+  practiceAccount()
+  const {email,password,repeat}=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,''))
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||
+    password!==repeat||password.trim().length<14||password.length>128)fail('INPUT')
+  const db=new DatabaseSync(file('practice.sqlite'))
+  try{
+    db.exec('BEGIN IMMEDIATE')
+    if(verify(password,db.prepare('SELECT password FROM owners WHERE id=1').get().password))fail('INPUT')
+    db.prepare('UPDATE owners SET email=?,password=? WHERE id=1').run(email,passwordHash(password))
+    db.exec("DELETE FROM sessions; DELETE FROM recovery_codes; DELETE FROM login_attempts; INSERT INTO owner_activity(actor,action,entity,object_id,recorded) VALUES(1,'Practice account updated','owner',1,datetime('now'))")
+    const row=db.prepare('SELECT password FROM owners WHERE id=1 AND email=?').get(email)
+    if(!verify(repeat,row.password))fail('INPUT')
+    db.exec('COMMIT')
+  }finally{db.close()}
+  rmSync(file('camera.dpapi'),{force:true})
+  console.log('ટેસ્ટ લૉગિન બદલાયું. હવે 01 માંથી પ્રેક્ટિસ શરૂ કરો.')
+}
+async function laptop(real){
+  const port=real?3452:3450
+  const host='127.0.0.1',origin='http://'+host+':'+port
+  if(!existsSync('.next/BUILD_ID'))fail('BUILD')
+  const server=httpServer()
+  server.listen(port,host)
+  await once(server,'listening')
+  await database(real)
+  Object.assign(env,{NODE_ENV:'production',SHOP_ORIGIN:origin,OWNER_PASSWORD:'',RAZORPAY_TEST_KEY_ID:'',RAZORPAY_TEST_KEY_SECRET:''})
+  const {default:next}=await import('next')
+  const app=next({dev:false,hostname:host,port})
+  await app.prepare()
+  const handle=app.getRequestHandler()
+  server.on('request',(req,res)=>{
+    if(req.headers.host!==host+':'+port||Object.keys(req.headers).some(k=>k==='forwarded'||k.startsWith('x-forwarded-')))return res.writeHead(403).end()
+    handle(req,res).catch(()=>{if(!res.headersSent)res.writeHead(500);res.end()})
+  })
+  for(const path of ['/api/health','/admin/login','/']){
+    const res=await fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(20000)})
+    if(!res.ok)fail('HEALTH')
+    await res.arrayBuffer()
+  }
+  const state={id:randomBytes(24).toString('hex'),pid:process.pid,origin,mode:real?'catalogue':'laptop'}
+  const record=()=>writeFileSync(file('running.json'),JSON.stringify(state))
+  record()
+  console.log(real?'મૂળ દુકાન':'માત્ર પ્રેક્ટિસ',origin+'/',origin+'/admin','\nઆ બારી ખુલ્લી રાખો. બંધ કરવા 02 દબાવો.')
+  let closing=false
+  function close(){
+    if(closing)return
+    closing=true
+    server.close(async()=>{await app.close();state.stopped=true;record();process.exit(0)})
+  }
+  process.once('SIGINT',close)
+  process.once('SIGTERM',close)
+  setInterval(()=>{if(existsSync(file('stop.txt'))&&read('stop.txt')===state.id)close()},400)
 }
 async function launch(action){
-  if(action==='laptop'){
-    const origin='http://127.0.0.1:3450'
-    const login=origin+'/admin/login'
-    if(!existsSync('.next/BUILD_ID'))fail('BUILD')
-    const fixture=file('practice.sqlite')
-    assertPrivateStorage(fixture)
-    if(overlapsStorage(resolve('data/shop.sqlite'),fixture))fail('DATABASE')
-    validateDB(fixture,true)
-    try{
-      const response=await fetch(login,{redirect:'manual',signal:AbortSignal.timeout(6000)})
-      if(!response.ok||!(await response.text()).includes('SHOW_VARSHA_TEST_LOGIN.cmd'))fail('HEALTH')
-      console.log('લેપટોપ પર ટેસ્ટ સર્વર પહેલેથી ચાલુ છે.',login)
-      return
-    }catch(error){
-      if(error.cause?.code!=='ECONNREFUSED')fail('HEALTH')
-    }
-    console.log('આ વિન્ડો ખુલ્લી રાખો. Ready દેખાય પછી આ લિંક ખોલો.',login)
-    execFileSync(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3450'],{
-      stdio:'inherit',env:{...env,SHOP_DB:fixture,SHOP_LOCAL_MODE:'practice',SHOP_ORIGIN:origin,
-        SHOP_CHECKOUT_MODE:'disabled',SHOP_DEMO_DB:'',SHOP_TOTP_KEY:''}
-    })
-    return
-  }
-  if(!existsSync(file('config.json')))fail('CONFIG')
   if(action==='stop')return stop()
-  if(action==='login'){
-    if(!process.stdout.isTTY)fail('CONFIRM')
-    const fixture=file('practice.sqlite')
-    if(overlapsStorage(resolve('data/shop.sqlite'),fixture))fail('DATABASE')
-    const account=validateDB(fixture,true)
-    console.log('ટેસ્ટ ઇમેઇલ',account.email)
-    const original=command('Show')
-    if(verify(original,account.password)){
-      console.log('પાસવર્ડ',original)
-      return
-    }
-    console.log('બદલેલો પાસવર્ડ બતાવી શકાતો નથી. નવો ટેસ્ટ પાસવર્ડ લેવા RESET લખો. રદ કરવા Enter દબાવો.')
-    const {createInterface}=await import('node:readline/promises')
-    const prompt=createInterface({input:process.stdin,output:process.stdout})
-    try{
-      if(await prompt.question('RESET / Enter > ')!=='RESET')return
-    }finally{prompt.close()}
-    const password=randomBytes(15).toString('base64url')
-    cli(['recover-owner',account.email],{SHOP_DB:fixture,SHOP_CHECKOUT_MODE:'disabled',SHOP_DEMO_DB:'',OWNER_NEW_PASSWORD:password})
-    console.log('નવો ટેસ્ટ પાસવર્ડ',password)
-    command('ReplacePractice',password)
-    return
-  }
-  if(!['practice','catalogue'].includes(action))fail('CONFIG')
+  if(action==='reset')return resetPractice()
+  if(action==='laptop'||action==='catalogue')return laptop(action==='catalogue')
+  if(action!=='practice')fail('CONFIG')
   if(!existsSync('.next/BUILD_ID'))fail('BUILD')
   const {hostIP:host,phone,fingerprint}=JSON.parse(read('config.json'))
   const wifiAddresses=()=>networkInterfaces()['Wi-Fi']?.filter(i=>i.family==='IPv4'&&!i.internal).map(i=>i.address)??[]
@@ -204,6 +215,7 @@ async function launch(action){
   await once(server,'listening')
   await database(action==='catalogue')
   qr(origin+'/admin')
+  qr(origin+'/','Website-QR.png')
   const {default:next}=await import('next')
   const app=next({dev:false,hostname:host,port})
   const handle=app.getRequestHandler()
@@ -214,7 +226,7 @@ async function launch(action){
   record()
   console.log(action==='practice'?'પરીક્ષણની અલગ દુકાન':'મૂળ કૅટલૉગ',env.SHOP_DB)
   console.log('એડમિન',origin+'/admin','\nગ્રાહક',origin+'/','\nQR',file('Admin-QR.png'),'\nCA SHA-256',ca.fingerprint256)
-  console.log('આ વિન્ડો ચાલુ રાખો. બંધ કરવા STOP_VARSHA_ADMIN.cmd વાપરો.')
+  console.log('આ વિન્ડો ચાલુ રાખો. બંધ કરવા 02 વાપરો.')
   const close=(code=0)=>{
     if(closing)return
     closing=true
@@ -247,15 +259,15 @@ export async function mobile(action){
   try{await launch(action)}
   catch(err){
     const reason=String(err.stderr||err.message||'')
-    const messages={EADDRINUSE:'પોર્ટ 3443 વપરાય છે. બીજી નકલ ચાલુ કરી નથી.',EADDRNOTAVAIL:'Wi-Fi સરનામું બદલાયું છે.',
+    const messages={INPUT:'ઇમેઇલ અને બંને પાસવર્ડ તપાસો. જૂનો પાસવર્ડ ફરી ન વાપરો.',EADDRINUSE:'પસંદ કરેલો પોર્ટ વપરાય છે. બીજી નકલ ચાલુ કરી નથી.',EADDRNOTAVAIL:'Wi-Fi સરનામું બદલાયું છે.',
       DATABASE:'ડેટાબેઝ, સંગ્રહ, લૉગિન અથવા મોડ મેળ ખાતા નથી. ડેટા બદલશો નહીં.',
-      CONFIRM:'માલિકની સ્પષ્ટ પુષ્ટિ જરૂરી છે.',NETWORK:'ફોન માટે મંજૂર ખાનગી Wi-Fi અથવા IP મળ્યું નથી. લેપટોપ માટે START_VARSHA_LAPTOP.cmd ખોલો.',
-      PUBLIC_PROFILE:'Windows આ Wi-Fiને ખાનગી માનતું નથી. મંજૂર ખાનગી Wi-Fi પર પાછા જોડાઓ. લેપટોપ માટે START_VARSHA_LAPTOP.cmd ખોલો.',
+      CONFIRM:'માલિકની સ્પષ્ટ પુષ્ટિ જરૂરી છે.',NETWORK:'ફોન માટે મંજૂર ખાનગી Wi-Fi અથવા IP મળ્યું નથી. લેપટોપ માટે 01 માં 1 ખોલો.',
+      PUBLIC_PROFILE:'Windows આ Wi-Fiને ખાનગી માનતું નથી. મંજૂર ખાનગી Wi-Fi પર પાછા જોડાઓ. લેપટોપ માટે 01 માં 1 ખોલો.',
       FIREWALL:'મંજૂર ફાયરવૉલ નિયમ તપાસો. ફાયરવૉલ બંધ ન કરશો.',
       CERT:'પ્રમાણપત્ર તપાસો.',ROOT_EXPIRY:'સ્થાનિક CA બદલવાની જરૂર છે.',
       CONFIG:'ખાનગી ગોઠવણી મળી નથી.',STOP:'ચાલુ સર્વર મળ્યું નથી અથવા બંધ થયાની પુષ્ટિ બાકી છે.',
       BUILD:'પહેલાં npm run build ચલાવો.',HEALTH:'HTTPS તપાસ નિષ્ફળ ગઈ.'}
-    console.error(messages[err.code]||messages[Object.keys(messages).find(k=>reason.includes(k))]||'ખાનગી સર્વર શરૂ ન થયું. Windows ખાતું, કી અને QR સાધન તપાસો.')
+    console.error(err.code||Object.keys(messages).find(k=>reason.includes(k))||'START',messages[err.code]||messages[Object.keys(messages).find(k=>reason.includes(k))]||'ખાનગી સર્વર શરૂ ન થયું. Windows ખાતું, કી અને QR સાધન તપાસો.')
     process.exit(1)
   }
 }

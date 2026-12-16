@@ -1,6 +1,6 @@
 using namespace System.Security.Cryptography
 using namespace System.Security.Cryptography.X509Certificates
-param([ValidateSet('Configure','Check','Certificate','Show','Save','ReplacePractice','Renew','TestRenewal')][string]$Action,
+param([ValidateSet('Configure','Check','Certificate','Access','Renew','TestRenewal')][string]$Action,
       [string]$ComputerIP,[string]$PhoneIP)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Security
@@ -9,7 +9,7 @@ $me=[Security.Principal.WindowsIdentity]::GetCurrent().User
 $cfg=Join-Path $homeDir 'config.json'
 $rootFile=Join-Path $homeDir 'issuer.dpapi'
 $leafFile=Join-Path $homeDir 'server.dpapi'
-$login=Join-Path $homeDir 'camera.dpapi'
+
 function Save-ProtectedBytes([string]$Path,[byte[]]$Bytes) {
   $temp=$Path+'.'+[guid]::NewGuid().ToString('N')
   [IO.File]::WriteAllBytes($temp,[ProtectedData]::Protect($Bytes,$null,'CurrentUser'))
@@ -121,17 +121,7 @@ if($Action -eq 'Configure'){
 if(!(Test-Path -LiteralPath $cfg)){throw 'MISSING'}
 $acl=Get-Acl -LiteralPath $homeDir
 if(!$acl.AreAccessRulesProtected -or ($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) | Where-Object {$_.IdentityReference -ne $me})){throw 'ACL'}
-if($Action -in 'Save','ReplacePractice'){
-  if($Action -eq 'Save' -and (Test-Path -LiteralPath $login)){throw 'EXISTS'}
-  $secret=[Console]::In.ReadToEnd()
-  if($secret -notmatch '^[a-zA-Z0-9_-]{20}$'){throw 'LOGIN'}
-  Save-ProtectedBytes $login ([Text.Encoding]::UTF8.GetBytes($secret))
-  return
-}
-if($Action -eq 'Show'){
-  [Text.Encoding]::UTF8.GetString((Read-ProtectedBytes $login))
-  return
-}
+if($Action -eq 'Access'){return}
 $settings=Get-Content -Raw -LiteralPath $cfg | ConvertFrom-Json
 if($Action -eq 'Check'){ Assert-PrivateWifi $settings; return }
 $now=[DateTimeOffset]::UtcNow

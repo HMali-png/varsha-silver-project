@@ -1,4 +1,4 @@
-param([ValidateSet('Setup','Start','Stop','Check','Local')][string]$Action='Check')
+﻿param([ValidateSet('Setup','Start','Stop','Check','Local')][string]$Action='Check')
 $ErrorActionPreference='Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $dir=Join-Path $env:LOCALAPPDATA 'VarshaSilver-Preview'
@@ -17,26 +17,26 @@ if($Action -in 'Setup','Local'){
     [void][IO.Directory]::CreateDirectory($dir,$acl)
   }
   if($Action -eq 'Local'){node scripts/ngrok-private.mjs local; exit $LASTEXITCODE}
-  $domain=(Read-Host 'Assigned ngrok hostname only').Trim().ToLowerInvariant()
-  $email=(Read-Host 'Owner Google email').Trim().ToLowerInvariant()
+  $domain=(Read-Host 'ngrok તરફથી મળેલું સરનામું (https વગર)').Trim().ToLowerInvariant()
+  $email=(Read-Host 'માલિકનું Google ઇમેઇલ').Trim().ToLowerInvariant()
   if($domain -notmatch '^[a-z0-9-]+\.ngrok-free\.(app|dev)$' -or $email -notmatch '^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]+$'){throw 'Check domain and email'}
-  $token=Read-Host 'ngrok authtoken (hidden)' -AsSecureString
+  $token=Read-Host 'ngrok માંથી મળેલો Authtoken' -AsSecureString
   if($token.Length -lt 16){throw 'Invalid token'}
   $key=''
   $secret=$null
-  if((Read-Host 'Optional Razorpay TEST account? Type TEST or press Enter') -ceq 'TEST'){
+  if((Read-Host 'Razorpay ટેસ્ટ માટે TEST લખો. છોડવા Enter દબાવો') -ceq 'TEST'){
     $key=Read-Host 'Razorpay test key ID'
     if($key -cnotmatch '^rzp_test_[a-zA-Z0-9]+$'){throw 'Test keys only'}
     $secret=Read-Host 'Razorpay TEST secret (hidden)' -AsSecureString
   }
   [pscustomobject]@{domain=$domain;email=$email;token=$token;key=$key;secret=$secret} | Export-Clixml -LiteralPath $settings
-  Write-Output 'Saved for this Windows user. No tunnel started.'
+  Write-Output 'આ Windows ખાતામાં સાચવ્યું. બહારની કડી બંધ છે.'
   exit
 }
-if(!(Test-Path -LiteralPath $settings)){throw 'Run SETUP_VARSHA_NGROK.cmd first'}
+if(!(Test-Path -LiteralPath $settings)){throw 'પહેલાં 05 માં 4 પસંદ કરો'}
 $cfg=Import-Clixml -LiteralPath $settings
 Write-Output ('Owner only: '+$cfg.email+' / https://'+$cfg.domain)
-if((Read-Host 'To approve external TEST access now type START TEST TUNNEL') -cne 'START TEST TUNNEL'){exit}
+if((Read-Host 'ફક્ત ટેસ્ટ માટે બહારની કડી ચાલુ કરવાની મંજૂરી આપવા લખો START TEST TUNNEL') -cne 'START TEST TUNNEL'){exit}
 try{
   $env:VARSHA_PREVIEW_DOMAIN=$cfg.domain
   $env:VARSHA_PREVIEW_EMAIL=$cfg.email
