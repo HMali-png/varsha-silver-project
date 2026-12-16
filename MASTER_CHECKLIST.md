@@ -1,6 +1,6 @@
 # Varsha Silver · 701 · review in progress
 
-Partially implemented 55, Verified 582, Implemented but not verified 28, Externally blocked 36, Not implemented 0. N/A 0. 83.02%. Provisional review.
+Partially implemented 55, Verified 582, Implemented but not verified 28, Externally blocked 36, Not implemented 0. N/A 0. 83.02%. 16 December 2026 · 0a59f24 · 119 open, 54 high priority.
 
 Original wording is the acceptance target. See TEST_REPORT.md for evidence keys. API = app/api/[...action]/route.ts. Page = app/[[...page]]/page.tsx. Source paths for gaps are inspection targets. Provisional classifications need case-level review, especially partial rows. Baseline d3c818d.
 
@@ -720,17 +720,17 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 |---|---|---|---|---|
 | 22.001 | Detect my actual Windows computer's private IPv4 address. | Verified | MOBILE_ADMIN_GUIDE_GU.md | LAN |
 | 22.002 | Detect the running application port. | Verified | MOBILE_ADMIN_GUIDE_GU.md | LAN |
-| 22.003 | Configure safe local network access. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
-| 22.004 | Ensure the Next.js server listens on the required network interface. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
+| 22.003 | Configure safe local network access. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
+| 22.004 | Ensure the Next.js server listens on the required network interface. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
 | 22.005 | Review Windows Firewall requirements. | Verified | MOBILE_ADMIN_GUIDE_GU.md | LAN |
-| 22.006 | Allow only necessary private network access. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
-| 22.007 | Check authentication, trusted origins and session behaviour on the LAN address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
-| 22.008 | Verify Admin Panel responds using the actual LAN address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
-| 22.009 | Ensure photo upload works through the LAN address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
-| 22.010 | Provide the exact mobile Admin Panel URL. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
-| 22.011 | Provide the exact mobile Customer Website URL. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
+| 22.006 | Allow only necessary private network access. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
+| 22.007 | Check authentication, trusted origins and session behaviour on the LAN address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
+| 22.008 | Verify Admin Panel responds using the actual LAN address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
+| 22.009 | Ensure photo upload works through the LAN address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
+| 22.010 | Provide the exact mobile Admin Panel URL. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
+| 22.011 | Provide the exact mobile Customer Website URL. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
 | 22.012 | Provide the laptop Admin Panel URL. | Verified | MOBILE_ADMIN_GUIDE_GU.md | LAN |
-| 22.013 | Provide a QR code for opening the mobile Admin Panel if practical. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
+| 22.013 | Provide a QR code for opening the mobile Admin Panel if practical. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
 | 22.014 | Provide iPhone Add to Home Screen instructions. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Safari home screen steps documented. No network changes or physical installation claimed. |
 | 22.015 | Provide Android installation instructions. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Chrome installation steps documented. No network changes or physical installation claimed. |
 | 22.016 | Provide instructions for restarting the server. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Ctrl+C and loopback restart documented. No network changes or physical installation claimed. |
@@ -739,7 +739,7 @@ Original wording is the acceptance target. See TEST_REPORT.md for evidence keys.
 | 22.019 | Do not open router ports or expose the development server to the public internet. | Verified | package.json + scripts/checkout-mode.test.mjs | Both npm launch scripts bind 127.0.0.1. Verified local customer and admin responses on port 3000. No router changes. |
 | 22.020 | If remote access is required, recommend a secure authenticated solution or production deployment and explain the configuration. | Verified | MOBILE_ADMIN_GUIDE_GU.md | Private authenticated VPN, HTTPS and logout checks documented. No network changes or physical installation claimed. |
 | 22.021 | Never disable the Windows Firewall or bypass authentication. | Verified | scripts/checkout-mode.test.mjs + MOBILE_ADMIN_GUIDE_GU.md | Loopback checks retained authentication on 12 owner pages. No firewall change or bypass. Obsolete LAN instructions removed. |
-| 22.022 | Do not provide an example IP address as the actual final URL. Detect the actual address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Persistent private HTTPS, IP SAN, QR, scoped access, sign-in and photo after restart checked on laptop. Physical phone response still pending. |
+| 22.022 | Do not provide an example IP address as the actual final URL. Detect the actual address. | Externally blocked | MOBILE_ADMIN_GUIDE_GU.md + TEST_REPORT.md | Historical laptop check only. Wi-Fi profile public and IP changed on 16 Dec. Port closed. Restore approved network and verify on handset. |
 
 ### મૂળ ફેઝ 23
 
