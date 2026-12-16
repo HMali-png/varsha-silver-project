@@ -303,7 +303,16 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const backward=await send('/api/admin/order',{...paymentFields,fulfilment:'processing'});
     assert.match(backward.headers.get('location'),/error=/);
     assert.equal(orders()[0].fulfilment,'packed');
-    const shipped = await send('/api/admin/order',{...paymentFields,fulfilment:'shipped',courier:'Test Courier',tracking:'VS-TRACK-001'});
+    const booking={...paymentFields,fulfilment:'shipped',courier:'BVC Logistics',tracking:'VS-TRACK-001',
+      declared:'999999',insured:'999999',freight:'10',silverCovered:'yes',insuranceReference:'TEST ONLY'};
+    for(const invalid of [{silverCovered:''},{insured:'1'},{courier:'Test Courier'},{tracking:''},{fulfilment:'delivered'}]){
+      await send('/api/admin/order',{...booking,...invalid});
+      assert.equal(orders()[0].fulfilment,'packed');
+    }
+    const shipped = await send('/api/admin/order',booking);
+    await send('/api/admin/order',booking);
+    assert.equal(db.prepare('SELECT count(*) n FROM shipment_records WHERE order_id=?').get(orderId).n,1);
+    assert.equal(db.prepare('SELECT expense FROM shipment_records WHERE order_id=?').get(orderId).expense,1000);
     assert.equal(new URL(shipped.headers.get('location'),origin).pathname,adminPath);
     for (const [key,value] of [['whatsapp','919999999999'],['orderMessage','Check order progress']])
       db.prepare('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key,value);
@@ -317,11 +326,12 @@ test('production defaults to browsing and explicit cash on delivery records one 
     const message=new URL(orderLink).searchParams.get('text');
     assert.match(message,/^Check order progress VS-[A-F0-9]{12}\.$/);
     assert.ok(!message.includes(receiptPath.split('/').at(-1)));
-    assert.match(tracking,/Test Courier/);
+    assert.match(tracking,/BVC Logistics/);
     assert.match(tracking,/VS-TRACK-001/);
     assert.doesNotMatch(tracking,/customer@example\.invalid|Example Road/);
 
-    await send('/api/admin/order',{...paymentFields,fulfilment:'delivered',courier:'Test Courier',tracking:'VS-TRACK-001'});
+    await send('/api/admin/order',{...paymentFields,fulfilment:'delivered'});
+    assert.equal(db.prepare('SELECT tracking FROM orders WHERE id=?').get(orderId).tracking,'VS-TRACK-001');
     const collected = await send('/api/admin/cod-payment',paymentFields);
     assert.equal(collected.status,303);
     assert.equal(new URL(collected.headers.get('location'),origin).search,'');
@@ -1057,7 +1067,11 @@ test('delivery snapshots and private browsing controls on isolated demo orders',
     assert.match(location.pathname,/^\/order-confirmation\//,location.search);
     urls.push(location.pathname);
   }
-  setting.run('shippingDays','9');
+    const forged=await send('/api/checkout/sandbox',{receipt:urls[0].split('/').at(-1),step:'verify',
+      razorpay_payment_id:'pay_unknown',razorpay_order_id:'order_unknown',razorpay_signature:'0'.repeat(64)});
+    assert.equal(forged.status,409);
+    assert.equal(db.prepare('SELECT count(*) n FROM sandbox_links').get().n,0);
+    setting.run('shippingDays','9');
   setting.run('localDays','7');
   for(const [index,path] of urls.entries()){
     const response=await send(path);

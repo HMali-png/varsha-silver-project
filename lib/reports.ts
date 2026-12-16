@@ -63,7 +63,8 @@ export function salesReport(from?: string, to?: string) {
   const earnings=items.reduce((total,i)=>total+i.net-i.costs,0);
   const gross=items.some(i=>i.unresolved) || !Number.isSafeInteger(earnings) ? null : earnings;
   const expense=get('SELECT amount,recorded FROM report_expenses WHERE start_day=? AND end_day=?',start,end);
-  const net=gross===null||!expense ? null : gross+paid.shipping-expense.amount;
+  const freight=get("SELECT coalesce(sum(s.expense),0) n FROM shipment_records s JOIN orders o ON o.id=s.order_id WHERE o.mode='live' AND s.recorded>=? AND s.recorded<?",startTime,endTime).n;
+  const net=gross===null||!expense||expense.amount<freight ? null : gross+paid.shipping-expense.amount;
   const best=items.filter(item=>item.units>0).slice(0,20);
   const categories=new Map<string,{units:number,returned:number,net:number}>();
   for (const item of items) {
@@ -88,5 +89,5 @@ export function salesReport(from?: string, to?: string) {
     count(*) FILTER (WHERE low>0) AS lowProducts FROM per_product`);
   const refunds=get("SELECT coalesce(sum(a.amount),0) AS amount FROM order_adjustments a JOIN orders o ON o.id=a.order_id WHERE o.mode='live' AND a.refunded_at>=? AND a.refunded_at<?",startTime,endTime);
   const purchases=get('SELECT count(*) AS receipts, coalesce(sum(quantity),0) AS units, coalesce(sum(quantity*unit_cost),0) AS cost FROM stock_purchases WHERE recorded>=? AND recorded<?',startTime,endTime);
-  return {methods,gross,expense,net,start,end,sales,paid,best,items,categories,startTime,endTime,stock,refunds,purchases};
+  return {methods,gross,expense,freight,net,start,end,sales,paid,best,items,categories,startTime,endTime,stock,refunds,purchases};
 }

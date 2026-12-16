@@ -1,4 +1,6 @@
 import { CheckoutFields } from '../../lib/deferred-forms';
+import {sandboxEnabled} from '../../lib/sandbox-payment';
+import {TestCheckout} from '../../lib/test-checkout';
 import { gallerySlots,videoPath } from '../../lib/video-gallery';
 import {storeLabels} from '../../lib/store-labels';
 import Image from 'next/image';
@@ -82,7 +84,7 @@ function Frame({children,bagPreview,mode,s,q,language,back}:{language:'gu'|'en';
   const instagram=instagramLink(s.instagram);
   const text=storeLabels[language];
   const categoryLinks=categories().map(row=><a href={categoryLink(row.slug)} key={row.slug}>{row.name}</a>);
-  return <><a className="skip-content" lang={language} href="#main-content">{language==='gu'?'મુખ્ય માહિતી પર જાઓ':'Skip to main content'}</a>
+  return <><link rel="manifest" href="/varsha-silver.webmanifest"/><meta name="apple-mobile-web-app-title" content="Varsha Silver"/><a className="skip-content" lang={language} href="#main-content">{language==='gu'?'મુખ્ય માહિતી પર જાઓ':'Skip to main content'}</a>
     <div className="announcement">{process.env.SHOP_LOCAL_MODE==='practice'&&<strong lang="gu">પરીક્ષણ</strong>}<span lang={language}>{mode==='demo'?text.demo:mode==='cod'?text.cod:text.browse}</span>
       {back&&<form method="post" action="/api/language/change">{hidden('back',back)}
         <button name="language" value={language==='gu'?'en':'gu'} lang={language==='gu'?'en':'gu'}>{language==='gu'?'English':'ગુજરાતી'}</button>
@@ -428,6 +430,9 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     };
     content=<main id="main-content" tabIndex={-1} className="wrap print-order">
       <h1>{cancelled?'Order cancelled':isDemo?'Demo order recorded':'Order received'}</h1>
+      {isDemo&&order.fulfilment==='pending'&&sandboxEnabled()&&
+        (get('SELECT verified_at FROM sandbox_links WHERE order_id=?',order.id)?.verified_at?
+          <p>Razorpay test payment verified. No real money.</p>:<TestCheckout receipt={slug!}/>)}
       <p>Order {order.number}. <span className="print-hide">Save this link to check your order status.</span></p><PrintOrder/> <a className="button outline print-hide" href={'/api/receipt/'+slug}>Download receipt PDF</a>
       <section className="panel" aria-labelledby="order-status">
         <h2 id="order-status">Order status</h2>

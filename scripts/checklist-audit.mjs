@@ -71,6 +71,8 @@ const ui=uiFiles.map(file=>readFileSync(file,'utf8')).join('\n')
 const route=readFileSync('app/api/[...action]/route.ts','utf8')
 const forms=new Set([...ui.matchAll(/\/api\/([a-z-]+)\/([a-z-]+)(?![a-z.\-])/g)].map(match=>match[0]))
 const post=route.slice(route.indexOf('export async function POST'))
+assert.ok(route.slice(0,route.indexOf('export async function POST')).includes("group==='admin'&&id==='pending-count'"))
+assert.ok(forms.delete('/api/admin/pending-count')) // authenticated GET, not a form submission
 const handlers=new Set()
 const branches=[...post.matchAll(/^    if \(group==='([a-z-]+)'/gm)]
 for(const [i,branch] of branches.entries()){
@@ -78,7 +80,7 @@ for(const [i,branch] of branches.entries()){
   for(const action of body.matchAll(/action(?:===|!==)'([a-z-]+)'/g))
     handlers.add('/api/'+branch[1]+'/'+action[1])
 }
-assert.ok(handlers.size>=36)
+assert.ok(handlers.size>=37)
 assert.deepEqual([...forms].sort(),[...handlers].sort(),'Unmatched UI and POST paths')
 console.log('Matched POST paths',handlers.size)
 // Phase 23 covers written instructions. Device and deployment checks are separate.

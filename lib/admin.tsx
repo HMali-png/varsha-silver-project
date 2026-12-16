@@ -1,5 +1,6 @@
 import { publicSpecFields, readSpecs } from './product-specs';
 import { PrintOrder } from './print-order';
+import {publicOrigin} from './public-origin';
 import { curatedCollections, optionalPolicies } from './catalogue.mjs';
 import { formatDate, reportPeriods, salesReport } from './reports';
 import { FormError } from './storefront-ui';
@@ -19,7 +20,7 @@ const statuses = ['pending','confirmed','processing','packed','shipped','deliver
 const paymentMethods: Record<string,string> = {demo:'Demo',cod:'Cash on delivery',online:'Online payment'};
 const hidden = (back:string,id?:number) => <><input type="hidden" name="back" value={back}/>{id && <input type="hidden" name="id" value={id}/>}</>;
 function AdminAppLinks() {
-  return <><link rel="manifest" href="/varsha-admin.webmanifest"/><link rel="apple-touch-icon" href="/varsha-admin-192.png"/></>;
+  return <><link rel="manifest" href="/varsha-admin.webmanifest"/><meta name="apple-mobile-web-app-title" content="Varsha Admin"/></>;
 }
 function Dashboard({q}:{q:Query}) {
   const today=localDay();
@@ -360,6 +361,7 @@ function Reports({q}:{q:Query}) {
         <h3>Profit for paid orders</h3>
         <p>Gross merchandise profit excludes shipping. Net profit adds shipping receipts and subtracts confirmed expenses. Both use payment dates and returns recorded to date.</p>
         <p>Gross merchandise profit: {report.gross===null?'Unavailable — missing historical cost, tax or exchange review required':money(report.gross)}</p>
+        <p>Courier costs by dispatch date: {money(report.freight)}. Include once in confirmed expenses.</p>
         <p>Net profit: {report.net===null?'Unavailable until costs and expenses are complete':money(report.net)}</p>
         <form className="panel stack" method="post" action="/api/admin/report-expenses">
           {hidden('/admin/reports')}{/* Exact periods must never be summed across overlapping reports. */}
@@ -416,6 +418,27 @@ function Orders({id,q}:{id?:string,q:Query}) {
     const adjustments=orderAdjustments(order.id);
     const cancelled=adjustments.filter(row=>row.kind==='cancel').reduce((sum,row)=>sum+row.amount,0);
     const due=order.subtotal+order.shipping-cancelled;
+    const shipment=get('SELECT * FROM shipment_records WHERE order_id=?',order.id);
+    const margin=shipment && order.mode==='live' && order.payment==='paid' &&
+      items.length && items.every(i=>Number.isSafeInteger(i.unit_cost)&&i.tax_basis_points===0) &&
+      adjustments.every(a=>a.kind==='cancel') ?
+      items.reduce((sum,i)=>sum+(i.price-i.unit_cost)*(i.quantity-adjustments.filter(a=>a.line_key===i.line_key)
+        .reduce((n,a)=>n+a.quantity,0)),order.shipping-shipment.expense):null;
+    const dispatch=order.delivery_method==='shipping'&&!customer.localDelivery;
+    const phone=contactDigits(customer.phone||'',true);
+    const site=publicOrigin();
+    const notice='Varsha Silver · '+order.number+' · '+order.fulfilment+
+      (order.tracking?' · '+order.courier+' · '+order.tracking:'');
+    if(q.slip==='1' && !['cancelled','delivered'].includes(order.fulfilment)){
+      return <section className="print-order"><h1>Packing slip</h1>
+        <p>Varsha Silver · {order.number} {order.mode==='demo'?'· TEST ONLY':''}</p>
+        <p>{customer.name}<br/>{customer.address} {customer.city} {customer.state} {customer.pin}<br/>{customer.phone}</p>
+        {items.map(item=>{
+          const n=item.quantity-adjustments.filter(a=>a.line_key===item.line_key&&a.kind==='cancel').reduce((sum,a)=>sum+a.quantity,0);
+          return n>0?<p key={item.line_key}>□ {item.name} · {item.size} × {n}</p>:null;
+        })}
+        <PrintOrder label="Print packing slip"/> <a className="print-hide" href={'/admin/orders/'+id}>Back to order</a></section>;
+    }
     const beforeShipment=['pending','confirmed','processing','packed'].includes(order.fulfilment);
     const delivered=order.fulfilment==='delivered';
     const cod=order.mode==='live' && order.payment_method==='cod';
@@ -442,6 +465,7 @@ function Orders({id,q}:{id?:string,q:Query}) {
           <label>Private note<textarea name="note" maxLength={1000} required/></label><button>Add note</button>
         </form>
       </details><PrintOrder label="Print order"/><a className="button outline print-hide" href={'/api/receipt/'+order.secret}>Download receipt PDF</a>
+      <a className="button outline print-hide" href={'/api/admin/invoice.pdf/'+order.id}>Pro forma invoice PDF</a>
       <p><span className="tag">{order.mode==='demo'?'Demo order':'Live order'}</span> · {formatDate(order.placed)}</p>
       <div className="fields"><section className="panel"><h2>{order.delivery_method==='pickup'?'Showroom pickup':customer.localDelivery?'Local delivery':'Delivery details'}</h2><p>{customer.name}<br/>{order.delivery_method!=='pickup'&&<>{customer.address}<br/>{customer.city}, {customer.state} {customer.pin}<br/></>}{customer.email}<br/>{customer.phone}</p>
           {order.mode==='live'&&<p>{customer.marketingAt?'Email offers requested on '+formatDate(customer.marketingAt):'No email offers requested'}</p>}
@@ -492,11 +516,32 @@ function Orders({id,q}:{id?:string,q:Query}) {
         })}
       </section>
       <h2>Fulfilment</h2>
+      {order.mode==='demo'&&get('SELECT 1 FROM sandbox_links WHERE order_id=? AND verified_at IS NOT NULL',order.id)&&<p>Razorpay test payment verified</p>}
+      {beforeShipment&&<a className="button outline" href={'/admin/orders/'+id+'?slip=1'}>Packing slip</a>}
+      {shipment&&<section className="panel" style={{overflowWrap:'anywhere'}}>
+        <h3>Manual booking</h3><p>{shipment.carrier} · {shipment.waybill}</p>
+        <p>Declared {money(shipment.declared)} · Insured {money(shipment.insured)} · Freight {money(shipment.expense)}</p>
+        <p>Coverage reference · {shipment.evidence}</p>
+        <p>Margin after freight, before other expenses · {margin!==null&&Number.isSafeInteger(margin)?money(margin):'Unavailable until payment and costs are resolved'}</p>
+      </section>}
+      {phone&&order.mode==='live'&&<p><a rel="noreferrer" href={'https://wa.me/'+phone+'?text='+encodeURIComponent(notice)}>Review WhatsApp update</a> · Check the recipient before sending.</p>}
+      {site&&order.mode==='live'&&<details><summary>Private tracking link</summary>
+        <p>Share only with the verified customer. Anyone with the link can read the receipt.</p>
+        <input aria-label="Private tracking URL" readOnly value={new URL('/order-confirmation/'+order.secret,site).href}/></details>}
       <form className="panel fields" action="/api/admin/order" method="post">
         {hidden('/admin/orders/'+id,order.id)}
         <label>Fulfilment status<select name="fulfilment" defaultValue={order.fulfilment}>{statuses.filter(status=>!(order.delivery_method==='pickup'&&status==='shipped')).map(status=><option key={status} disabled={status==='pending' || (paidCod && status!=='delivered')}>{status}</option>)}</select></label>
-        <label>Courier<input name="courier" defaultValue={order.courier}/></label>
-        <label>Tracking number<input name="tracking" defaultValue={order.tracking}/></label>
+        {dispatch&&order.fulfilment==='packed'&&<fieldset className="wide stack">
+          <legend>Insured jewellery dispatch</legend>
+          <p>Book directly after written confirmation of silver jewellery cover for this route and value. This form only records an existing booking.</p>
+          <label>Courier<select name="courier"><option value="">Select carrier</option><option>BVC Logistics</option><option>Sequel Logistics</option></select></label>
+          <label>Tracking number<input name="tracking" maxLength={60}/></label>
+          <label>Declared value in INR<input name="declared" type="number" min=".01" step=".01" defaultValue={(order.subtotal-cancelled)/100}/></label>
+          <label>Insured amount in INR<input name="insured" type="number" min=".01" step=".01"/></label>
+          <label>Shipping expense in INR<input name="freight" type="number" min="0" step=".01"/></label>
+          <label>Insurance reference<input name="insuranceReference" maxLength={300}/></label>
+          <label className="check"><input name="silverCovered" type="checkbox" value="yes"/>I checked written silver jewellery insurance and carrier acceptance for this shipment.</label>
+        </fieldset>}
         <div><button>Update order</button></div>
       </form></>;
   }
@@ -561,7 +606,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     (!['orders','products','preview'].includes(page)||!/^[1-9]\d*$/.test(id)||!Number.isSafeInteger(Number(id))))) notFound();
   const signedIn=owner(session);
   const localMode=process.env.SHOP_LOCAL_MODE;
-  const notice=localMode&&<p className="panel" lang="gu">{localMode==='practice'?'પરીક્ષણ • અહીં ફક્ત નમૂનાની માહિતી ઉમેરો.':'મૂળ દુકાન • અહીંના ફેરફારો વાસ્તવિક કૅટલૉગમાં સાચવાશે.'}</p>;
+  const notice=localMode&&<p className="panel" lang="gu">{localMode==='catalogue'?'મૂળ દુકાન • અહીંના ફેરફારો વાસ્તવિક કૅટલૉગમાં સાચવાશે.':'પરીક્ષણ • અહીં ફક્ત નમૂનાની માહિતી ઉમેરો.'}</p>;
   if (page==='login') {
     if (signedIn) redirect('/admin');
     return <main className="login"><AdminAppLinks/><Brand/>{notice}<h1>Owner sign-in</h1>

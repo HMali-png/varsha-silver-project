@@ -6,6 +6,7 @@ import { makeWorkbook, readWorkbook } from '../../../lib/workbook';
 import { reportFailure } from '../../../lib/report-failure.mjs';
 import { salesReport,validDay } from '../../../lib/reports';
 import { receiptPdf, salesReportPdf } from '../../../lib/receipt-pdf';
+import {sandboxEnabled,sandboxPayment} from '../../../lib/sandbox-payment';
 import { catalogueColumns, encodeCsv, readCatalogueCsv } from '../../../lib/catalogue-csv';
 import { curatedCollections,defaults } from '../../../lib/catalogue.mjs';
 import { decryptSecret, matchedStep, recoveryHash } from '../../../lib/totp.mjs';
@@ -182,9 +183,25 @@ function publishedImage(req:NextRequest,bytes:Uint8Array){
 
 export async function GET(req:NextRequest,{params}:Context) {
   const [group,id,representation,...extra] = (await params).action;
+  if(group==='admin'&&id==='pending-count'&&!representation){
+    if(!owner(req.cookies.get(sessionName)?.value)) return error('Sign in required.',401);
+    return NextResponse.json(get("SELECT count(*) n FROM orders WHERE fulfilment='pending'"),{headers:noStore});
+  }
   if (group==='health' && !id) {
     get('SELECT 1');
     return NextResponse.json({status:'ok'},{headers:noStore});
+  }
+  if(group==='admin'&&id==='invoice.pdf'&&representation&&!extra.length){
+    if(!owner(req.cookies.get(sessionName)?.value))return error('Sign in required.',401);
+    if(!recordId(representation))return error('Not found.',404);
+    const order=get('SELECT * FROM orders WHERE id=?',Number(representation));
+    if(!order)return error('Not found.',404);
+    const buyer=JSON.parse(order.customer);
+    const billing=[buyer.name,buyer.billingAddress||[buyer.address,buyer.city,buyer.state,buyer.pin].filter(Boolean).join(', ')].filter(Boolean).join(' · ');
+    const lines=all('SELECT name,size,quantity,price FROM order_items WHERE order_id=? ORDER BY line_key',order.id);
+    const pdf=await receiptPdf(order,lines,orderAdjustments(order.id),billing||'Customer');
+    return new NextResponse(new Uint8Array(pdf),{headers:{...noStore,'Content-Type':'application/pdf',
+      'Content-Disposition':'attachment; filename="proforma-'+order.id+'.pdf"'}});
   }
   if (group==='receipt' && id && /^[a-f0-9]{64}$/.test(id) && !representation) {
     const order=get(`SELECT id,number,placed,mode,payment,payment_method,fulfilment,delivery_method,subtotal,shipping,
@@ -908,6 +925,36 @@ export async function POST(req:NextRequest,{params}:Context) {
           if (order.fulfilment==='cancelled' && fulfilment!=='cancelled') fail('Cancelled orders cannot be reopened.');
           if (order.delivery_method==='pickup' && fulfilment==='shipped')
             fail('Showroom pickup cannot be shipped.');
+          const carrierDelivery=order.delivery_method==='shipping'&&!JSON.parse(order.customer).localDelivery;
+          if(order.mode==='demo'&&sandboxEnabled()&&fulfilment!=='cancelled'&&!get('SELECT 1 FROM sandbox_links WHERE order_id=? AND verified_at IS NOT NULL',id))
+            fail('Verify the test payment before fulfilment.');
+          const dispatched=['shipped','delivered'].includes(order.fulfilment);
+          if(carrierDelivery && fulfilment==='delivered' && !dispatched)
+            fail('Record insured dispatch before delivery.');
+          let courier=dispatched?order.courier:'';
+          let tracking=dispatched?order.tracking:'';
+          if(carrierDelivery && fulfilment==='shipped' && !dispatched){
+            if(order.fulfilment!=='packed') fail('Pack the order before dispatch.');
+            courier=clean(form,'courier');
+            tracking=clean(form,'tracking').toUpperCase();
+            const evidence=clean(form,'insuranceReference');
+            if(!['BVC Logistics','Sequel Logistics'].includes(courier) ||
+              !/^[A-Z0-9][A-Z0-9-]{3,59}$/.test(tracking) || evidence.length<4 ||
+              form.get('silverCovered')!=='yes') fail('Verify silver jewellery coverage and enter the booking and insurance references.');
+            const amount=(key:string)=>{
+              const value=clean(form,key);
+              if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(value)) fail('Enter shipment amounts in INR.');
+              return Math.round(Number(value)*100);
+            };
+            const declared=amount('declared'),insured=amount('insured'),expense=amount('freight');
+            const cancelled=get("SELECT coalesce(sum(amount),0) AS n FROM order_adjustments WHERE order_id=? AND kind='cancel'",id).n;
+            if(declared<1 || declared<order.subtotal-cancelled || insured<declared)
+              fail('Coverage must include the full declared merchandise value.');
+            if(get('SELECT 1 FROM shipment_records WHERE carrier=? AND waybill=?',courier,tracking))
+              fail('This booking has already been recorded.');
+            run('INSERT INTO shipment_records(order_id,carrier,waybill,declared,insured,evidence,expense,recorded) VALUES (?,?,?,?,?,?,?,?)',
+              id,courier,tracking,declared,insured,evidence,expense,new Date().toISOString());
+          }
           if (fulfilment==='confirmed' && !['pending','confirmed'].includes(order.fulfilment))
             fail('An order in progress cannot return to confirmed.');
           if (order.fulfilment==='packed' && fulfilment==='processing')
@@ -924,7 +971,7 @@ export async function POST(req:NextRequest,{params}:Context) {
               if (line.remaining && !applyStock(line.variant,line.remaining,'Order cancelled',id)) fail('Stock could not be restored.');
           }
           run("UPDATE orders SET fulfilment=?,courier=?,tracking=?,delivered_at=CASE WHEN ?='delivered' THEN coalesce(delivered_at,?) ELSE delivered_at END WHERE id=?",
-            fulfilment,clean(form,'courier'),clean(form,'tracking'),fulfilment,new Date().toISOString(),id);
+            fulfilment,courier,tracking,fulfilment,new Date().toISOString(),id);
           recordOwnerActivity('Update fulfilment: '+fulfilment,'order',id);
         });
       } else if (action==='order-adjustment') {
@@ -1152,6 +1199,12 @@ export async function POST(req:NextRequest,{params}:Context) {
       return redirect(origin,'/order-confirmation/'+secret+'?privacy=1');
     }
     if (group==='checkout') {
+      if(action==='sandbox'){
+        try{
+          const result=await sandboxPayment(form);
+          return result?NextResponse.json(result,{headers:noStore}):error('Test payment unavailable or unverified.',409);
+        }catch{return error('Check the test payment dashboard before retrying.',502)}
+      }
       if (action!=='place') return error('Unknown action.',404);
       const mode=checkoutMode();
       if (mode==='disabled') return error('Online checkout is unavailable. Contact the showroom to order.',403);
@@ -1182,7 +1235,8 @@ export async function POST(req:NextRequest,{params}:Context) {
       if (form.has('marketing')) customer.marketingAt=new Date().toISOString();
       if (!customer.name || (customer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) ||
           !/^(?:\+91|0)?[6-9]\d{9}$/.test(customer.phone.replace(/[ -]/g,''))) fail('Check the email and Indian mobile number.');
-      if (!pickup && (address.some(key=>!customer[key]) || !/^[1-9]\d{5}$/.test(customer.pin)))
+      if (!pickup && (address.some(key=>!customer[key]) || !/^[1-9]\d{5}$/.test(customer.pin) ||
+          !['address','city','state'].every(key=>/\p{L}/u.test(customer[key]))))
         fail('Enter the delivery address and six-digit PIN code.');
       const receipt=transaction(() => {
         const entries=Object.entries(parseBag(req.cookies.get('varsha_bag')?.value));
@@ -1210,7 +1264,7 @@ export async function POST(req:NextRequest,{params}:Context) {
         const offer=promotion(shopSettings,req.cookies.get('varsha_offer')?.value);
         if ((clean(form,'offer')||'0')!==String(offer)) fail('Promotion changed. Review your bag before ordering.');
         if (pickup && shopSettings.storePickup!=='on') fail('Showroom pickup is currently unavailable.');
-        if (mode==='cod' && !pickup) {
+        if (!pickup && !local) {
           const prefixes=deliveryPrefixes(shopSettings.shippingPins);
           if (!prefixes || (prefixes.length && !prefixes.some(prefix=>customer.pin.startsWith(prefix))))
             fail('This PIN code is outside our delivery area. Contact the showroom for help.');

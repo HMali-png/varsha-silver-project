@@ -50,7 +50,7 @@ test('scheduled local snapshots restore correctly, enforce retention and skip a 
     try{
       assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
       assert.equal(db.prepare('SELECT count(*) n FROM products').get().n,40);
-      assert.equal(db.prepare('PRAGMA user_version').get().user_version,23);
+      assert.equal(db.prepare('PRAGMA user_version').get().user_version,24);
       for(const [sql,index] of [
         ["SELECT amount FROM order_adjustments WHERE order_id=1 AND line_key=1 AND kind='return'",'adjustments_by_line'],
         ["SELECT number FROM orders WHERE mode='live' AND payment='paid' AND paid_at>'2025'",'orders_by_payment_date'],

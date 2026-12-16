@@ -30,7 +30,24 @@ export function AdminConnection({remaining}:{remaining:number}) {
       window.removeEventListener('offline',update);
     };
   },[]);
-  return offline ? <p className="error" role="status">You are offline. Reconnect before saving changes.</p> : null;
+  const [pending,setPending]=useState(0);
+  useEffect(()=>{
+    const controller=new AbortController();
+    const check=async()=>{
+      if(document.hidden||!navigator.onLine)return;
+      try{
+        const response=await fetch('/api/admin/pending-count',{cache:'no-store',signal:controller.signal});
+        if(response.ok)setPending((await response.json()).n);
+        else if(response.status===401)window.location.replace('/admin/login');
+      }catch{/* Recheck after reconnection. */}
+    };
+    void check();
+    const timer=setInterval(check,location.hostname.includes('.ngrok-free.')?120000:30000);
+    document.addEventListener('visibilitychange',check);
+    return ()=>{clearInterval(timer);controller.abort();document.removeEventListener('visibilitychange',check)};
+  },[]);
+  return offline ? <p className="error" role="status">You are offline. Reconnect before saving changes.</p> :
+    <div role="status" className="print-hide">{pending>0&&<a href="/admin/orders">Pending orders · {pending}</a>}</div>;
 }
 
 export function AdminMenu({children}:{children:React.ReactNode}) {

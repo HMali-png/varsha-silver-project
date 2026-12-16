@@ -177,6 +177,24 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     await send(owner,'/api/admin/remove-photo',{id:batchId,photo:third,back:reorderedPath});
     assert.equal((await send(owner,thirdUrl)).status,404);
     const manifest=JSON.parse(await body(shopper,'/varsha-admin.webmanifest'));
+    const customerApp=JSON.parse(await body(shopper,'/varsha-silver.webmanifest'));
+    assert.equal(customerApp.id,'/');
+    assert.equal(customerApp.display,'standalone');
+    assert.notEqual(customerApp.id,manifest.id);
+    assert.deepEqual(customerApp.icons,manifest.icons);
+    for(const size of [192,512]){
+      for(const purpose of ['any','maskable']){
+        const icon=manifest.icons.find(i=>i.sizes===size+'x'+size&&(i.purpose||'any')===purpose);
+        const data=Buffer.from(await (await send(shopper,icon.src)).arrayBuffer());
+        const meta=await sharp(data).metadata();
+        assert.equal(meta.width,size);
+        assert.equal(meta.height,size);
+        const inset=purpose==='any'?0:Math.ceil(size*.225);
+        const expected=await sharp('public/varsha-logo.webp').resize(size-2*inset,size-2*inset).flatten({background:'#fff5fa'}).raw().toBuffer();
+        const actual=await sharp(data).extract({left:inset,top:inset,width:size-2*inset,height:size-2*inset}).flatten({background:'#fff5fa'}).raw().toBuffer();
+        assert.ok(expected.equals(actual),'Original brand pixels '+size+' '+purpose);
+      }
+    }
     assert.equal(manifest.display,'standalone');
     assert.equal(manifest.start_url,'/admin');
     assert.deepEqual(manifest.shortcuts.map(s=>s.url),['/admin/products/new','/admin/orders']);
@@ -677,7 +695,18 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     const orders=await body(owner,'/admin/orders?number='+number+'&mode=demo');
     const orderPath=orders.match(/href="(\/admin\/orders\/\d+)"/)[1];
     assert.equal((orders.match(new RegExp('>'+number+'</a>','g'))||[]).length,1);
-    await send(owner,'/api/admin/order',{id:orderPath.split('/').at(-1),back:orderPath,fulfilment:'shipped',courier:'Demo Courier',tracking:'TEST123'});
+    assert.equal((await send(shopper,'/api/admin/pending-count')).status,401);
+    assert.ok((await (await send(owner,'/api/admin/pending-count')).json()).n>0);
+    assert.match(await body(owner,orderPath+'?slip=1'),/Print packing slip/);
+    const dispatch={id:orderPath.split('/').at(-1),back:orderPath};
+    const invoice='/api/admin/invoice.pdf/'+dispatch.id;
+    assert.equal((await send(shopper,invoice)).status,401);
+    const document=await send(owner,invoice);
+    assert.equal(document.status,200);
+    assert.equal(Buffer.from(await document.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
+    await send(owner,'/api/admin/order',{...dispatch,fulfilment:'packed'});
+    await send(owner,'/api/admin/order',{...dispatch,fulfilment:'shipped',courier:'Sequel Logistics',tracking:'TEST123',
+      silverCovered:'yes',insuranceReference:'TEST ONLY',declared:'999999',insured:'999999',freight:'50'});
     assert.equal(location(await send(owner,'/api/admin/quick-price',{id,price:'2400',previous:'150000',back:edit})),edit);
     const order=await body(owner,orderPath);
     assert.match(order,/\u20b91,500/);

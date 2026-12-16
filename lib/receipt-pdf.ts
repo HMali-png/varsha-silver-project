@@ -23,7 +23,7 @@ function startPdf(title:string) {
   return {document,complete};
 }
 
-export function receiptPdf(order:Receipt, lines:Line[], adjustments:Adjustment[]) {
+export function receiptPdf(order:Receipt, lines:Line[], adjustments:Adjustment[],billing?:string) {
   const {document,complete}=startPdf('Varsha Silver receipt '+order.number);
   const left=46;
   const width=document.page.width-92;
@@ -38,9 +38,12 @@ export function receiptPdf(order:Receipt, lines:Line[], adjustments:Adjustment[]
   };
   const detail=(value:string)=>document.fillColor(ink).fontSize(10).text(value.replace(/[\u00b7\u2022\u2010-\u2015]/g,'-'),{width,lineGap:2});
   document.fillColor(plum).fontSize(26).text('Varsha Silver');
-  document.fillColor(ink).fontSize(12).text(order.mode==='demo'?'Demo order receipt':'Order receipt');
+  document.fillColor(ink).fontSize(12).text(billing?
+    (order.mode==='demo'?'TEST ONLY - ':'')+'Pro forma invoice - not a tax invoice':
+    order.mode==='demo'?'Demo order receipt':'Order receipt');
   document.moveDown(.8);
   detail('Order '+order.number+'  |  '+date(order.placed));
+  if(billing)detail('Bill to: '+billing);
   const pickup=order.delivery_method==='pickup';
   detail('Fulfilment: '+order.fulfilment+'  |  '+(pickup?'Showroom pickup':order.localDelivery==='yes'?'Local delivery':'Shipping'));
   if(!pickup && order.deliveryDays && !['cancelled','delivered'].includes(order.fulfilment))

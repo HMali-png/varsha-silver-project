@@ -1,4 +1,5 @@
 export function publicOrigin(): URL | null {
+  if(process.env.SHOP_LOCAL_MODE==='preview')return null;
   const site = URL.parse(process.env.SHOP_ORIGIN || '');
   if (site?.protocol !== 'https:' || !site.hostname.includes('.') ||
       /^\d+\.\d+\.\d+\.\d+$/.test(site.hostname) ||

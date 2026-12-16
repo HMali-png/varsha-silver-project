@@ -83,6 +83,8 @@ try {
   const pageErrors=[];
   page.on('pageerror', error=>pageErrors.push(error.message));
   await page.goto(origin+'/admin');
+  assert.deepEqual(await page.locator('link[rel="manifest"]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),['/varsha-admin.webmanifest']);
+  assert.equal(await page.locator('link[rel="apple-touch-icon"]').first().getAttribute('href'),'/apple-touch-icon.png');
   await page.getByLabel('Email').fill('owner@example.invalid');
   await page.getByLabel('Password').fill(env.OWNER_PASSWORD);
   await page.getByRole('button',{name:'Sign in'}).click();
@@ -408,6 +410,8 @@ try {
       assert.ok(response.ok(),path+' '+response.status());
       viewportChecks++;
       if(width===320){
+        assert.deepEqual(await page.locator('link[rel="manifest"]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),
+          [path.startsWith('/admin')?'/varsha-admin.webmanifest':'/varsha-silver.webmanifest'],path);
         assert.equal(await page.locator('main').count(),1,path);
         assert.equal(await page.locator('img:not([alt])').count(),0,path+' missing alt');
         const unnamed=await page.locator('button,a[href],input:not([type=hidden]),select,textarea').evaluateAll(nodes=>nodes

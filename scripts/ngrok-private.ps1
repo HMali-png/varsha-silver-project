@@ -1,0 +1,50 @@
+param([ValidateSet('Setup','Start','Stop','Check','Local')][string]$Action='Check')
+$ErrorActionPreference='Stop'
+Set-Location (Split-Path -Parent $PSScriptRoot)
+$dir=Join-Path $env:LOCALAPPDATA 'VarshaSilver-Preview'
+$settings=Join-Path $dir 'owner.xml'
+if($Action -eq 'Stop'){node scripts/ngrok-private.mjs stop; exit $LASTEXITCODE}
+if($Action -ne 'Local'){
+  $signature=Get-AuthenticodeSignature -FilePath .\data\ngrok.exe
+  if($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'ngrok, Inc\.'){throw 'Verify the official signed ngrok Windows agent.'}
+}
+if($Action -eq 'Check'){node scripts/ngrok-private.mjs check; exit $LASTEXITCODE}
+if($Action -in 'Setup','Local'){
+  if(!(Test-Path -LiteralPath $dir)){
+    $acl=[Security.AccessControl.DirectorySecurity]::new()
+    $acl.SetAccessRuleProtection($true,$false)
+    $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.WindowsIdentity]::GetCurrent().User,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+    [void][IO.Directory]::CreateDirectory($dir,$acl)
+  }
+  if($Action -eq 'Local'){node scripts/ngrok-private.mjs local; exit $LASTEXITCODE}
+  $domain=(Read-Host 'Assigned ngrok hostname only').Trim().ToLowerInvariant()
+  $email=(Read-Host 'Owner Google email').Trim().ToLowerInvariant()
+  if($domain -notmatch '^[a-z0-9-]+\.ngrok-free\.(app|dev)$' -or $email -notmatch '^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]+$'){throw 'Check domain and email'}
+  $token=Read-Host 'ngrok authtoken (hidden)' -AsSecureString
+  if($token.Length -lt 16){throw 'Invalid token'}
+  $key=''
+  $secret=$null
+  if((Read-Host 'Optional Razorpay TEST account? Type TEST or press Enter') -ceq 'TEST'){
+    $key=Read-Host 'Razorpay test key ID'
+    if($key -cnotmatch '^rzp_test_[a-zA-Z0-9]+$'){throw 'Test keys only'}
+    $secret=Read-Host 'Razorpay TEST secret (hidden)' -AsSecureString
+  }
+  [pscustomobject]@{domain=$domain;email=$email;token=$token;key=$key;secret=$secret} | Export-Clixml -LiteralPath $settings
+  Write-Output 'Saved for this Windows user. No tunnel started.'
+  exit
+}
+if(!(Test-Path -LiteralPath $settings)){throw 'Run SETUP_VARSHA_NGROK.cmd first'}
+$cfg=Import-Clixml -LiteralPath $settings
+Write-Output ('Owner only: '+$cfg.email+' / https://'+$cfg.domain)
+if((Read-Host 'To approve external TEST access now type START TEST TUNNEL') -cne 'START TEST TUNNEL'){exit}
+try{
+  $env:VARSHA_PREVIEW_DOMAIN=$cfg.domain
+  $env:VARSHA_PREVIEW_EMAIL=$cfg.email
+  $env:NGROK_AUTHTOKEN=[Net.NetworkCredential]::new('owner',$cfg.token).Password
+  $env:RAZORPAY_TEST_KEY_ID=$cfg.key
+  if($cfg.secret){$env:RAZORPAY_TEST_KEY_SECRET=[Net.NetworkCredential]::new('test',$cfg.secret).Password}
+  node scripts/ngrok-private.mjs approved
+}finally{
+  $env:NGROK_AUTHTOKEN=$null
+  $env:RAZORPAY_TEST_KEY_SECRET=$null
+}

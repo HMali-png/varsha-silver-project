@@ -29,7 +29,7 @@ function validateDB(path,test){
   if(!existsSync(path)||lstatSync(path).isSymbolicLink()||statSync(path).nlink!==1||realpathSync.native(path).toLowerCase()!==path.toLowerCase())fail('DATABASE')
   const db=openRead(path)
   try{
-    if(db.prepare('pragma user_version').get().user_version!==23||
+    if(![23,24].includes(db.prepare('pragma user_version').get().user_version)||
        db.prepare('pragma quick_check').get().quick_check!=='ok'||db.prepare('pragma foreign_key_check').get())fail('DATABASE')
     const account=db.prepare('SELECT email,password,totp_secret FROM owners WHERE id=1').get()
     const practice=account?.email===email || Boolean(db.prepare("SELECT 1 FROM owner_activity WHERE action='Practice account updated' AND entity='owner'").get())

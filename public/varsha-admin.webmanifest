@@ -1,6 +1,6 @@
 {
   "id": "/admin",
-  "name": "Varsha Silver Admin",
+  "name": "Varsha Admin",
   "short_name": "Varsha Admin",
   "start_url": "/admin",
   "scope": "/admin",
@@ -8,11 +8,37 @@
   "theme_color": "#321d2a",
   "background_color": "#fff5fa",
   "icons": [
-    {"src": "/varsha-admin-192.png", "sizes": "192x192", "type": "image/png"},
-    {"src": "/varsha-admin-512.png", "sizes": "512x512", "type": "image/png"}
+    {
+      "src": "/varsha-admin-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/varsha-admin-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/varsha-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/varsha-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    {"name": "Add product", "url": "/admin/products/new"},
-    {"name": "Orders", "url": "/admin/orders"}
+    {
+      "name": "Add product",
+      "url": "/admin/products/new"
+    },
+    {
+      "name": "Orders",
+      "url": "/admin/orders"
+    }
   ]
 }

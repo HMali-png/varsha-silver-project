@@ -14,7 +14,7 @@ test('refuse a newer database without changing its contents or journal mode',t=>
   t.after(()=>rmSync(folder,{recursive:true,force:true}))
   const file=join(folder,'future.sqlite')
   const db=new DatabaseSync(file)
-  db.exec('CREATE TABLE newer(id INTEGER); PRAGMA user_version=24')
+  db.exec('CREATE TABLE newer(id INTEGER); PRAGMA user_version=25')
   db.close()
   const before=readFileSync(file)
   const env={...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'disabled'}
@@ -64,7 +64,7 @@ test('upgrade a schema 22 video fixture and back up both gallery positions',asyn
   for(const path of [file,saved]){
     const db=new DatabaseSync(path,{readOnly:true})
     try {
-      assert.equal(db.prepare('PRAGMA user_version').get().user_version,23)
+      assert.equal(db.prepare('PRAGMA user_version').get().user_version,24)
       assert.equal(db.prepare('SELECT value FROM settings').get().value,'Keep unchanged')
       assert.deepEqual(db.prepare('SELECT hex(clip) AS clip FROM video_gallery ORDER BY slot').all().map(row=>row.clip),['010203','040506'])
       assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
@@ -98,7 +98,7 @@ for(const source of [null,...(snapshot?[snapshot]:[])]) {
       execFileSync(process.execPath,['scripts/shop.mjs','migrate'],{env:{...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'disabled'}})
       const db=new DatabaseSync(file,{readOnly:true})
       try{
-        assert.equal(db.prepare('pragma user_version').get().user_version,23)
+        assert.equal(db.prepare('pragma user_version').get().user_version,24)
         assert.equal(db.prepare('pragma integrity_check').get().integrity_check,'ok')
         assert.equal(db.prepare('pragma foreign_key_check').all().length,0)
         const current=db.prepare('select name,sql from sqlite_master order by name').all()

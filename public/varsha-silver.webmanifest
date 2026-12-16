@@ -1,0 +1,44 @@
+{
+  "id": "/",
+  "name": "Varsha Silver",
+  "short_name": "Varsha Silver",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#321d2a",
+  "background_color": "#fff5fa",
+  "icons": [
+    {
+      "src": "/varsha-admin-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/varsha-admin-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/varsha-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/varsha-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Collections",
+      "url": "/collections"
+    },
+    {
+      "name": "Cart",
+      "url": "/cart"
+    }
+  ]
+}
