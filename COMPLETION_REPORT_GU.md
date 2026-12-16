@@ -1,3 +1,49 @@
+# વર્ષા સિલ્વર • 16 ડિસેમ્બર 2026 • Git 1b2fff6
+
+Desktop પર VARSHA SILVER માં 05 ખોલો અને 3 પસંદ કરો. નવું ટેસ્ટ લૉગિન જાતે આપો. પછી 01 માં 1 પસંદ કરો. 03 ગ્રાહક માટે અને 04 માલિક માટે છે. 02 થી બંધ કરો. સંપૂર્ણ માર્ગદર્શન 06 માં છે.
+
+પ્રેક્ટિસ http://127.0.0.1:3450/ અને http://127.0.0.1:3450/admin ચકાસ્યાં. નમૂનાનો ઓર્ડર 3451 પર ચકાસ્યો. મૂળ દુકાન માટે 3452 રાખ્યો છે. મંજૂરી વગર શરૂ કરી નથી. ફોનની ચકાસેલી કડી હજી નથી. Wi-Fi સરનામું બદલાયું છે. ngrok માટે અલગ મંજૂરી બાકી છે. માલિક કે પ્રેક્ટિસ ખાતાની નવી વિગતો હજી આપી નથી. TEST_REPORT.md માં પરિણામ અને REMAINING_WORK.md માં બાકી કામ જુઓ.
+
+## સુરક્ષિત નકલો
+
+C:\Users\DELL\Documents માં Varsha-safe-20261216-133221 માં GOLD, Git, ડેટા અને જૂની મોબાઇલ તથા અહેવાલની ફાઇલો છે. fixture.enc એ અલગ પરવાનગીવાળા ટેસ્ટનો ભાગ છે. Varsha-local-20261216-132952 માં મોબાઇલ અને પૂર્વદર્શનની ગોઠવણી છે. બધી ફાઇલો સાથે રાખો. ખોલવા આ જ Windows ખાતું જોઈએ. બંને નકલ ખોલીને અંદરની યાદી તપાસી. સંપૂર્ણ પુનઃસ્થાપન કર્યું નથી.
+
+## જૂની ફાઇલો
+
+Documents\Varsha-archive-20261216 માં ખસેડેલી ફાઇલો નીચે છે. scripts માં નામની પાછળ .disabled ઉમેર્યું છે.
+
+- SETUP_VARSHA_NGROK.cmd
+- SHOW_VARSHA_TEST_LOGIN.cmd
+- START_VARSHA_ADMIN.cmd
+- START_VARSHA_LAPTOP.cmd
+- START_VARSHA_NGROK.cmd
+- START_VARSHA_ORDER_TEST.cmd
+- STOP_VARSHA_ADMIN.cmd
+- STOP_VARSHA_NGROK.cmd
+- VARSHA_MOBILE
+- VARSHA_SILVER_REPORTS
+- VARSHA_SILVER_REPORTS-previous-20261213130651
+- VARSHA_SILVER_REPORTS.zip.previous-944d0103a206445a8b44f182a92cbe86.zip
+- VARSHA_SILVER_REPORTS.zip.previous-a0593a1233a64f34b22c9883e890534c.zip
+- Varsha-test-7vFDdq.crt
+- data/varsha-admin-wifi-qr.png
+
+બૅકઅપ પછી data/phone-test-C6OfI6/login.txt અને data/phone-test-7vFDdq/login.txt દૂર કરી. .env માં જૂના પાસવર્ડનું મૂલ્ય કાઢ્યું. Varsha - Chrome.lnk બ્રાઉઝરની કડી હોવાથી રાખી છે.
+
+## નવા નિયંત્રણો
+
+- 01 - START VARSHA.cmd
+- 02 - STOP VARSHA.cmd
+- 03 - OPEN WEBSITE.cmd
+- 04 - OPEN ADMIN.cmd
+- 05 - SETTINGS.cmd
+- 06 - HELP GUJARATI.cmd
+- REPORTS
+
+GOLD/scripts માં daily.ps1, daily-gu.txt, install-daily.ps1 અને verify-safe.ps1 ઉમેર્યાં. mobile-admin.mjs, wifi-certificate.ps1, ngrok-private.ps1, ngrok-private.mjs અને checklist-audit.mjs સુધાર્યાં. એડમિન અને પાસવર્ડની તપાસ સુધારી.
+
+## અગાઉની નોંધ
+
 # વર્ષા સિલ્વર • 16 ડિસેમ્બર 2026 • કોડ 0a59f24
 
 પહેલાં અને હવે 582 / 701 = 83.02%. નવા પૂર્ણ ID શૂન્ય. 119 ખુલ્લા છે. 55 આંશિક, 28 અમલ પછી પુરાવા બાકી અને 36 બાહ્ય અવરોધ. ઉચ્ચ પ્રાથમિકતાના 54 છે. બધા મુદ્દા સરખા ગણી મેળવેલી ટકાવારીથી જાહેર તૈયારી નક્કી થતી નથી. સ્થાનિક સુધારાનું વિગતવાર જોડાણ TEST_REPORT.md માં છે.
