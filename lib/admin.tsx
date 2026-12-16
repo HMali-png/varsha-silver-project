@@ -606,7 +606,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     (!['orders','products','preview'].includes(page)||!/^[1-9]\d*$/.test(id)||!Number.isSafeInteger(Number(id))))) notFound();
   const signedIn=owner(session);
   const localMode=process.env.SHOP_LOCAL_MODE;
-  const notice=localMode&&<p className="panel" lang="gu">{localMode==='catalogue'?'મૂળ દુકાન • અહીંના ફેરફારો વાસ્તવિક કૅટલૉગમાં સાચવાશે.':'પરીક્ષણ • અહીં ફક્ત નમૂનાની માહિતી ઉમેરો.'}</p>;
+  const notice=localMode&&<p className="panel" lang="gu">{localMode==='catalogue'?'મૂળ દુકાન • અહીંના ફેરફારો વાસ્તવિક કૅટલૉગમાં સાચવાશે.':localMode==='preview'?'ટેસ્ટ ઓર્ડર (4, 5) • આ ખાતું પ્રેક્ટિસથી અલગ છે.':'પ્રેક્ટિસ (1, 2) • અહીં ટેસ્ટ લૉગિન વાપરો.'}</p>;
   if (page==='login') {
     if (signedIn) redirect('/admin');
     return <main className="login"><AdminAppLinks/><Brand/>{notice}<h1>Owner sign-in</h1>

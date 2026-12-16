@@ -5,7 +5,7 @@ import { defaults } from './catalogue.mjs';
 migrate();
 export const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 export const token = () => randomBytes(32).toString('hex');
-export const sessionName = process.env.SHOP_LOCAL_MODE==='practice'?'varsha_practice_owner':'varsha_owner';
+export const sessionName = process.env.SHOP_LOCAL_MODE==='practice'?'varsha_practice_owner':process.env.SHOP_LOCAL_MODE==='preview'?'varsha_preview_owner':'varsha_owner';
 const sessionIdleMs = 30 * 60 * 1000;
 export function owner(session?: string): boolean {
   if (!session) return false;

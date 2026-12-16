@@ -60,8 +60,8 @@ try{
   if(local||check||!env.RAZORPAY_TEST_KEY_ID){env.RAZORPAY_TEST_KEY_ID='';env.RAZORPAY_TEST_KEY_SECRET=''}
   const cli=(args,extra)=>execFileSync(process.execPath,['scripts/shop.mjs',...args],{env:{...env,...extra},stdio:'ignore'})
   const password=randomBytes(20).toString('base64url')
-  const practice=check?null:(await import('./mobile-admin.mjs')).practiceAccount()
   if(!existsSync(db)){
+    if(!check)throw Error('ટેસ્ટ ડેટાબેઝ મળ્યો નથી. નવી નકલ બનાવી નથી.')
     cli(['seed'])
     cli(['owner','preview@example.invalid'],{OWNER_PASSWORD:password})
     const fixture=new DatabaseSync(db)
@@ -72,16 +72,10 @@ try{
   try{
     assert(fixture.prepare("SELECT 1 FROM settings WHERE key='private_preview' AND value='isolated-v1'").get())
     assert(!fixture.prepare("SELECT 1 FROM orders WHERE mode!='demo' LIMIT 1").get())
+    assert(fixture.prepare('SELECT 1 FROM owners WHERE id=1 AND NOT coalesce(length(totp_secret),0)').get())
+    assert(!fixture.prepare('pragma foreign_key_check').get())
     assert.equal(fixture.prepare('pragma quick_check').get().quick_check,'ok')
   }finally{fixture.close()}
-  if(practice){
-    const copy=new DatabaseSync(db)
-    try{
-      copy.exec('BEGIN IMMEDIATE')
-      copy.prepare('UPDATE owners SET email=?,password=? WHERE id=1').run(practice.email,practice.password)
-      copy.exec('DELETE FROM sessions; DELETE FROM recovery_codes; COMMIT')
-    }finally{copy.close()}
-  }
   if(local){
     const {default:next}=await import('next')
     app=next({dev:false,hostname:'127.0.0.1',port:3451})
@@ -149,7 +143,7 @@ try{
   if(check){
     const login=await probe('/api/admin/login',true,new URLSearchParams({email:'preview@example.invalid',password}).toString())
     assert.equal(login.statusCode,303)
-    const cookie=login.headers['set-cookie'].find(v=>v.startsWith('varsha_owner='))
+    const cookie=login.headers['set-cookie'].find(v=>v.startsWith('varsha_preview_owner='))
     for(const attr of ['HttpOnly','Secure','SameSite'])assert(cookie?.toLowerCase().includes(attr.toLowerCase()))
     console.log('Local access gate, isolated database, admin session, origin and cookie checks passed. No tunnel opened.')
   }else{

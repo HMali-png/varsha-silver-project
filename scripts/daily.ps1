@@ -38,6 +38,12 @@ try{
   if(!(Get-Command node.exe -ErrorAction SilentlyContinue) -or [int](node -p "process.versions.node.split('.')[0]") -lt 24){throw 'Node.js 24 જોઈએ.'}
   $state=Get-VarshaState "$dir\running.json"
   $tunnel=Get-VarshaState "$preview\tunnel.running"
+  if($Action -ne 'Stop'){
+    if($state -and $tunnel){throw 'બે સર્વર ચાલુ છે. 02 થી બંધ કરીને એક જ વિકલ્પ પસંદ કરો.'}
+    if($tunnel){Write-Host 'ટેસ્ટ ઓર્ડર • 4 અને 5 • અલગ ખાતું'}
+    elseif($state.mode -eq 'catalogue'){Write-Host 'મૂળ દુકાન • 3 • માલિકનું ખાતું'}
+    elseif($state){Write-Host 'પ્રેક્ટિસ • 1 અને 2 • ટેસ્ટ ખાતું'}
+  }
   if($Action -eq 'Stop'){
     if($state){node scripts/shop.mjs mobile stop; if($LASTEXITCODE){exit 1}}
     if($tunnel){node scripts/ngrok-private.mjs stop; if($LASTEXITCODE){exit 1}}
@@ -49,7 +55,7 @@ try{
   if($Action -eq 'Settings'){
     Write-Output "1 ચાલુ દુકાનનું ઇમેઇલ અને પાસવર્ડ"
     Write-Output "2 દુકાન, ફોન, WhatsApp અને સામાજિક કડીઓ"
-    Write-Output "3 ટેસ્ટ લૉગિન નવું બનાવો (પહેલાં 02)"
+    Write-Output "3 ફક્ત પ્રેક્ટિસ (1 અને 2) માટે લૉગિન બદલો (પહેલાં 02)"
     Write-Output "4 ngrok અને વૈકલ્પિક Razorpay ટેસ્ટ"
     Write-Output "5 ઓર્ડર અને કુરિયર"
     switch(Read-Host 'નંબર'){
@@ -71,13 +77,33 @@ try{
   }
   $lock=[Threading.Mutex]::new($false,'Local\VarshaSilverDaily')
   try{$held=$lock.WaitOne(0)}catch [Threading.AbandonedMutexException]{$held=$true}
-  if(!$held -or $state -or $tunnel){throw 'પહેલેથી ચાલુ છે. 03 અથવા 04 ખોલો. બદલવા પહેલાં 02 દબાવો.'}
-  if($mode -eq 'reset'){
-    $email=(Read-Host 'ટેસ્ટ ઇમેઇલ').Trim().ToLowerInvariant()
-    $first=Read-Host 'નવો ટેસ્ટ પાસવર્ડ (14 થી 128 અક્ષર)' -AsSecureString
-    $again=Read-Host 'એ જ પાસવર્ડ ફરી લખો' -AsSecureString
-    @{email=$email;password=[Net.NetworkCredential]::new('',$first).Password;repeat=[Net.NetworkCredential]::new('',$again).Password} | ConvertTo-Json -Compress | node scripts/shop.mjs mobile reset
-    exit $LASTEXITCODE
+  if(!$held -or $state -or $tunnel){
+    if($mode -eq 'reset'){throw 'લૉગિન બદલાયું નથી. પહેલાં 02 થી બંધ કરો. પછી 05 માં 3 પસંદ કરો.'}
+    throw 'પહેલેથી ચાલુ છે. 03 અથવા 04 ખોલો. બદલવા પહેલાં 02 દબાવો.'
+  }
+  $needsSetup=$mode -eq 'reset'
+  if($mode -in 'laptop','practice'){
+    node scripts/shop.mjs mobile check-practice
+    if($LASTEXITCODE -eq 2){$needsSetup=$true}
+    elseif($LASTEXITCODE -ne 0){exit 1}
+  }
+  if($needsSetup){
+    Write-Host 'માત્ર ટેસ્ટ ખાતું. મૂળ દુકાનનો પાસવર્ડ ન આપો.'
+    do{
+      $email=(Read-Host 'ટેસ્ટ ઇમેઇલ').Trim().ToLowerInvariant()
+      if(!$email){throw 'ઇમેઇલ મળ્યું નથી. ફેરફાર રદ કર્યો.'}
+      $first=Read-Host 'નવો ટેસ્ટ પાસવર્ડ (14 થી 128 અક્ષર)' -AsSecureString
+      $again=Read-Host 'એ જ પાસવર્ડ ફરી લખો' -AsSecureString
+      try{
+        @{email=$email;password=[Net.NetworkCredential]::new('',$first).Password;repeat=[Net.NetworkCredential]::new('',$again).Password} | ConvertTo-Json -Compress | node scripts/shop.mjs mobile reset
+        $saved=$LASTEXITCODE -eq 0
+      }finally{$first.Dispose();$again.Dispose()}
+      if(!$saved -and (Read-Host 'ફરી પ્રયાસ માટે 1 લખો. રદ કરવા Enter') -ne '1'){exit 1}
+    }while(!$saved)
+    if($mode -eq 'reset'){
+      [void](Read-Host 'હવે 01 માં 1 પસંદ કરો અને 04 ખોલો. આ બારી બંધ કરવા Enter દબાવો')
+      exit 0
+    }
   }
   if($mode -in 'Setup','Start','Local'){& "$PSScriptRoot\ngrok-private.ps1" $mode;exit $LASTEXITCODE}
   if(!(Test-Path 'node_modules\next\dist\bin\next')){throw 'Next.js મળ્યું નથી. ફાઇલો તપાસો.'}

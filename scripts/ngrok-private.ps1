@@ -24,12 +24,26 @@ if($Action -in 'Setup','Local'){
   if($token.Length -lt 16){throw 'Invalid token'}
   $key=''
   $secret=$null
+  if(Test-Path -LiteralPath $settings){
+    $old=Import-Clixml -LiteralPath $settings
+    $key=$old.key
+    $secret=$old.secret
+  }
   if((Read-Host 'Razorpay ટેસ્ટ માટે TEST લખો. છોડવા Enter દબાવો') -ceq 'TEST'){
     $key=Read-Host 'Razorpay test key ID'
     if($key -cnotmatch '^rzp_test_[a-zA-Z0-9]+$'){throw 'Test keys only'}
     $secret=Read-Host 'Razorpay TEST secret (hidden)' -AsSecureString
   }
-  [pscustomobject]@{domain=$domain;email=$email;token=$token;key=$key;secret=$secret} | Export-Clixml -LiteralPath $settings
+  $temp=Join-Path $dir ([guid]::NewGuid().ToString()+'.xml')
+  try{
+    [pscustomobject]@{domain=$domain;email=$email;token=$token;key=$key;secret=$secret} | Export-Clixml -LiteralPath $temp
+    $saved=Import-Clixml -LiteralPath $temp
+    if($saved.domain -cne $domain -or $saved.email -cne $email -or $saved.key -cne $key -or
+      [Net.NetworkCredential]::new('',$saved.token).Password -cne [Net.NetworkCredential]::new('',$token).Password -or
+      ($secret -and [Net.NetworkCredential]::new('',$saved.secret).Password -cne [Net.NetworkCredential]::new('',$secret).Password)){throw 'ગોઠવણી સાચવી શકાઈ નથી.'}
+    if(Test-Path -LiteralPath $settings){[IO.File]::Replace($temp,$settings,[NullString]::Value)}
+    else{[IO.File]::Move($temp,$settings)}
+  }finally{if(Test-Path -LiteralPath $temp){Remove-Item -LiteralPath $temp}}
   Write-Output 'આ Windows ખાતામાં સાચવ્યું. બહારની કડી બંધ છે.'
   exit
 }

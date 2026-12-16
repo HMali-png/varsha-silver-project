@@ -111,21 +111,40 @@ export function practiceAccount(){
 async function resetPractice(){
   command('Access')
   practiceAccount()
-  const {email,password,repeat}=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,''))
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||
-    password!==repeat||password.trim().length<14||password.length>128)fail('INPUT')
+  const input=JSON.parse(readFileSync(0,'utf8').replace(/^\uFEFF/,''))
+  const {password,repeat}=input
+  const email=input.email.trim().toLowerCase()
+  const label='[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+  const [local,domain,...extra]=email.split('@')
+  if(extra.length||!domain||email.length>254||!new RegExp('^'+label+'(?:[.]'+label+')+$').test(domain)||
+     !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local))fail('MAIL')
+  if(password!==repeat)fail('MISMATCH')
+  if(password.trim().length<14||password.length>128||/[\r\n]/.test(password)||password.includes('\0'))fail('LENGTH')
   const db=new DatabaseSync(file('practice.sqlite'))
   try{
     db.exec('BEGIN IMMEDIATE')
-    if(verify(password,db.prepare('SELECT password FROM owners WHERE id=1').get().password))fail('INPUT')
+    if(verify(password,db.prepare('SELECT password FROM owners WHERE id=1').get().password))fail('REUSED')
     db.prepare('UPDATE owners SET email=?,password=? WHERE id=1').run(email,passwordHash(password))
     db.exec("DELETE FROM sessions; DELETE FROM recovery_codes; DELETE FROM login_attempts; INSERT INTO owner_activity(actor,action,entity,object_id,recorded) VALUES(1,'Practice account updated','owner',1,datetime('now'))")
     const row=db.prepare('SELECT password FROM owners WHERE id=1 AND email=?').get(email)
     if(!verify(repeat,row.password))fail('INPUT')
     db.exec('COMMIT')
   }finally{db.close()}
-  rmSync(file('camera.dpapi'),{force:true})
-  console.log('ટેસ્ટ લૉગિન બદલાયું. હવે 01 માંથી પ્રેક્ટિસ શરૂ કરો.')
+  const saved=practiceAccount()
+  if(saved.email!==email||!verify(repeat,saved.password))fail('DATABASE')
+  console.log('સફળ • ટેસ્ટ લૉગિન સાચવ્યું અને ફરી વાંચીને ચકાસ્યું.')
+  try{rmSync(file('camera.dpapi'),{force:true})}
+  catch{console.warn('જૂની સુરક્ષિત ફાઇલ દૂર થઈ નથી. નવું લૉગિન જ વાપરો.')}
+}
+function checkPractice(){
+  const account=practiceAccount()
+  const db=openRead(file('practice.sqlite'))
+  try{
+    if(account.email===email&&!db.prepare("SELECT 1 FROM owner_activity WHERE action='Practice account updated' AND entity='owner'").get()){
+      console.error('નવું ટેસ્ટ લૉગિન હજી સાચવાયું નથી. 05 SETTINGS માં 3 પસંદ કરો.')
+      process.exitCode=2
+    }
+  }finally{db.close()}
 }
 async function laptop(real){
   const port=real?3452:3450
@@ -166,6 +185,7 @@ async function laptop(real){
 async function launch(action){
   if(action==='stop')return stop()
   if(action==='reset')return resetPractice()
+  if(action==='check-practice')return checkPractice()
   if(action==='laptop'||action==='catalogue')return laptop(action==='catalogue')
   if(action!=='practice')fail('CONFIG')
   if(!existsSync('.next/BUILD_ID'))fail('BUILD')
@@ -259,7 +279,7 @@ export async function mobile(action){
   try{await launch(action)}
   catch(err){
     const reason=String(err.stderr||err.message||'')
-    const messages={INPUT:'ઇમેઇલ અને બંને પાસવર્ડ તપાસો. જૂનો પાસવર્ડ ફરી ન વાપરો.',EADDRINUSE:'પસંદ કરેલો પોર્ટ વપરાય છે. બીજી નકલ ચાલુ કરી નથી.',EADDRNOTAVAIL:'Wi-Fi સરનામું બદલાયું છે.',
+    const messages={MAIL:'ટેસ્ટ ઇમેઇલનું સરનામું તપાસો.',MISMATCH:'બંને પાસવર્ડ સરખા નથી.',LENGTH:'પાસવર્ડ 14 થી 128 અક્ષરનો રાખો.',REUSED:'જૂનો ટેસ્ટ પાસવર્ડ ફરી ન વાપરો.',INPUT:'લૉગિન ચકાસી શકાયું નથી.',EADDRINUSE:'પસંદ કરેલો પોર્ટ વપરાય છે. બીજી નકલ ચાલુ કરી નથી.',EADDRNOTAVAIL:'Wi-Fi સરનામું બદલાયું છે.',
       DATABASE:'ડેટાબેઝ, સંગ્રહ, લૉગિન અથવા મોડ મેળ ખાતા નથી. ડેટા બદલશો નહીં.',
       CONFIRM:'માલિકની સ્પષ્ટ પુષ્ટિ જરૂરી છે.',NETWORK:'ફોન માટે મંજૂર ખાનગી Wi-Fi અથવા IP મળ્યું નથી. લેપટોપ માટે 01 માં 1 ખોલો.',
       PUBLIC_PROFILE:'Windows આ Wi-Fiને ખાનગી માનતું નથી. મંજૂર ખાનગી Wi-Fi પર પાછા જોડાઓ. લેપટોપ માટે 01 માં 1 ખોલો.',

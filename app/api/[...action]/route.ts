@@ -405,6 +405,7 @@ export async function POST(req:NextRequest,{params}:Context) {
             if(!saved||saved.email!==email||!verify(nextPassword||password,saved.password))throw Error('Account verification failed');
             run('DELETE FROM sessions');
             if(!current.totp_secret)run('DELETE FROM recovery_codes');
+            if(!get('SELECT 1 FROM owners WHERE id=1 AND email=? AND password=?',email,replacement)) fail('ખાતું સાચવી શકાયું નથી.');
             recordOwnerActivity(process.env.SHOP_LOCAL_MODE==='practice'?'Practice account updated':'Account updated','owner',1);
             return true;
           }
@@ -1104,10 +1105,14 @@ export async function POST(req:NextRequest,{params}:Context) {
         transaction(() => {
           if ((form.has('fullSettings')||form.has('settingsRevision'))&&form.get('settingsRevision')!==settingsRevision())
             fail('Store settings changed. Reload and review before saving.');
-          if (banner) run("INSERT INTO settings VALUES ('bannerPhoto',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",banner.toString('base64'));
+          const saveSetting=(key:string,value:string)=>{
+            run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,value);
+            if(!get('SELECT 1 FROM settings WHERE key=? AND value=?',key,value)) fail('ગોઠવણી સાચવી શકાઈ નથી.');
+          };
+          if (banner) saveSetting('bannerPhoto',banner.toString('base64'));
           for (const [key,value] of Object.entries(values))
             if (form.has(key) || (form.has('fullSettings') && ['storePickup','showPriceBreakdown'].includes(key)))
-              run('INSERT INTO settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,value);
+              saveSetting(key,value);
           recordOwnerActivity('Update shop settings','settings',1);
         });
       } else return error('Unknown action.',404);
