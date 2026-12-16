@@ -6,3 +6,4 @@ export function all(sql: string, ...args: (string | number | bigint | Uint8Array
 export function run(sql: string, ...args: (string | number | bigint | Uint8Array | null)[]): {lastInsertRowid: number | bigint; changes: number | bigint};
 export function slugify(value: string): string;
 export function verify(password: string, stored: string): boolean;
+export function passwordHash(password: string): string;

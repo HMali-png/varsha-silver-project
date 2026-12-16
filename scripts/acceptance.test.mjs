@@ -878,6 +878,22 @@ test('owner uploads and publishes a ring, shoppers manage a bag, and checkout pr
     assert.equal(archived.prepare('SELECT status FROM products WHERE id=?').get(id).status,'published');
     archived.close();
     await checkLargeCatalogue(env.SHOP_DEMO_DB,path=>body(owner,path));
+    assert.match(await body(owner,'/admin/account'),/Account Settings/);
+    {
+      const change={email:'updated@example.invalid',password:credentials.password,newPassword:'updated-test-pass-345',repeatPassword:'updated-test-pass-345'};
+      const update='/api/admin/account';
+      assert.equal((await send(new Map(),update,change)).status,401);
+      assert.equal(location(await send(owner,update,{...change,password:'wrong'})),'/admin/account');
+      assert.equal(location(await send(owner,update,{...change,repeatPassword:'wrong'})),'/admin/account');
+      const previous=new Map(owner);
+      assert.equal(location(await send(owner,update,change)),'/admin/login');
+      assert.equal(location(await send(previous,'/admin/account')),'/admin/login');
+      assert.equal(location(await send(owner,'/api/admin/login',credentials)),'/admin/login');
+      const changed={email:change.email,password:change.newPassword};
+      assert.equal(location(await send(owner,'/api/admin/login',changed)),'/admin');
+      assert.equal(location(await send(owner,update,{...changed,email:credentials.email,newPassword:credentials.password,repeatPassword:credentials.password})),'/admin/login');
+      assert.equal(location(await send(owner,'/api/admin/login',credentials)),'/admin');
+    }
     const stolen=new Map(owner);
     await send(owner,'/api/admin/logout',{});
     assert.equal(location(await send(stolen,orderPath)),'/admin/login');

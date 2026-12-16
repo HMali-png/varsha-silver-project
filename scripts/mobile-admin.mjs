@@ -10,6 +10,7 @@ import {once} from 'node:events'
 import {setTimeout as wait} from 'node:timers/promises'
 import {DatabaseSync} from 'node:sqlite'
 import {assertPrivateStorage,overlapsStorage} from '../lib/storage-paths.mjs'
+import {verify} from '../lib/password.mjs'
 
 const env=process.env
 const port=3443
@@ -30,9 +31,11 @@ function validateDB(path,test){
   try{
     if(db.prepare('pragma user_version').get().user_version!==23||
        db.prepare('pragma quick_check').get().quick_check!=='ok'||db.prepare('pragma foreign_key_check').get())fail('DATABASE')
-    const account=db.prepare('SELECT email,totp_secret FROM owners WHERE id=1').get()
-    if(!account||account.totp_secret||(account.email===email)!==test)fail('DATABASE')
+    const account=db.prepare('SELECT email,password,totp_secret FROM owners WHERE id=1').get()
+    const practice=account?.email===email || Boolean(db.prepare("SELECT 1 FROM owner_activity WHERE action='Practice account updated' AND entity='owner'").get())
+    if(!account||account.totp_secret||practice!==test)fail('DATABASE')
     if(test&&db.prepare('SELECT 1 FROM orders LIMIT 1').get())fail('DATABASE')
+    return account
   }finally{db.close()}
 }
 async function database(real){
@@ -105,26 +108,87 @@ function qr(url){
   execFileSync('python.exe',['-I','-B','-c',script,tool,url,file('Admin-QR.png')],{windowsHide:true,stdio:'ignore',timeout:10000})
 }
 async function launch(action){
+  if(action==='laptop'){
+    const origin='http://127.0.0.1:3450'
+    const login=origin+'/admin/login'
+    if(!existsSync('.next/BUILD_ID'))fail('BUILD')
+    const fixture=file('practice.sqlite')
+    assertPrivateStorage(fixture)
+    if(overlapsStorage(resolve('data/shop.sqlite'),fixture))fail('DATABASE')
+    validateDB(fixture,true)
+    try{
+      const response=await fetch(login,{redirect:'manual',signal:AbortSignal.timeout(6000)})
+      if(!response.ok||!(await response.text()).includes('SHOW_VARSHA_TEST_LOGIN.cmd'))fail('HEALTH')
+      console.log('લેપટોપ પર ટેસ્ટ સર્વર પહેલેથી ચાલુ છે.',login)
+      return
+    }catch(error){
+      if(error.cause?.code!=='ECONNREFUSED')fail('HEALTH')
+    }
+    console.log('આ વિન્ડો ખુલ્લી રાખો. Ready દેખાય પછી આ લિંક ખોલો.',login)
+    execFileSync(process.execPath,['node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p','3450'],{
+      stdio:'inherit',env:{...env,SHOP_DB:fixture,SHOP_LOCAL_MODE:'practice',SHOP_ORIGIN:origin,
+        SHOP_CHECKOUT_MODE:'disabled',SHOP_DEMO_DB:'',SHOP_TOTP_KEY:''}
+    })
+    return
+  }
   if(!existsSync(file('config.json')))fail('CONFIG')
   if(action==='stop')return stop()
   if(action==='login'){
     if(!process.stdout.isTTY)fail('CONFIRM')
-    console.log('માત્ર નમૂનાનું ઇમેઇલ',email,'\nપાસવર્ડ',command('Show'));return
+    const fixture=file('practice.sqlite')
+    if(overlapsStorage(resolve('data/shop.sqlite'),fixture))fail('DATABASE')
+    const account=validateDB(fixture,true)
+    console.log('ટેસ્ટ ઇમેઇલ',account.email)
+    const original=command('Show')
+    if(verify(original,account.password)){
+      console.log('પાસવર્ડ',original)
+      return
+    }
+    console.log('બદલેલો પાસવર્ડ બતાવી શકાતો નથી. નવો ટેસ્ટ પાસવર્ડ લેવા RESET લખો. રદ કરવા Enter દબાવો.')
+    const {createInterface}=await import('node:readline/promises')
+    const prompt=createInterface({input:process.stdin,output:process.stdout})
+    try{
+      if(await prompt.question('RESET / Enter > ')!=='RESET')return
+    }finally{prompt.close()}
+    const password=randomBytes(15).toString('base64url')
+    cli(['recover-owner',account.email],{SHOP_DB:fixture,SHOP_CHECKOUT_MODE:'disabled',SHOP_DEMO_DB:'',OWNER_NEW_PASSWORD:password})
+    console.log('નવો ટેસ્ટ પાસવર્ડ',password)
+    command('ReplacePractice',password)
+    return
   }
   if(!['practice','catalogue'].includes(action))fail('CONFIG')
   if(!existsSync('.next/BUILD_ID'))fail('BUILD')
   const {hostIP:host,phone,fingerprint}=JSON.parse(read('config.json'))
+  const wifiAddresses=()=>networkInterfaces()['Wi-Fi']?.filter(i=>i.family==='IPv4'&&!i.internal).map(i=>i.address)??[]
+  const detected=wifiAddresses()
+  if(detected.length!==1||detected[0]!==host){
+    console.error('હાલનું Wi-Fi IPv4',detected.join(', ')||'મળ્યું નથી','· ફોનની કડી બંધ છે.')
+    fail('NETWORK')
+  }
   if(!isIPv4(host)||!isIPv4(phone)||host===phone||!/^([1]0\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)||
       host.slice(0,host.lastIndexOf('.'))!==phone.slice(0,phone.lastIndexOf('.')))fail('NETWORK')
   command('Check')
   const ca=new X509Certificate(readFileSync(file('Varsha-Silver-CA.crt')))
   if(ca.fingerprint256.replaceAll(':','')!==fingerprint||!ca.ca||!ca.verify(ca.publicKey))fail('CERT')
   const origin='https://'+host+':'+port
+  if(action==='practice'&&existsSync(file('running.json'))){
+    const current=JSON.parse(read('running.json'))
+    if(!current.stopped&&current.mode===action&&current.origin===origin){
+      try{
+        await probe(origin,ca,'/admin/login',200)
+        console.log('ફોન માટે ટેસ્ટ સર્વર પહેલેથી ચાલુ છે.',origin+'/admin')
+        return
+      }catch{/* A previous server may have exited without updating its status. */}
+    }
+  }
   env.NODE_ENV='production'
   env.SHOP_ORIGIN=origin
   const state={id:randomBytes(24).toString('hex'),pid:process.pid,mode:action,origin}
   let ready=false,closing=false
-  const onWifi=()=>networkInterfaces()['Wi-Fi']?.some(i=>i.address===host)
+  const onWifi=()=>{
+    const addresses=wifiAddresses()
+    return addresses.length===1&&addresses[0]===host
+  }
   const server=createServer(identity(host,ca),(req,res)=>{
     if(!ready||closing||!onWifi()||![host,phone].includes(req.socket.remoteAddress)||
        req.headers.host!==host+':'+port||!req.url?.startsWith('/')||req.url.startsWith('//')||
@@ -185,7 +249,8 @@ export async function mobile(action){
     const reason=String(err.stderr||err.message||'')
     const messages={EADDRINUSE:'પોર્ટ 3443 વપરાય છે. બીજી નકલ ચાલુ કરી નથી.',EADDRNOTAVAIL:'Wi-Fi સરનામું બદલાયું છે.',
       DATABASE:'ડેટાબેઝ, સંગ્રહ, લૉગિન અથવા મોડ મેળ ખાતા નથી. ડેટા બદલશો નહીં.',
-      CONFIRM:'માલિકની સ્પષ્ટ પુષ્ટિ જરૂરી છે.',NETWORK:'મંજૂર ખાનગી Wi-Fi અથવા IP મળ્યું નથી.',
+      CONFIRM:'માલિકની સ્પષ્ટ પુષ્ટિ જરૂરી છે.',NETWORK:'ફોન માટે મંજૂર ખાનગી Wi-Fi અથવા IP મળ્યું નથી. લેપટોપ માટે START_VARSHA_LAPTOP.cmd ખોલો.',
+      PUBLIC_PROFILE:'Windows આ Wi-Fiને ખાનગી માનતું નથી. મંજૂર ખાનગી Wi-Fi પર પાછા જોડાઓ. લેપટોપ માટે START_VARSHA_LAPTOP.cmd ખોલો.',
       FIREWALL:'મંજૂર ફાયરવૉલ નિયમ તપાસો. ફાયરવૉલ બંધ ન કરશો.',
       CERT:'પ્રમાણપત્ર તપાસો.',ROOT_EXPIRY:'સ્થાનિક CA બદલવાની જરૂર છે.',
       CONFIG:'ખાનગી ગોઠવણી મળી નથી.',STOP:'ચાલુ સર્વર મળ્યું નથી અથવા બંધ થયાની પુષ્ટિ બાકી છે.',

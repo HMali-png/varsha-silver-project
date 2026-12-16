@@ -61,7 +61,7 @@ plan(20,[4,5,6],'A full owner-approved inventory baseline is missing.','Match re
 plan(20,[7],'Mobile camera input is simulated only.','Test camera permission, framing, upload and draft reopening on both phones.')
 plan(21,[29,40],'The mock ledger is not a provider sandbox.','Record an authorized sandbox payment and duplicate event with one settlement.')
 plan(21,[43,46],'Passing current suites cannot exclude all legacy regressions.','Map changed workflows to regression tests and retain a passing rerun for each failure.')
-plan(22,[3,4,6,7,8,9,10,11,13,22],'Persistent private HTTPS listener checked from the laptop. Handset response still pending.','On the approved handset verify the current certificate, sign-in, upload and sign-out before accepting mobile access.')
+plan(22,[3,4,6,7,8,9,10,11,13,22],'Old LAN check superseded. Wi-Fi profile is public and IP changed. Listener closed.','Restore approved private network and IP. On the approved handset verify the current certificate, sign-in, upload and sign-out before accepting mobile access.')
 plan(22,[14,15,16,17,18,19,20,21],'Network guidance needs a current configuration review.','Review the mobile guide against approved access, restart and installation steps. Keep authentication and firewall enabled.')
 plan(24,[2,3,4,7],'Verified requirements combine previous work, new features and document checks.','Deduplicate findings by root cause and map changes and passing tests separately to original IDs.')
 plan(24,[9,10,11,12,13,14,15,16,17,26,27],'The summary needs reconciliation with current test and Git records.','Cross-check this result against the latest test report, audit output and saved commit.')
@@ -199,7 +199,7 @@ export const workGroups=[
   ]
 ]
 const localEvidence={
-  "00.010": "મોબાઇલ કદે મેનૂ, કીબોર્ડ ફોકસ, ફાઇલ પસંદગી રદ કરવી, ફરી પસંદગી અને ૯૬ માપની કસોટી પાસ. હાર્ડવેર લેન્સ અને વાસ્તવિક સ્ક્રીન રીડર બાકી.",
+  "00.010": "મોબાઇલ કદે મેનૂ, કીબોર્ડ ફોકસ, ફાઇલ પસંદગી રદ કરવી, ફરી પસંદગી અને ૨૬૪ માપની કસોટી પાસ. હાર્ડવેર લેન્સ અને વાસ્તવિક સ્ક્રીન રીડર બાકી.",
   "01.001": "સ્થાનિક લેઆઉટ, દેખાતા ચિહ્નો, ફોટા અને ફોકસ ચકાસ્યા. બ્રાન્ડનો અંતિમ નિર્ણય બાકી.",
   "02.001": "ડ્રાફ્ટ, ફોટો સંપાદન, જથ્થો, પ્રકાશન, આર્કાઇવ અને માળખાગત માહિતી નમૂનાથી ચકાસ્યાં. વાસ્તવિક માલની મંજૂરી બાકી.",
   "06.001": "સ્થાપનનું ઘોષણાપત્ર, ચિહ્ન તથા શૉર્ટકટ ચકાસ્યાં. વાસ્તવિક સ્થાપન બાકી.",
@@ -215,8 +215,8 @@ const localEvidence={
   "11.006": "સ્થાનિક ઓર્ડર અને રસીદના નમૂના તપાસ્યા. વાસ્તવિક ઓળખ તથા સંદેશની મંજૂરી બાકી.",
   "17.002": "અંતિમ નીતિઓની મંજૂરીનો પુરાવો મળ્યો નથી.",
   "13.018": "સ્થાનિક production build અને ખાનગી HTTPS તપાસ્યાં. જાહેર હોસ્ટનો પુરાવો નથી.",
-  "22.003": "લૅપટૉપથી HTTPS, IP, QR, સત્ર, અપલોડ અને પુનઃપ્રારંભ પાસ. ફોન બાકી.",
-  "00.001": "47 Git નોંધ અને 27 જૂના ચેકલિસ્ટ તપાસ્યાં. શરૂઆતની સંપૂર્ણ નોંધ નથી.",
+  "22.003": "જૂની ખાનગી કસોટી પછી IP બદલાયું. 16 ડિસેમ્બરે ફોનની કડી બંધ. નવીકરણની અલગ કસોટી પાસ. મૂળ ખાનગી નેટવર્ક અને ફોન પર ફરી તપાસો.",
+  "00.001": "49 Git નોંધ અને 28 જૂના ચેકલિસ્ટ તપાસ્યાં. શરૂઆતની સંપૂર્ણ નોંધ નથી.",
   "00.030": "જૂની 10 નકલો અને આજની નકલના 25 કોષ્ટકો તપાસ્યાં. શરૂઆતથી સંપૂર્ણ પુરાવો નથી.",
   "24.002": "જૂના અહેવાલ અને કસોટીના સંદર્ભ તપાસ્યા. સંપૂર્ણ ઐતિહાસિક કુલ મળ્યાં નથી.",
   "25.005": "ઉપલબ્ધ Git ઇતિહાસ સામે નોંધો તપાસી. ગેરહાજર સમયની મંજૂરી અનુમાની નથી."

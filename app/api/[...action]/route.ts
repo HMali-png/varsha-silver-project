@@ -13,7 +13,7 @@ import { scaledDecimal, silverPrice } from '../../../lib/silver-price.mjs';
 import { currentSilverRate, ratePreview } from '../../../lib/silver-rate';
 import { NextRequest, NextResponse } from 'next/server';
 import sharp from 'sharp';
-import { all,get,run,slugify,transaction as databaseTransaction,verify } from '../../../lib/db.mjs';
+import { all,get,run,slugify,transaction as databaseTransaction,verify,passwordHash } from '../../../lib/db.mjs';
 import { applyStock,contactDigits,digest,instagramLink,owner,recordStock,recordOwnerActivity,orderAdjustments,sessionName,settings,settingsRevision,stockRevision,token } from '../../../lib/shop';
 import { parseBag,checkoutMode,deliveryCharge,deliveryPrefixes,promotion,offerPrice } from '../../../lib/checkout';
 
@@ -327,11 +327,21 @@ export async function POST(req:NextRequest,{params}:Context) {
         }
       }
       validateAdminFields(action,form);
-      if (action==='login') {
-        back='/admin/login';
-        const email=clean(form,'email').toLowerCase();
+      if (action==='login'||action==='account') {
+        const changing=action==='account';
+        back=changing?'/admin/account':'/admin/login';
+        const email=clean(form,'email',254).toLowerCase();
         const password=String(form.get('password')??'');
         const account=get('SELECT * FROM owners WHERE id=1');
+        const nextPassword=changing?String(form.get('newPassword')??''):'';
+        if(changing){
+          if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('Enter a valid email address.');
+          if(nextPassword!==form.get('repeatPassword')) fail('New passwords do not match.');
+          if(nextPassword && (nextPassword.trim().length<14 || nextPassword.length>128))
+            fail('Use 14 to 128 characters for your new password.');
+          if(nextPassword===password || (!nextPassword && email===account?.email))
+            fail('Choose a different email or password.');
+        }
         const now=Date.now();
         const scope='owner';
         const attempts=get('SELECT * FROM login_attempts WHERE scope=?',scope);
@@ -345,16 +355,17 @@ export async function POST(req:NextRequest,{params}:Context) {
               until=CASE WHEN until>? THEN until ELSE excluded.until END`,scope,now+900000,now,now);
           run("INSERT INTO login_history(recorded,result) VALUES (?,'failed')",new Date(now).toISOString());
         });
-        if (password.length>128 || !account || !verify(password,account.password) || account.email!==email) {
+        if (password.length>128 || !account || !verify(password,account.password) || (!changing && account.email!==email)) {
           rejectSignIn();
           fail('Sign-in details are incorrect.');
         }
+        const replacement=nextPassword?passwordHash(nextPassword):account.password;
         const value=token();
         const authenticated=transaction(() => {
           if (get('SELECT 1 FROM login_attempts WHERE scope=? AND until>? AND count>=8',scope,Date.now()))
             fail('Too many attempts. Try again in 15 minutes.');
           const current=get('SELECT email,password,totp_secret,totp_last_step FROM owners WHERE id=1');
-          if (!current || current.email!==email || current.password!==account.password) return false;
+          if (!current || current.email!==account.email || current.password!==account.password) return false;
           if (current.totp_secret) {
             const provided=clean(form,'secondFactor',64);
             if (/^[a-f0-9]{24}$/i.test(provided)) {
@@ -371,6 +382,12 @@ export async function POST(req:NextRequest,{params}:Context) {
             }
           }
           run('DELETE FROM login_attempts WHERE scope=?',scope);
+          if(changing){
+            run('UPDATE owners SET email=?,password=? WHERE id=1',email,replacement);
+            run('DELETE FROM sessions');
+            recordOwnerActivity(process.env.SHOP_LOCAL_MODE==='practice'?'Practice account updated':'Account updated','owner',1);
+            return true;
+          }
           run('DELETE FROM sessions WHERE expires<=? OR token=?',now,session?digest(session):'');
           run('INSERT INTO sessions(token,expires,last_seen) VALUES (?,?,?)',digest(value),now+28800000,now);
           recordOwnerActivity('Sign in','owner',1);
@@ -380,6 +397,11 @@ export async function POST(req:NextRequest,{params}:Context) {
         if (!authenticated) {
           rejectSignIn();
           fail('Sign-in details are incorrect.');
+        }
+        if(changing){
+          const response=redirect(origin,'/admin/login?updated=1');
+          setCookie(response,sessionName,'',0);
+          return response;
         }
         const response=redirect(origin,'/admin');
         setCookie(response,sessionName,value,28800);

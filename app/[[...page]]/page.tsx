@@ -32,7 +32,7 @@ const productLink=(p:Product)=>'/products/'+p.slug;
 const categoryLink=(slug:string)=>'/collections/'+slug;
 function productEnquiry(product:Product, intro:string) {
   const site=publicOrigin();
-  const publicLink=site ? new URL(productLink(product),site).href : '';
+  const publicLink=site && !product.is_sample ? new URL(productLink(product),site).href : '';
   return [intro,`${product.name} (${product.sku}, ${money(product.price)}).`,publicLink].filter(Boolean).join(' ');
 }
 const showroomMap='https://maps.app.goo.gl/ZM6L9GLeXd7Hrokj6';
@@ -168,7 +168,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   const s=settings();
   const mode=checkoutMode();
   const listings=['collections','edits','bestsellers','new-arrivals','search','wishlist'];
-  const items=(!route||route==='products'||listings.includes(route))?published():[];
+  const items=(!route||listings.includes(route))?published():[];
   const saved=new Set((jar.get('varsha_saved')?.value||'').split(',').map(Number));
   const bag=parseBag(jar.get('varsha_bag')?.value);
   const count=Object.values(bag).reduce((sum,value)=>sum+value,0);
@@ -300,7 +300,10 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
       {current<last&&<a href={pageLink(current+1)}>{language==='gu'?'આગલું પાનું':'Next page'}</a>}
     </nav>}</main>;
   } else if (route==='products') {
-    const product=items.find(p=>p.slug===slug);
+    if(!slug) notFound();
+    const product:Product|undefined=get(`SELECT id,name,slug,category,price,description,featured,bestseller,is_sample,
+      pricing,specifications,collection,sku,gross_weight,net_weight,purity,hallmark FROM products
+      WHERE slug=? AND status='published' AND (?=0 OR is_sample=0)`,slug,Number(mode==='cod'));
     if (!product) notFound();
     const breakdown=s.showPriceBreakdown==='on' && product.pricing ? silverPriceBreakdown(currentSilverRate(),JSON.parse(product.pricing)) : null;
     const sizes=variants(product.id);
@@ -308,9 +311,11 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
     const specs=readSpecs(product.specifications);
     const videos=gallerySlots(product.id);
     const category=categories().find(c=>c.slug===product.category);
-    const recommended=items.filter(p=>p.category!==product.category && !p.is_sample &&
-      (p.featured||p.bestseller||(p.collection&&p.collection===product.collection)))
-      .sort((a,b)=>Math.abs(a.price-product.price)-Math.abs(b.price-product.price)).slice(0,4);
+    const recommended:Product[]=all(`SELECT id,name,slug,category,price,description,featured,bestseller,is_sample,
+      pricing,specifications,collection,sku,gross_weight,net_weight,purity,hallmark FROM products
+      WHERE status='published' AND category<>? AND is_sample=0
+      AND (featured OR bestseller OR (collection<>'' AND collection=?))
+      ORDER BY abs(price-?),id DESC LIMIT 4`,product.category,product.collection??null,product.price);
     const whatsapp=whatsappUrl(s,productEnquiry(product,s.productMessage||'Is this available?'));
     const custom=whatsappUrl(s,productEnquiry(product,s.customMessage||'Can I request a custom version of this piece?'));
     const site=publicOrigin();

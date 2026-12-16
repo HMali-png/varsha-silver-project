@@ -1,12 +1,26 @@
 ﻿import {DatabaseSync,backup} from 'node:sqlite'
-import {mkdtempSync,rmSync,linkSync,symlinkSync,readFileSync,mkdirSync} from 'node:fs'
+import {existsSync,mkdtempSync,rmSync,linkSync,symlinkSync,readFileSync,mkdirSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {execFile,execFileSync} from 'node:child_process'
 import {promisify} from 'node:util'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-const snapshot=process.env.VARSHA_V20_SNAPSHOT
+const localSnapshot=resolve('data/backup-20261212-audit/snapshot.sqlite')
+const snapshot=process.env.VARSHA_V20_SNAPSHOT || (existsSync(localSnapshot)?localSnapshot:null)
+if(!snapshot) test.skip('restore schema 20 and preserve old columns — set VARSHA_V20_SNAPSHOT',()=>{})
+test('refuse a newer database without changing its contents or journal mode',t=>{
+  const folder=mkdtempSync(join('data','future-check-'))
+  t.after(()=>rmSync(folder,{recursive:true,force:true}))
+  const file=join(folder,'future.sqlite')
+  const db=new DatabaseSync(file)
+  db.exec('CREATE TABLE newer(id INTEGER); PRAGMA user_version=24')
+  db.close()
+  const before=readFileSync(file)
+  const env={...process.env,SHOP_DB:file,SHOP_CHECKOUT_MODE:'disabled'}
+  assert.throws(()=>execFileSync(process.execPath,['scripts/shop.mjs','migrate'],{env,stdio:'pipe'}),/Unsupported shop database version/)
+  assert.deepEqual(readFileSync(file),before)
+})
 test('seven workers can initialize the same fresh database',async t=>{
   const dir=mkdtempSync(join('data','parallel-open-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -94,7 +108,7 @@ for(const source of [null,...(snapshot?[snapshot]:[])]) {
           assert(current.some(row=>row.name===key),key)
         }
         if(!source) continue
-        db.prepare('attach database ? as old').run(source)
+        db.prepare('attach database ? as old').run(join(folder,'manual.sqlite'))
         const quote=name=>'"'+name.replaceAll('"','""')+'"'
         for(const row of db.prepare("select name from old.sqlite_master where type='table'").all()){
           const table=quote(row.name)

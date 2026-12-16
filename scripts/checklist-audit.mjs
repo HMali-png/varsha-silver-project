@@ -1,4 +1,4 @@
-﻿import {execFileSync} from 'node:child_process'
+import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {reviewPlan,workClasses} from './audit-plans.mjs'
@@ -17,7 +17,7 @@ assert.equal(workClasses.size,128)
 for(const id of workClasses.keys()) assert.ok(current.some(row=>row[0]===id),id)
 for(const [id,,state] of current) if(state!=='Verified') assert.ok(workClasses.has(id),id)
 // Compare literal POST targets in the shop and owner forms with the route branches.
-const sources=execFileSync('git',['ls-files','app','lib'],{encoding:'utf8'}).trim().split(/\r?\n/).filter(f=>/\.(tsx?|mjs)$/.test(f))
+const sources=execFileSync('git',['ls-files','--cached','--others','--exclude-standard','app','lib'],{encoding:'utf8'}).trim().split(/\r?\n/).filter(f=>/\.(tsx?|mjs)$/.test(f))
 const uiFiles=sources.filter(f=>f.endsWith('.tsx'))
 const rawHtml=[]
 const blocks=new Map()
@@ -78,7 +78,7 @@ for(const [i,branch] of branches.entries()){
   for(const action of body.matchAll(/action(?:===|!==)'([a-z-]+)'/g))
     handlers.add('/api/'+branch[1]+'/'+action[1])
 }
-assert.ok(handlers.size>=35)
+assert.ok(handlers.size>=36)
 assert.deepEqual([...forms].sort(),[...handlers].sort(),'Unmatched UI and POST paths')
 console.log('Matched POST paths',handlers.size)
 // Phase 23 covers written instructions. Device and deployment checks are separate.
@@ -161,7 +161,7 @@ const statusFields={
 }
 // First observed checklist status is not proof of a test run. Never infer a pass from a commit title.
 const firstSeen=new Map()
-const checkpoints=execFileSync('git',['log','--reverse','--format=%h','89a65bf','--','MASTER_CHECKLIST.md'],{encoding:'utf8'}).trim().split(/\r?\n/)
+const checkpoints=execFileSync('git',['log','--reverse','--format=%h','5373092','--','MASTER_CHECKLIST.md'],{encoding:'utf8'}).trim().split(/\r?\n/)
 for(const ref of checkpoints.slice(1)){
   const past=rows(ref)
   past.forEach(([id,target,state],i)=>{
@@ -170,7 +170,7 @@ for(const ref of checkpoints.slice(1)){
   })
 }
 console.log('Historical 701-row snapshots',checkpoints.length-1,'distinct recorded passes',firstSeen.size)
-const reportRows=[['ID','Feature name','Current status','Existing problems','Required improvements','Suggested priority','Implementation status','Testing status','Remaining work','Source','Evidence or gap','Work class at 573','Dependency or review scope','First recorded pass through 89a65bf','સ્થાનિક જૂથની તપાસ','માલિકનું પગલું']]
+const reportRows=[['ID','Feature name','Current status','Existing problems','Required improvements','Suggested priority','Implementation status','Testing status','Remaining work','Source','Evidence or gap','Work class at 573','Dependency or review scope','First recorded pass through 5373092','સ્થાનિક જૂથની તપાસ','માલિકનું પગલું']]
 for(const [id,target,state,detail] of current){
   const [source,evidence]=detail.trim().slice(0,-1).split(' | ').map(value=>value.trim())
   assert.ok(source&&evidence,id)

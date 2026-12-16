@@ -149,6 +149,8 @@ try {
     await recoveryPage.close();
   }
   const alerts=page.getByRole('heading',{name:/Low-stock variants/}).locator('..').locator('li');
+  await page.getByRole('heading',{name:'Catalogue and enquiries'}).waitFor();
+  assert.ok(await page.getByText(/Published non-sample products:/).isVisible());
   for (const [stock,row] of stockCases.entries()) {
     const item=alerts.filter({hasText:row.name+' · '+row.size+' ·'});
     assert.equal(await item.count(),stock>1?0:1);
@@ -393,10 +395,41 @@ try {
         el.scrollHeight<=el.clientHeight+1 && el.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
     }),String(locator)+' clipped or obscured on '+page.url());
   }
+  const checkedLinks=new Set();
+  let viewportChecks=0;
+  const editor=new URL(edit).pathname;
   for (const width of [320,375,390,430,768,1024,1440,1920]) {
     await page.setViewportSize({width,height:900});
-    for (const path of ['/admin/products/new','/admin/products','/products/browser-camera-flow-fixture','/admin','/admin/settings','/admin/reports','/admin/orders','/admin/categories','/admin/inventory','/admin/security','/','/collections']) {
-      await page.goto(origin+path);
+    for (const path of ['/admin/products/new','/admin/products','/products/browser-camera-flow-fixture','/admin','/admin/settings','/admin/reports','/admin/orders','/admin/categories','/admin/inventory','/admin/security','/','/collections',
+      '/admin/account','/admin/privacy','/admin/suppliers','/admin/pricing','/admin/orders/1',editor,editor.replace('/products/','/preview/'),
+      '/contact','/about','/faq','/policies/shipping','/policies/returns','/policies/privacy','/cart','/checkout','/wishlist',
+      '/collections/rings','/search?q=ring','/bestsellers','/new-arrivals']) {
+      const response=await page.goto(origin+path);
+      assert.ok(response.ok(),path+' '+response.status());
+      viewportChecks++;
+      if(width===320){
+        assert.equal(await page.locator('main').count(),1,path);
+        assert.equal(await page.locator('img:not([alt])').count(),0,path+' missing alt');
+        const unnamed=await page.locator('button,a[href],input:not([type=hidden]),select,textarea').evaluateAll(nodes=>nodes
+          .filter(n=>n.getClientRects().length && !n.textContent.trim() && !n.getAttribute('aria-label') &&
+            !n.getAttribute('aria-labelledby') && !n.labels?.length && !n.querySelector('img[alt]') && !n.title)
+          .map(n=>n.tagName+' '+(n.name||n.className)));
+        assert.deepEqual(unnamed,[],path+' unnamed controls '+unnamed.join(','));
+        const links=await page.locator('a[href]').evaluateAll(nodes=>nodes.map(a=>a.href));
+        for(const url of links){
+          const target=new URL(url);
+          if(target.origin!==origin||target.pathname.startsWith('/api/')||checkedLinks.has(url))continue;
+          checkedLinks.add(url);
+          const result=await page.request.get(url);
+          assert.ok(result.ok(),target.pathname+' '+result.status());
+          await result.dispose();
+        }
+        if(path==='/admin/account'){
+          await page.getByRole('button',{name:'Show passwords'}).click();
+          assert.equal(await page.locator('[name=password]').getAttribute('type'),'text');
+          await page.getByRole('button',{name:'Hide passwords'}).click();
+        }
+      }
       if (path.startsWith('/products/')) await page.getByRole('heading',{name:'Browser camera flow fixture'}).waitFor();
       const dimensions=await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);
       assert.ok(dimensions[1]<=dimensions[0]+1, 'Horizontal overflow at '+width+' on '+path+' ('+dimensions.join('/')+')');
@@ -576,8 +609,14 @@ try {
   await page.reload();
   await page.locator('.adminmain').waitFor({timeout:2500});
   await page.waitForURL(origin+'/admin/login',{timeout:8000});
+  for(const width of [320,375,390,430,768,1024,1440,1920]){
+    await page.setViewportSize({width,height:720});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    assert.ok(await page.getByRole('button',{name:'Sign in'}).isVisible());
+    viewportChecks++;
+  }
   assert.deepEqual(pageErrors,[]);
-  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + PNG':'JPEG + PNG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, '+(process.env.VARSHA_MP4_FIXTURE?'MP4 playback, ':'')+'and 96 viewport checks passed.');
+  console.log('Edge browser: owner sign-in, '+(fixture?'HEIC + PNG':'JPEG + PNG')+' batch, rotate, crop, retry, preview, publish, print receipt, recently viewed, '+(process.env.VARSHA_MP4_FIXTURE?'MP4 playback, ':'')+'and '+viewportChecks+' viewport checks passed. Links: '+checkedLinks.size);
 } finally {
   if (browser) await browser.close();
   if (server && server.exitCode===null) {

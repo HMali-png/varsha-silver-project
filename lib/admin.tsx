@@ -7,7 +7,7 @@ import { currentSilverRate, ratePreview } from './silver-rate';
 import { scaledDecimal } from './silver-price.mjs';
 import { notFound, redirect } from 'next/navigation';
 import { all,get } from './db.mjs';
-import { categories, localDay, money, orderAdjustments, owner, sessionRemaining, photos, photoUrl, settings, settingsRevision, stockRevision, token, variants } from './shop';
+import { contactDigits, categories, localDay, money, orderAdjustments, owner, sessionRemaining, photos, photoUrl, settings, settingsRevision, stockRevision, token, variants } from './shop';
 import { Brand } from './brand';
 import { Icon } from './icon';
 import { ProductEditGuard, ProductPhotoPicker } from './deferred-forms';
@@ -21,7 +21,7 @@ const hidden = (back:string,id?:number) => <><input type="hidden" name="back" va
 function AdminAppLinks() {
   return <><link rel="manifest" href="/varsha-admin.webmanifest"/><link rel="apple-touch-icon" href="/varsha-admin-192.png"/></>;
 }
-function Dashboard() {
+function Dashboard({q}:{q:Query}) {
   const today=localDay();
   const start=new Date(today+'T00:00:00+05:30').toISOString();
   const end=new Date(Date.parse(start)+86400000).toISOString();
@@ -32,8 +32,16 @@ function Dashboard() {
       WHERE a.order_id=o.id AND a.kind='cancel'),0)) FILTER
       (WHERE payment='paid' AND fulfilment<>'cancelled' AND paid_at>=? AND paid_at<?),0) AS paid
     FROM orders o GROUP BY mode`,start,end,start,end);
-  const low=all("SELECT variants.size,variants.stock,products.name,products.id FROM variants JOIN products ON products.id=variants.product WHERE products.status='published' AND variants.active=1 AND variants.stock<=products.minimum_stock ORDER BY variants.stock,products.name");
+  const page=/^[1-9]\d{0,6}$/.test(q.page??'')?Number(q.page):1;
+  const catalogue=get("SELECT count(*) AS total,coalesce(sum(is_sample),0) AS samples FROM products WHERE status='published'");
+  const low=all("SELECT variants.size,variants.stock,products.name,products.id FROM variants JOIN products ON products.id=variants.product WHERE products.status='published' AND variants.active=1 AND variants.stock<=products.minimum_stock ORDER BY variants.stock,products.name,products.id,variants.size LIMIT 51 OFFSET ?",(page-1)*50);
+  const whatsapp=contactDigits(settings().whatsapp);
   return <><h1>Dashboard</h1><p>{today} · Asia/Kolkata</p>
+    <section className="panel"><h2>Catalogue and enquiries</h2>
+      <p>Published non-sample products: {catalogue.total-catalogue.samples}. Published samples: {catalogue.samples}.</p>
+      {catalogue.samples>0&&<p>Before sharing publicly, review and archive samples in <a href="/admin/products">Products</a>.</p>}
+      {!whatsapp?<p>WhatsApp enquiries are unavailable. <a href="/admin/settings">Set the WhatsApp number with country code</a>.</p>:<p>WhatsApp number configured. Check the recipient from a product page before sharing.</p>}
+    </section>
     {['live','demo'].map(mode=>{
       const totalsForMode=totals.find(row=>row.mode===mode);
       return <section key={mode}><h2>{mode==='live'?'Live sales':'Demo orders'}</h2><div className="metrics">
@@ -42,7 +50,8 @@ function Dashboard() {
         <div><strong>{totalsForMode?.pending??0}</strong>Pending fulfilments</div>
       </div></section>;
     })}
-    <section><h2>Low-stock variants <small>{low.length}</small></h2>{low.length ? <ul>{low.map(row=><li key={row.id+':'+row.size}><a href={'/admin/products/'+row.id}>{row.name}</a> · {row.size} · {row.stock===0?'Out of stock':row.stock+' left'}</li>)}</ul>:<p>No variants are at or below their minimum stock.</p>}</section>
+    <section><h2>Low-stock variants</h2>{low.length ? <ul>{low.slice(0,50).map(row=><li key={row.id+':'+row.size}><a href={'/admin/products/'+row.id}>{row.name}</a> · {row.size} · {row.stock===0?'Out of stock':row.stock+' left'}</li>)}</ul>:<p>{page>1?'No more variants.':'No variants are at or below their minimum stock.'}</p>}
+      <nav aria-label="Low-stock pages">{page>1&&<a href={'/admin?page='+(page-1)}>Previous 50</a>} {low.length>50&&<a href={'/admin?page='+(page+1)}>Next 50</a>}</nav></section>
   </>;
 }
 function ProductEditor({keyValue}:{keyValue:string}) {
@@ -55,7 +64,7 @@ function ProductEditor({keyValue}:{keyValue:string}) {
   const movements=product ? all('SELECT v.size,m.delta,m.quantity,m.reason,m.recorded FROM stock_movements m JOIN variants v ON v.id=m.variant WHERE v.product=? ORDER BY m.id DESC LIMIT 25',product.id) : [];
   const priceHistory=product ? all('SELECT old_price,new_price,reason,updated FROM price_history WHERE product=? ORDER BY id DESC LIMIT 20',product.id) : [];
   return <><a href="/admin/products">← Products</a><h1>{product?.name || 'Add product'}</h1>
-    {product && <p>{product.sku}{product.is_sample ? ' ? Sample catalogue' : ''} ? <a href={'/admin/preview/'+product.id}>Preview product ↗</a></p>}
+    {product && <p>{product.sku}{product.is_sample ? ' · Sample catalogue' : ''} · <a href={'/admin/preview/'+product.id}>Preview product ↗</a></p>}
     <form className="panel fields" action="/api/admin/product" method="post" encType={product ? undefined : 'multipart/form-data'}>
       {hidden(path,product?.id)}
       {product&&<ProductEditGuard/>}
@@ -388,7 +397,7 @@ function SilverRates({q}:{q:Query}) {
       <label>New rate in INR per gram<input name="rate" type="number" min=".01" max="10000" step=".01" required defaultValue={q.rate}/></label>
       <button>Preview price changes</button>
     </form>
-    {preview&&<section><h2>Price preview</h2>{preview.rows.length ? <ul>{preview.rows.map(row=><li key={row.id}>{row.name}: {money(row.price)} ? {row.next ? money(row.next) : 'Invalid calculated price'}</li>)}</ul> : <p>No active silver-rate products.</p>}
+    {preview&&<section><h2>Price preview</h2>{preview.rows.length ? <ul>{preview.rows.map(row=><li key={row.id}>{row.name}: {money(row.price)} → {row.next ? money(row.next) : 'Invalid calculated price'}</li>)}</ul> : <p>No active silver-rate products.</p>}
       <form className="panel inline" action="/api/admin/silver-rate" method="post">{hidden('/admin/pricing?rate='+q.rate)}
         <input type="hidden" name="rate" value={q.rate}/><input type="hidden" name="revision" value={preview.revision}/>
         <button name="confirm" value="1" disabled={invalid}>Confirm rate and prices</button>
@@ -544,6 +553,8 @@ function Settings() {
     <div><button>Save settings</button></div>
   </form></>;
 }
+import {AccountForm} from './account-form';
+
 export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) {
   const [,page,id]=path;
   if(path.length>3 || (id && !(page==='products'&&id==='new') &&
@@ -554,13 +565,15 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
   if (page==='login') {
     if (signedIn) redirect('/admin');
     return <main className="login"><AdminAppLinks/><Brand/>{notice}<h1>Owner sign-in</h1>
+      {q.updated==='1'&&<p role="status">Account updated. Sign in again with your new details.</p>}
+      {localMode==='practice'&&<p lang="gu">ટેસ્ટ લૉગિન ભૂલી ગયા? લેપટોપમાં GOLD ફોલ્ડરમાં SHOW_VARSHA_TEST_LOGIN.cmd ખોલો.</p>}
       {q.error && <FormError message={q.error}/>}
       <form className="panel stack" action="/api/admin/login" method="post"><label>Email<input name="email" type="email" required autoComplete="username"/></label>
         <label>Password<input name="password" type="password" required autoComplete="current-password"/></label><label>Authenticator or recovery code<input name="secondFactor" autoComplete="one-time-code" maxLength={64} placeholder="Only if two-factor is enabled"/></label><button>Sign in</button></form></main>;
   }
   if (!signedIn) redirect('/admin/login');
   let content;
-  if (!page) content=<Dashboard/>;
+  if (!page) content=<Dashboard q={q}/>;
   else if (page==='products'&&id) content=<ProductEditor keyValue={id}/>;
   else if (page==='products') {
     const query=q.q?.trim().slice(0,100)||'';
@@ -666,7 +679,14 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     </nav>}
     </>;
   }
+  else if(page==='account'){
+    const account=get('SELECT email,totp_secret IS NOT NULL AS enabled FROM owners WHERE id=1');
+    content=<><h1>Account Settings</h1>
+      {localMode==='practice'&&<p lang="gu">આ ફેરફાર ફક્ત ટેસ્ટ ખાતામાં થશે. દુકાનનો સાચો પાસવર્ડ વાપરશો નહીં.</p>}
+      <AccountForm email={account.email} twoFactor={Boolean(account.enabled)}/></>;
+  }
   else if (page==='security') content=<><h1>Owner security</h1>
+    <a href="/admin/account">Account Settings</a>
     <p>Two-factor authentication: {get('SELECT totp_secret IS NOT NULL AS enabled FROM owners WHERE id=1')?.enabled?'Enabled':'Not configured'}.</p>
     <p>Sessions expire after 30 minutes of inactivity or eight hours.</p>
     <section><h2>Sign-in history</h2><ul>{all('SELECT id,recorded,result FROM login_history ORDER BY id DESC LIMIT 50').map(row=>
@@ -679,7 +699,7 @@ export function Admin({path,q,session}:{path:string[],q:Query,session?:string}) 
     if (!row) notFound();
     content=<><a href={'/admin/products/'+row.id}>← Edit product</a><h1>{row.name}</h1><p>{money(row.price)} · {row.status}</p><p>{row.description}</p><p>{variants(row.id).map(v=>v.size+' ('+v.stock+' available)').join(' · ')}</p><div className="photo-admin">{photos(row.id).map(photo=><img key={photo.id} src={photoUrl(photo)} alt={photo.alt} width="250" height="220"/>)}</div></>;
   } else notFound();
-  return <div className="adminshell"><a className="skip-content" href="#main-content">Skip to main content</a><AdminAppLinks/><aside><Brand href="/admin"/><AdminMenu><nav id="owner-menu" aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['suppliers','Suppliers'],['inventory','Inventory'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['security','Security'],['privacy','Privacy requests']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav></AdminMenu>
+  return <div className="adminshell"><a className="skip-content" href="#main-content">Skip to main content</a><AdminAppLinks/><aside><Brand href="/admin"/><AdminMenu><nav id="owner-menu" aria-label="Admin navigation">{[['','Dashboard'],['products','Products'],['pricing','Silver pricing'],['categories','Categories'],['suppliers','Suppliers'],['inventory','Inventory'],['orders','Orders'],['reports','Reports'],['settings','Settings'],['account','Account Settings'],['security','Security'],['privacy','Privacy requests']].map(([slug,title])=><a key={title} aria-current={(page||'')===slug?'page':undefined} href={'/admin'+(slug?'/'+slug:'')}>{title}</a>)}</nav></AdminMenu>
     <a href="/">View storefront ↗</a><form action="/api/admin/logout" method="post"><button className="with-icon"><Icon name="box-arrow-right"/>Sign out</button></form></aside>
     <main id="main-content" tabIndex={-1} className="adminmain">{notice}<AdminConnection remaining={sessionRemaining(session)}/>{q.error && <FormError message={q.error}/>}{page==='products'&&id==='new'&&q.saved==='1'&&<p role="status">Product saved. You can add the next product.</p>}{content}</main></div>;
 }
