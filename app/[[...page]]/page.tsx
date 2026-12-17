@@ -164,6 +164,7 @@ export default async function Page({params,searchParams}:{params:Promise<{page?:
   const jar=await cookies();
   const language=jar.get('varsha_language')?.value==='gu'?'gu':'en';
   const text=storeLabels[language];
+  if (process.env.VERCEL === '1' && path[0]==='admin') notFound();
   if (path[0]==='admin') return <Admin path={path} q={q} session={jar.get(sessionName)?.value}/>;
   const [route,slug]=path;
   if (path.length>2) notFound();

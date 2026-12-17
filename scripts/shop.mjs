@@ -6,7 +6,6 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
 import {privateFolder} from './backup-schedule.mjs';
-import { catalogue, defaults } from '../lib/catalogue.mjs';
 
 const [command, arg] = process.argv.slice(2);
 if(command==='mobile'){
@@ -15,31 +14,10 @@ if(command==='mobile'){
 } else if (command==='backup-auto'||command==='backup') {
   await saveBackup();
 } else {
-  const { migrate, get, run, transaction, slugify, passwordHash, verify }=await import('../lib/db.mjs');
+  const { migrate, get, run, transaction, seedCatalogue, passwordHash, verify }=await import('../lib/db.mjs');
   migrate();
   if (command === 'seed') {
-    transaction(() => {
-      for (const [key,value] of Object.entries(defaults))
-        run('INSERT OR IGNORE INTO settings VALUES (?,?)', key, value);
-      const alreadySeeded = get("SELECT value FROM settings WHERE key='seeded'");
-      const photoSeeded = get("SELECT value FROM settings WHERE key='seeded_photos'");
-      let photoIndex = 0;
-      for (const [category,names] of Object.entries(catalogue)) {
-        const slug = slugify(category);
-        run('INSERT OR IGNORE INTO categories VALUES (?,?)', slug, category);
-        names.forEach((name,index) => {
-          const existing = get('SELECT id,name,is_sample FROM products WHERE slug=?',slugify(name));
-          const { lastInsertRowid } = alreadySeeded || existing ? {lastInsertRowid:existing?.id} : run('INSERT INTO products(slug,name,category,price,description,status,featured,bestseller,is_sample) VALUES (?,?,?,?,?,?,?,?,1)',
-            slugify(name),name,slug, (899+index*350)*100, name+'. Part of the Varsha Silver sample catalogue.', 'published', Number(index===0), Number(index===1));
-          if (!alreadySeeded && !existing) for (const size of category === 'Rings' ? ['12','14','16'] : ['Standard'])
-            run('INSERT INTO variants(product,size,stock) VALUES (?,?,?)',lastInsertRowid,size,8-index);
-          if (!photoSeeded && lastInsertRowid && (!existing || (existing.is_sample===1 && existing.name===name)) && !get('SELECT 1 FROM photos WHERE product=?',lastInsertRowid))
-            run('INSERT INTO photos(product,alt,position,cover,source) VALUES (?,?,0,1,?)',lastInsertRowid,name+' on a warm ivory backdrop','/catalogue/'+photoIndex+'.jpg');
-          photoIndex++;
-        });
-      }
-      run("INSERT OR IGNORE INTO settings VALUES ('seeded','1'),('seeded_photos','1')");
-    });
+    seedCatalogue();
   } else if (command === 'recover-owner') {
     // Local host operator only. Keep the account identity and any existing second factor.
     const password=process.env.OWNER_NEW_PASSWORD;

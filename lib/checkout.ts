@@ -1,6 +1,7 @@
 export type CheckoutMode = 'disabled' | 'demo' | 'cod';
 
 export function checkoutMode(): CheckoutMode {
+  if (process.env.VERCEL === '1') return 'disabled';
   const configured = process.env.SHOP_CHECKOUT_MODE?.trim();
   if (configured === 'demo' || configured === 'cod') return configured;
   return 'disabled';

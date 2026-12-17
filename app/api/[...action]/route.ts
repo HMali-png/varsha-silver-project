@@ -305,6 +305,8 @@ export async function GET(req:NextRequest,{params}:Context) {
 }
 export async function POST(req:NextRequest,{params}:Context) {
   const [group,action,...extra] = (await params).action;
+  if (process.env.VERCEL === '1' && (group==='admin' || group==='checkout' || (group==='privacy' && action==='request')))
+    return error('Unavailable in the sample catalogue.',403);
   if (extra.length) return error('Unknown action.',404);
   const session = req.cookies.get(sessionName)?.value;
   const requiresOwner=group==='admin' && action!=='login';
