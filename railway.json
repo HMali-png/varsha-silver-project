@@ -1,0 +1,11 @@
+{
+  "build": {
+    "buildCommand": "npm run build"
+  },
+  "deploy": {
+    "startCommand": "node scripts/start-volume.mjs",
+    "healthcheckPath": "/api/health",
+    "healthcheckTimeout": 120,
+    "numReplicas": 1
+  }
+}
