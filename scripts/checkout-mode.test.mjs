@@ -776,8 +776,9 @@ test('parallel stock receipts, order retries and private responses with checkout
     const origin='http://127.0.0.1:'+port;
     const {scripts}=JSON.parse(readFileSync('package.json','utf8'));
     assert.equal(scripts.dev,'next dev --hostname 127.0.0.1');
-    assert.equal(scripts.start,'next start --hostname 127.0.0.1');
-    const server=spawn(process.execPath,['node_modules/next/dist/bin/next',...scripts.start.split(' ').slice(1),'-p',port],{
+    assert.equal(scripts.start,'node scripts/start.mjs');
+    assert.match(readFileSync('scripts/start.mjs','utf8'), /'--hostname', '127\.0\.0\.1'/);
+    const server=spawn(process.execPath,['scripts/start.mjs','-p',port],{
       env:{...env,SHOP_ORIGIN:origin},stdio:['ignore','pipe','pipe']});
     servers.push(server);
     let boot='';

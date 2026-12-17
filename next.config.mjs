@@ -12,6 +12,14 @@ const securityHeaders = [
 ];
 export default {
   poweredByHeader:false,
+  async redirects() {
+    if (process.env.VERCEL_ENV !== 'production') return [];
+    return [{
+      source: '/:path*',
+      destination: 'https://varshasilver-production.up.railway.app/:path*',
+      permanent: false
+    }];
+  },
   serverExternalPackages:['pdfkit'],
   async headers() {
     return [
